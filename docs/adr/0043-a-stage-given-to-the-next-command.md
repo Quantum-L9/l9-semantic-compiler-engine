@@ -27,6 +27,10 @@ No semantics change: the rule of reuse is the admitted `l9.contract/semantic-com
    binding, the authority revision, the compiler version, each consumed package, and the source. The source is every
    file the declarations or the authority lock name, and every entry of a declared root or a package directory. A new
    file or directory counts, because it can shadow a generated module.
+   **What was not found is an input too.** A stage that looks for a file and finds none decides from that, and no record can
+   name the file. So every directory of the product is a coordinate as well: the name and the sort of each entry, and for a
+   link where it leads. Only `.git` and `__pycache__` are left out. A directory that is linked in from outside under a name an
+   import can have holds what no listing sees, so then nothing is recorded (`stage_input_not_bound`).
 3. **That list is checked against what was read.** While Stages 14 and 15 run for a recording, the files they open are
    observed (`engine/source_reads.py`). When one of them is a product file the coordinates leave out, nothing is
    recorded and the command says `stage_input_not_bound`. So a later pass that reads more cannot make reuse unsound
@@ -38,14 +42,16 @@ No semantics change: the rule of reuse is the admitted `l9.contract/semantic-com
    |---|---|
    | `predecessor_absent` | the store holds no package build |
    | `predecessor_of_another_product` | only of other products, which are named |
-   | `predecessor_stale` | of this product and other inputs; `differs_in` names each file, package, declaration or revision |
-   | `predecessor_damaged` | the object, its receipt or the package in it does not match its digest |
+   | `predecessor_stale` | of this product and other inputs; `differs_in` names each file, directory, package, declaration or revision |
+   | `predecessor_damaged` | the object cannot be read, or it, its receipt or the package in it does not match its digest |
    | `build_is_partial` | the folder is, or holds, the partial output of a refused build (ADR-0040) |
    | `stage_store_unusable` | the folder cannot be read or written |
 
 5. **Only where the closure carries a package:** a dependency or a service, compiled from admitted inputs. Any other
    product that is given a store is refused.
-6. **The store lies outside the product source and outside what the command clears.**
+6. **The store lies outside the product source and outside what the command clears.** A store inside `conformance/` of the
+   output folder is refused, and the earlier closure in that folder stays. This is the one refusal that leaves one: clearing
+   the folder would delete the store the caller named.
 
 ## Consequences
 
@@ -53,6 +59,9 @@ No semantics change: the rule of reuse is the admitted `l9.contract/semantic-com
   `recorded_stages` or `reused_stages`, with the digest of the checkpoint.
 - A changed comment in an own module makes the record stale, although the package would have the same bytes. A stage is
   reused for equal inputs, not for inputs judged harmless.
+- A file that comes or goes anywhere in the product makes the record stale, also one no stage would look for, such as the
+  cache folder of a tool. The refusal names the directory, and the package is built again. The text of a file that no stage
+  reads does not count.
 - The closure still compiles the product model, because the coordinates come from it, and it still reads the source
   to take the digests and to bind the subject. What is saved is Stages 14 and 15 and nothing else.
 - A checkpoint shows that nothing in it was changed by accident. It does not show who wrote it: whoever can write the

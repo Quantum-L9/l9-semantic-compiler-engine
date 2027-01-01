@@ -6040,22 +6040,90 @@ PACKAGE_STAGE = "product.package-build"
 PACKAGE_STAGE_KINDS = ("dependency", "service")
 
 
-def _named_files(document: Any, base: Path) -> set[Path]:
-    """Every existing file in *base* that a string of *document* names, as a path or ``<path>::<symbol>``."""
+def _texts(document: Any) -> set[str]:
+    """Every string *document* holds as a value."""
     if isinstance(document, Mapping):
-        return set().union(*(_named_files(v, base) for v in document.values()))
+        return set().union(*map(_texts, document.values()))
     if isinstance(document, list | tuple):
-        return set().union(*(_named_files(v, base) for v in document))
-    if not isinstance(document, str):
-        return set()
-    name = document.partition("::")[0]
+        return set().union(*map(_texts, document))
+    return {document} if isinstance(document, str) else set()
+
+
+def _file_named(text: str, base: Path) -> Path | None:
+    """The existing file *text* names from *base*, as a path or ``<path>::<symbol>``."""
+    name = text.partition("::")[0]
     if not name or len(name) > 1024 or not name.isprintable():
-        return set()
+        return None
     try:
         path = (base / name).resolve()
-        return {path} if path.is_relative_to(base) and path.is_file() else set()
+        return path if path.is_file() else None
     except (OSError, ValueError):
-        return set()
+        return None
+
+
+def _named_files(document: Any, base: Path) -> set[Path]:
+    """Every existing file a string of *document* names from *base*."""
+    found = (_file_named(text, base) for text in _texts(document))
+    return {path for path in found if path is not None}
+
+
+# A stage looks for source under no such name; both change with every commit or import.
+_NOT_LISTED = frozenset({".git", _BYTECODE_DIR})
+
+
+def _directory_listings(root: Path) -> dict[str, str]:
+    """What stands in every directory of the product, by name and sort: one digest for each directory.
+
+    Stages 14 and 15 also decide from what is *not* there: the base class of an adapter is looked for up to
+    the root, and a generated file must not already stand in the source. A file that was looked for and not
+    found is named nowhere, so every name of the tree counts. A link counts with where it leads, and one that
+    leads to a file outside also with that file's bytes, since no listing holds it.
+    """
+
+    def refuse(exc: OSError) -> None:
+        raise _unbound_input([str(exc.filename)]) from exc
+
+    listings = {}
+    for directory, names, files in os.walk(root, onerror=refuse):
+        names[:] = [name for name in names if name not in _NOT_LISTED]
+        here = Path(directory)
+        entries: dict[str, Any] = {}
+        for name in (*names, *files):
+            path = here / name
+            if name in _NOT_LISTED:
+                continue
+            if not path.is_symlink():
+                entries[name] = "file" if name in files else "directory"
+                continue
+            entry: list[str | None] = [os.readlink(path)]
+            if path.is_file():
+                outside = not path.resolve().is_relative_to(root)
+                entry += ["file", digest_bytes(path.read_bytes()) if outside else None]
+            elif path.is_dir():
+                entry += ["directory"]
+            entries[name] = entry
+        name = here.relative_to(root).as_posix()
+        listings["product" if name == "." else f"product/{name}"] = digest(entries)
+    return listings
+
+
+def _modules_from_outside(root: Path) -> list[str]:
+    """Links an import could follow to a directory outside the product, where no listing sees a change."""
+    return [
+        (Path(directory) / name).relative_to(root).as_posix()
+        for directory, names, _ in os.walk(root)
+        for name in names
+        if name.isidentifier()
+        and (Path(directory) / name).is_symlink()
+        and not (Path(directory) / name).resolve().is_relative_to(root)
+    ]
+
+
+def _unbound_input(files: list[str]) -> UnsatisfiedPrecondition:
+    return UnsatisfiedPrecondition(
+        "the package was made from product files its stage record would not name",
+        diagnostics={"problem": "stage_input_not_bound", "files": files},
+    )
 
 
 def _stage_sources(
@@ -6073,7 +6141,7 @@ def _stage_sources(
         repository,
         product.workflow_ir.get("payload"),
     ]
-    found = _named_files(documents, root)
+    found = {p for p in _named_files(documents, root) if p.is_relative_to(root)}
     system = (repository.get("packaging") or {}).get("build_system") or {}
     layout = system.get("package_dir") or {}
     directories = [
@@ -6091,11 +6159,16 @@ def _stage_sources(
                 for path in directory.rglob("*")
                 if _BYTECODE_DIR not in path.relative_to(directory).parts
             )
+    # A lock may name a catalog anywhere. One that is not there yet gets its name when it is.
     lock = {held} | _named_files(
         _load_yaml_mapping(held, "authority lock"), held.parent
     )
     return {f"product/{p.relative_to(root).as_posix()}": p for p in found} | {
-        f"authority/{p.relative_to(held.parent).as_posix()}": p for p in lock
+        "authority/"
+        + (
+            p.relative_to(held.parent) if p.is_relative_to(held.parent) else p
+        ).as_posix(): p
+        for p in lock
     }
 
 
@@ -6109,9 +6182,8 @@ def _package_handover(
 ) -> StageHandover:
     """The coordinates a package build of *product* is recorded under, and looked up by."""
     manifest = product.product_manifest
-    sources = _stage_sources(
-        product, authority_lock_path, repository_path.resolve().parent
-    )
+    root = repository_path.resolve().parent
+    sources = _stage_sources(product, authority_lock_path, root)
     compiled = {
         "product-manifest": manifest,
         "product-topology": product.product_topology_ir,
@@ -6141,6 +6213,7 @@ def _package_handover(
                 else digest(None)
                 for name, path in sources.items()
             },
+            "directory": _directory_listings(root),
             "consumed_package": {
                 e["product_ref"]: e["manifest_digest"]
                 for e in manifest["provenance"].get(_CONSUMED_PACKAGES) or []
@@ -6163,7 +6236,8 @@ def record_package_stage(
     """Record *package* in *stage_store* under exactly what it was made from; return the checkpoint digest.
 
     *reads* is what Stages 14 and 15 opened. A product file among it that the coordinates leave out would
-    let a later change of that file go unnoticed, so then nothing is recorded.
+    let a later change of that file go unnoticed, so then nothing is recorded. The same holds for a module
+    directory that is a link out of the product.
     """
     root = repository_path.resolve().parent
     with digests_only():
@@ -6183,11 +6257,8 @@ def record_package_stage(
             for p in set().union(*(r.below(root) for r in reads))
             if (root / p) not in known
         )
-        if unbound:
-            raise UnsatisfiedPrecondition(
-                "the package was made from product files its stage record would not name",
-                diagnostics={"problem": "stage_input_not_bound", "files": unbound},
-            )
+        if unbound := unbound or sorted(_modules_from_outside(root)):
+            raise _unbound_input(unbound)
         return handover.record(
             [
                 {**asdict(a), "content": a.content.decode("utf-8")}

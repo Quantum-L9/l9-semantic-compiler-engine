@@ -10,17 +10,21 @@ the package over, and its reason, is [ADR-0043](../../../adr/0043-a-stage-given-
 
 ## Acceptance
 
-All tests are in `tests/test_stage_handover.py`.
+All tests are in `tests/test_stage_handover.py`, and those on what was not found in
+`tests/test_stage_handover_absence.py`.
 
 - **AC-1** `test_a_closure_from_the_recorded_package_is_the_closure_from_source`: every file of the closure and the rest
   of the report are equal for a dependency, a dependency that composes with it, and a service that composes with a package.
-- **AC-2** Refused with exit 2, nothing written, no earlier closure left, the store unchanged:
+- **AC-2** Refused with exit 2, nothing written, no earlier closure left, the store unchanged. One exception: a store inside
+  `conformance/` of the output folder is refused and the closure in that folder stays, because clearing it would delete the
+  store. The two halves of the criterion exclude each other there.
 
   | Predecessor | `problem` |
   |---|---|
-  | edited, coordinates edited, cut short, not YAML; or whole, and not the package its evidence attests | `predecessor_damaged` |
+  | edited, coordinates edited, cut short, not YAML, not text, a value the parser fails on, without a field; or whole, and not the package its evidence attests | `predecessor_damaged` |
   | of another product | `predecessor_of_another_product` |
   | from changed source: own module, own adapter, contract, new module, new directory; from a changed declaration | `predecessor_stale`, which names the file |
+  | after a file, directory or link came, went or changed its sort or target, anywhere in the product | `predecessor_stale`, which names the directory |
   | of another authority revision (v3.67.0, with which the product builds on its own) | `predecessor_stale` |
   | of another compiler version | `predecessor_stale` |
   | against another build of the consumed package, or with the package not given | `predecessor_stale` |
@@ -99,3 +103,35 @@ their result from the store.
 Four guards of the partial output had no test that noticed when they were removed: a listing that is a link, a listing whose
 paths are no text, clearing that fails, and a file in the place of the `behavior` folder. They have one now, in
 `tests/test_partial_obstacles.py`, and each fails without its guard.
+
+## From the audit of #291
+
+**F291-1. What a stage did not find is an input.** The base class of an adapter is looked for up to the root of the product. Only
+files that were read, or that stand in a declared root, were recorded, so adding that file later went unnoticed. Now every
+directory of the product is recorded by what stands in it. That answers every look-up in the product, so the record does not
+depend on knowing them.
+
+These are the places where Stages 14 and 15 look for a path. They were collected while the 37 test modules that build
+packages ran (1,884 passed, 7 skipped), and each look-up was counted as hit or missed:
+
+| Place in the code | Looks for | Can miss | Held by |
+|---|---|---|---|
+| `realized_source._imported` | the module of a base class, up to the root | yes | directory |
+| `implementation.verify_source_coordinate` | the file of an `implementation_ref` | yes | directory; its bytes as source |
+| `packaging.bound_import_closure`, `file` | each module an own module imports | yes | directory; its bytes as source |
+| `python_dependency._importable_names`, `_replacing_files` | own modules beside the generated ones (a listing) | yes | directory |
+| `python_dependency.emit_python_dependency_package` | a file where a generated one goes, also under `evidence/` at the root | yes | directory |
+| `declared_sources._entry_file` | a declared source; whether a part of its path is a link | refused without it | directory; its bytes as source |
+| `port_realization._inside`, `stale_files` | a declared realization and its generated files | refused without it | directory; its bytes as source |
+| `compiler._require_declaration_input` | the authority lock | refused without it | its bytes |
+| `compiler._load_pinned_catalog` (opens, does not ask first) | a catalog the lock names, anywhere | yes | every file the lock names, as soon as it is there |
+
+`test_both_stages_look_only_where_a_listing_or_the_lock_answers` watches the three products and fails when a look-up misses outside
+the product.
+
+**F291-2. A damaged object is refused, whatever the parser raises.** The store catches what `safe_load_yaml` exists for, and refuses
+an object whose aliases expand without end. It keeps the fast parser. A whole object without the fields of a checkpoint is
+refused as damaged too. The package in the object was already read through `safe_load_yaml`.
+
+Eleven guards of this repair were each taken out once, and a test fails for every one. The measurement was run again with three
+rounds: taking the stages from the record costs 0.03 to 0.07 seconds, as before.

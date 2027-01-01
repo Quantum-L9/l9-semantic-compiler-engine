@@ -12,6 +12,7 @@ import yaml
 
 from .canonical import atomic_write_immutable_text, digest, normalize
 from .errors import InternalFailure, InvalidRequest
+from .loader import _refuse_alias_expansion
 from .models import Coordinate, PassObservation
 from .solver_profile import NOT_APPLICABLE, PASS, RECEIPT_RESULTS, StageVerdict
 
@@ -280,7 +281,20 @@ class StageCheckpointStore:
         # libyaml's safe loader when present (PyYAML ships it): same safe resolver, several
         # times faster. Any parse difference cannot pass unnoticed: the digests below bind the
         # parsed document to the digest recorded at write time, so a mismatch is a refusal.
-        document = yaml.load(path.read_text(), Loader=_SAFE_LOADER)  # noqa: S506
+        raw = path.read_bytes()
+        # nosemgrep: l9.baseline.python.broad-except -- third-party parser boundary, as in loader.safe_load_yaml: the parser raises more than YAMLError, and any failure is a damaged object
+        try:
+            text = raw.decode("utf-8")
+            document = yaml.load(text, Loader=_SAFE_LOADER)  # noqa: S506
+            _refuse_alias_expansion(document, len(text))
+        except Exception as exc:
+            raise InternalFailure(
+                "stage checkpoint is not readable",
+                diagnostics={
+                    "path": str(path),
+                    "detail": f"{type(exc).__name__}: {exc}",
+                },
+            ) from exc
         if not isinstance(document, dict):
             return None
         if document.get("schema") == LEGACY_CANDIDATE_SCHEMA:

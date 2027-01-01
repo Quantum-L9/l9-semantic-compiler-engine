@@ -12,8 +12,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-import yaml
-
 from .canonical import digest, normalize
 from .errors import InternalFailure, RevisionMismatch, UnsatisfiedPrecondition
 from .models import Coordinate, PassObservation
@@ -110,7 +108,14 @@ class StageHandover:
             )
             if checkpoint is None:
                 raise self._refusal()
-        except (InternalFailure, yaml.YAMLError, UnicodeDecodeError) as exc:
+        except (
+            InternalFailure,
+            KeyError,
+            TypeError,
+            ValueError,
+            AttributeError,
+        ) as exc:
+            # The store refuses text it cannot read. The rest is a record without the fields one has.
             raise RevisionMismatch(
                 "the stage store holds a damaged checkpoint",
                 diagnostics={
