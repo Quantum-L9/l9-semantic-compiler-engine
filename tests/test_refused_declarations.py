@@ -7,6 +7,7 @@ docs/campaigns/SCE-FULL-PRODUCT-REALIZATION-01/lanes/TRIAL-IDENTITY.md.
 from __future__ import annotations
 
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -196,6 +197,24 @@ def test_a_refusal_before_the_product_model_says_nothing_of_declarations(
     assert set(report) == {"status", "typed_failure", "message", "diagnostics"}
 
 
+@pytest.mark.parametrize("refused", ["behavior_contracts", "adapters"])
+@pytest.mark.parametrize(
+    "command", ["package-build", "implementation-build", "node-build"]
+)
+def test_a_refusal_under_a_pending_gate_says_nothing_of_declarations(
+    tmp_path, monkeypatch, command, refused
+):
+    """Its contracts are judged under a schema the lock does not bind, so no model is made over them."""
+
+    def never(**kwargs: Any) -> Any:
+        raise AssertionError("a product model under an unadmitted schema")
+
+    monkeypatch.setattr(cli, "compile_product", never)
+    args = SimpleNamespace(cmd=command, pending_admission_gate="example-gate")
+    refusal = {"diagnostics": {refused: ["example"]}}
+    assert cli._left_open(args, tmp_path, refusal, {}, None) == {}
+
+
 def test_a_refused_claim_of_birth_readiness_prints_what_it_did(capsys, tmp_path):
     root = tmp_path / "p"
     sbn.write_product(root, "orders")
@@ -204,6 +223,23 @@ def test_a_refused_claim_of_birth_readiness_prints_what_it_did(capsys, tmp_path)
     code, report = _run(capsys, "node-build", root, tmp_path / "out", *extra)
     assert (code, report["status"]) == (2, "refused")
     assert not {"unrealized_declarations", "compiler_source"} & report.keys()
+
+
+def test_an_unresolved_node_names_the_compiler_but_not_in_a_claim_of_readiness(
+    capsys, tmp_path
+):
+    def opened(t: dict[str, Any]) -> None:
+        del t["adapters"]["integration"][0]["implementation_ref"]
+
+    root = tmp_path / "p"
+    sbn.write_product(root, "orders", topology=opened)
+    given = ["--target-binding", sbn.BINDING]
+    code, plain = _run(capsys, "node-build", root, tmp_path / "a", *given)
+    assert (code, plain.pop("compiler_source")) == (2, compiler_source_digest())
+    given += ["--birth-ready", "--source-revision", "0" * 40]
+    code, strict = _run(capsys, "node-build", root, tmp_path / "b", *given)
+    assert (code, strict["status"]) == (2, "unresolved")
+    assert strict.keys() == plain.keys()
 
 
 def test_birth_closure_has_no_such_report_sound_or_refused(

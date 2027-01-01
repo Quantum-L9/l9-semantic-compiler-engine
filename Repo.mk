@@ -139,6 +139,8 @@ REPO_TEST_SLOW += tests/test_partial_build.py
 REPO_TEST_SLOW += tests/test_refused_declarations.py
 # Expense, 23 s: the source digest: a wheel, a second compiler and every build command through the CLI of both.
 REPO_TEST_SLOW += tests/test_compiler_source.py
+# Expense, 9 s: a copy of the compiler with a file it cannot read, run by its own interpreter once for each command.
+REPO_TEST_SLOW += tests/test_damaged_installation.py
 # Expense, 28 s: every build command, sound and refused, with something else in the place of its partial output.
 REPO_TEST_SLOW += tests/test_partial_obstacles.py
 # Expense, 55 s: the same closure with a declared witness suite, one build per refusal; two cases need l9-conformance.

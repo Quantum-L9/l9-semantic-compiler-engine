@@ -11,6 +11,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from .canonical import digest, digest_bytes
+from .errors import UnsatisfiedPrecondition
 from .source_reads import digests_only
 
 PACKAGE_ROOT = Path(__file__).resolve().parents[1]
@@ -25,8 +26,14 @@ def source_files(root: Path) -> dict[str, Path]:
     Left out is only what a tool or the interpreter leaves behind: ``__pycache__``, compiled modules and names
     that begin with a dot. Any other file counts, so a new sort of packaged data is never left out unseen.
     """
+
+    def unreadable(exc: OSError) -> None:
+        raise exc
+
     found: dict[str, Path] = {}
-    for folder, directories, names in os.walk(root, followlinks=True):
+    for folder, directories, names in os.walk(
+        root, followlinks=True, onerror=unreadable
+    ):
         directories[:] = [
             d for d in directories if d != _CACHE and not d.startswith(".")
         ]
@@ -38,14 +45,23 @@ def source_files(root: Path) -> dict[str, Path]:
 
 
 def digest_of_source(root: Path) -> str:
-    """The digest of the package in *root*: equal for equal files under equal names, wherever it lies."""
-    with digests_only():
-        return digest(
-            {
-                name: digest_bytes(path.read_bytes())
-                for name, path in source_files(root).items()
-            }
-        )
+    """The digest of the package in *root*: equal for equal files under equal names, wherever it lies.
+
+    A file or folder that cannot be read, such as a link that leads nowhere, is refused by name.
+    """
+    try:
+        with digests_only():
+            return digest(
+                {
+                    name: digest_bytes(path.read_bytes())
+                    for name, path in source_files(root).items()
+                }
+            )
+    except OSError as exc:
+        raise UnsatisfiedPrecondition(
+            "the installed compiler is damaged: a file of its package cannot be read",
+            diagnostics={"file": str(exc.filename), "detail": exc.strerror},
+        ) from exc
 
 
 @lru_cache(maxsize=1)

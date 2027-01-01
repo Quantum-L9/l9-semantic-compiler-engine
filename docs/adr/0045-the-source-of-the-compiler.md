@@ -34,5 +34,7 @@ changes. It extends [ADR-0043](0043-a-stage-given-to-the-next-command.md).
 - The digest does not cover the Python version or the installed dependencies, as the version did not.
 - The files are read when the digest is first needed, not when Python imported them. Source that is edited while a command runs can
   give the digest of the new text.
+- A file of the package that cannot be read is a damaged installation. The five commands refuse it by name before they write or
+  clear anything, so the output of an earlier run stays.
 - A file that an editor leaves in the package under a name without a dot gives another digest. That errs to the safe side: a stage is
   made again.

@@ -647,10 +647,22 @@ class _Version(argparse.Action):
     """``--version``: the version and the digest that tells two working copies of it apart (docs/adr/0045)."""
 
     def __call__(self, parser, namespace, values, option_string=None):
-        print(
-            f"{parser.prog} {SemanticCompiler.version} source {compiler_source_digest()}"
-        )
+        try:
+            source = compiler_source_digest()
+        except SemanticCompilerError as exc:
+            parser.exit(2, f"{exc}: {exc.diagnostics['file']}\n")
+        print(f"{parser.prog} {SemanticCompiler.version} source {source}")
         parser.exit()
+
+
+# The commands that name the compiler in what they print.
+_NAMES_ITS_SOURCE = (
+    "product-build",
+    "implementation-build",
+    "node-build",
+    "package-build",
+    "birth-closure",
+)
 
 
 def _main(argv, reads):
@@ -1152,6 +1164,13 @@ def _main(argv, reads):
         "{port_obligation_ir, binding_satisfaction}",
     )
     args = p.parse_args(argv)
+    if args.cmd in _NAMES_ITS_SOURCE:
+        try:
+            # Taken once. Here, so that a damaged installation is refused before a file is written.
+            compiler_source_digest()
+        except SemanticCompilerError as exc:
+            print(yaml.safe_dump(_refusal(exc), sort_keys=True))
+            return 2
     if args.cmd == "schema-synthesize":
         from .candidate_synthesis_cli import schema_synthesize_command
 
@@ -1580,6 +1599,8 @@ def _main(argv, reads):
                         args, product, built, None, inputs["repository_spec"]
                     ),
                 )
+                if not args.birth_ready:
+                    report["compiler_source"] = compiler_source_digest()
                 report |= _partial(args, out, report, partial_inputs, product, built)
                 print(yaml.safe_dump(report, sort_keys=True))
                 return 2
