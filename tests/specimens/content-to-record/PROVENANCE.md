@@ -91,5 +91,8 @@ The three IR documents are byte-identical. The v3.64.0 pin (`docs/adr/0022`) re-
 with the same result, and so did the v3.66.0 pin (`docs/adr/0026`) at
 `6f4ab2cf`, the v3.67.0 pin (`docs/adr/0028`) at `4926bd02` and the v3.67.1 pin (`docs/adr/0033`) at `d0078430`.
 
+Lane CORE-COMPILATION re-recorded `product-manifest.yaml`: it has no `conformance.compilation` while nothing is compiled, and so a new
+`manifest_digest`. What stood there is in the new `conformance-stages.yaml`. The other documents are byte-identical.
+
 The test regenerates everything from the source files; it does not read `compiled/`. The directory
 is kept so the compiled node can be inspected without running the compiler.

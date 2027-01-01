@@ -471,6 +471,13 @@ def _replayed_manifest(base: Path, revision: str) -> tuple[Any, str]:
     manifest = copy.deepcopy(build.product_manifest)
     del manifest["manifest_digest"]
     del manifest["compiler"]["compiler_version"]
+    # The record stood in the manifest when these values were taken, with a null for each digest
+    # (CORE-COMPILATION). It is put back, so they still show that nothing else of a replay changed.
+    assert "compilation" not in manifest["conformance"]
+    record = copy.deepcopy(dict(build.conformance_stages))
+    record["fixtures"]["fixture_ir_digest"] = None
+    record["conformance"]["conformance_ir_digest"] = None
+    manifest["conformance"]["compilation"] = record
     return build, digest(manifest)
 
 

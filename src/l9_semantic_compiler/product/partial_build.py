@@ -4,6 +4,7 @@ One refused behavior contract, or one open adapter, refuses the whole package, a
 everything else as well. This writes, beside the refusal and never in place of it:
 
 * the product model, with the refused contracts and every open item in its ``unresolved``;
+* the status and the reasons of Stages 8 and 12, which the manifest in that model does not hold;
 * every operation whose behavior contract is accepted, with what its realization still waits for;
 * the generated module of each, under a name Python does not import.
 
@@ -30,6 +31,7 @@ from .compiler import (
     ProductBuild,
     behavior_contract_schema,
     compile_product,
+    conformance_stages_record,
 )
 
 _NOTICE = (
@@ -155,6 +157,7 @@ def write_partial_build(
             "workflow_ir": product.workflow_ir,
             "product_manifest": product.product_manifest,
         },
+        conformance_stages=conformance_stages_record(product),
         modules=modules,
     )
     return {
@@ -163,6 +166,7 @@ def write_partial_build(
         "accepted_operations": [e["operation"] for e in accepted],
         "refused_operations": [e["operation"] for e in refused],
         "files": [str(path) for path in written],
+        "conformance_stages": dict(product.conformance_stages),
     }
 
 

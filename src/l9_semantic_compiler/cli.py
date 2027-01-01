@@ -1285,6 +1285,7 @@ def _main(argv, reads):
     if args.cmd == "product-build":
         clear_partial_output(Path(args.output_dir))
         partial_inputs: dict | None = None
+        b = None
         try:
             topology_inputs = _topology_inputs(args)
             _rebase_on_source_root(args)
@@ -1304,7 +1305,9 @@ def _main(argv, reads):
                 write_pattern_obligations(b, args.pattern_obligations_out)
         except SemanticCompilerError as exc:
             refused = _refusal(exc)
-            refused |= _partial(args, Path(args.output_dir), refused, partial_inputs)
+            refused |= _left_open(
+                args, Path(args.output_dir), refused, partial_inputs, b
+            )
             print(yaml.safe_dump(refused, sort_keys=True))
             return 2
         report = {
@@ -1315,6 +1318,7 @@ def _main(argv, reads):
             # Resolved is not qualified: the mandatory stages that did not pass, and whether the lock
             # gave a stage profile at all (docs/adr/0015).
             "stage_qualification": dict(b.stage_qualification),
+            "conformance_stages": dict(b.conformance_stages),
             **_composition(
                 b.product_manifest["provenance"],
                 b.product_topology_ir["payload"],
@@ -1449,6 +1453,7 @@ def _main(argv, reads):
             "status": "realizable" if built.realizable else "unresolved",
             "realization_blockers": [b["obligation_ref"] for b in built.blockers],
             "files": [str(p) for p in paths],
+            "conformance_stages": dict(product.conformance_stages),
         }
         if args.consumed_package:
             # Only with a package, so every other report is unchanged.
@@ -1555,6 +1560,7 @@ def _main(argv, reads):
                 "consumed_packages": args.consumed_package
             }
             product = compile_product(**partial_inputs)
+            report["conformance_stages"] = dict(product.conformance_stages)
             if args.consumed_package:
                 # Only with a package, so every other report is unchanged.
                 report |= _composition(
@@ -2104,10 +2110,12 @@ def _left_open(
     input file, which implementation-build only notices beside the empty model it got without the file.
 
     Beside the declarations stands which compiler refused, as in the report of a build that succeeds.
+
+    Whenever there is a model, both conformance stages are named. Two commands say nothing else of it:
+    product-build never reported the declarations, and what a refused claim of birth readiness prints is
+    judged by its own reader.
     """
-    if getattr(args, "birth_ready", False):
-        # What a refused claim of birth readiness prints is judged by its own reader.
-        return _partial(args, out, refusal, inputs, product, built)
+    stages_only = args.cmd == "product-build" or getattr(args, "birth_ready", False)
     model = product
     diagnostics = refusal["diagnostics"]
     if (
@@ -2119,6 +2127,8 @@ def _left_open(
         try:
             model = compile_product(**inputs, over_refused_behavior=True)
         except SemanticCompilerError:
+            if stages_only:
+                return {}
             return {
                 "compiler_source": compiler_source_digest(),
                 "unrealized_declarations": _nothing_computed(args.cmd, inputs),
@@ -2129,8 +2139,10 @@ def _left_open(
         and inputs is not None
         and not {"missing", "inputs"} <= diagnostics.keys()
     ):
-        left["compiler_source"] = compiler_source_digest()
-        if "unrealized_declarations" not in refusal:
+        left["conformance_stages"] = dict(model.conformance_stages)
+        if not stages_only:
+            left["compiler_source"] = compiler_source_digest()
+        if not stages_only and "unrealized_declarations" not in refusal:
             left["unrealized_declarations"] = _unrealized(
                 args, model, built, None, inputs["repository_path"]
             )
@@ -2149,6 +2161,8 @@ def _partial(
     built: ImplementationBuild | None = None,
 ) -> dict:
     """The partial output of a refused command, reported under ``partial``; {} when there is none.
+
+    Stages 8 and 12 stand beside it, as in every other report, because its manifest does not hold them.
 
     It never replaces the refusal: whatever keeps it from being written leaves the refusal as it is, and what
     stands in its way is named beside it, under ``partial_obstacle``.
@@ -2176,7 +2190,9 @@ def _partial(
         return {"partial_obstacle": exc.diagnostics}
     except SemanticCompilerError:
         return {}
-    return {} if written is None else {"partial": written}
+    if written is None:
+        return {}
+    return {"conformance_stages": written.pop("conformance_stages"), "partial": written}
 
 
 def _package_build_command(args, reads: SourceReads) -> int:
@@ -2223,6 +2239,7 @@ def _package_build_command(args, reads: SourceReads) -> int:
             "consumed_packages": args.consumed_package
         }
         product = compile_product(**partial_inputs)
+        report["conformance_stages"] = dict(product.conformance_stages)
         report.update(
             _composition(
                 product.product_manifest["provenance"],

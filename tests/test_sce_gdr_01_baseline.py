@@ -334,6 +334,7 @@ def test_product_build_is_byte_stable_and_names_the_admitted_revision(
         )
     assert builds[0] == builds[1]
     assert sorted(builds[0]) == [
+        "conformance-stages.yaml",
         "product-manifest.yaml",
         "product-topology.ir.yaml",
         "repository-spec.ir.yaml",

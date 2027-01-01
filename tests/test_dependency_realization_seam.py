@@ -164,9 +164,13 @@ BASE_NODE_SELECTION = {
 # (docs/release/v0.27.0/VERSION-RESTAMP.md). Previous values: closure.json c8ca50ee…,
 # conformance-ir.json a3e0133b…, fixture-ir.json 2611f84f…, cases affaf68c…,
 # requirements d08e566c…, BASE_NODE_MANIFEST sha256:96f40a06….
+# CORE-COMPILATION: the manifest has no conformance.compilation while nothing is compiled. With that record put
+# back, every pin here holds unchanged (docs/campaigns/SCE-FULL-PRODUCT-REALIZATION-01/lanes/CORE-COMPILATION.md).
+# Previous values: closure.json 32f48abe…, BASE_NODE_MANIFEST sha256:19804329….
+# Every other file is byte for byte the same.
 BASE_NODE_CLOSURE_FILES = {
     "closure.json": (
-        "32f48abe1ca8b1c2ab496409bc889e5848ddd8799e20bbb2749232dbdecdb403"
+        "bc9326053921d7da5a1307f2caa0b8b9ec1989dd2d94c05e1825fd17722d7c71"
     ),
     "conformance-ir.json": (
         "ead205341f37dfcf334cabb711a2722b5b9413c8e1e753e63923147eaa10a920"
@@ -191,7 +195,7 @@ BASE_NODE_REQUIREMENTS = (
     "4a25abf792d6eb69207ac2bf879c4e4b6109aaa97a7e31563e8d6ac9a3935a86"
 )
 BASE_NODE_MANIFEST = (
-    "sha256:198043293a3737590a3025d9a42d9421682c50285ba3f09a4fdd1f8f0a885152"
+    "sha256:78a5a208640bf1787254291c797f8296e1d086ba6f1237a557fb4206cf1f95a9"
 )
 
 

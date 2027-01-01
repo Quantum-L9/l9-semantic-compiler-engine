@@ -96,8 +96,11 @@ FIXTURE_ECOSYSTEM = {
 # docs/release/v0.26.0/VERSION-RESTAMP.md).
 # v0.27.0: version 0.26.0 -> 0.27.0, version-only (previous: sha256:fbc4a338d4060b3012cdc5bdedeef9b08cf0c940950bdefacc9a87f45cb2828f;
 # docs/release/v0.27.0/VERSION-RESTAMP.md).
+# CORE-COMPILATION: the manifest has no conformance.compilation while nothing is compiled. With that record put
+# back, every pin here holds unchanged (docs/campaigns/SCE-FULL-PRODUCT-REALIZATION-01/lanes/CORE-COMPILATION.md).
+# Previous value: sha256:f99201f6….
 NODE_MANIFEST_DIGEST = (
-    "sha256:f99201f6e05dc274a5630f24f855878ea0aa8ef97450df7bbe9a5a31bf76826e"
+    "sha256:6469030ad9e3c21aa3628c6c351f29fd36ca20d187cdf3b17b0b9f923ee97df9"
 )
 
 

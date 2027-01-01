@@ -29,6 +29,8 @@ PARTIAL_FILE = "partial-build.yaml"
 PARTIAL_MODEL_FILE = "product-model.partial.yaml"
 PARTIAL_SCHEMA = "l9.semantic-compiler.partial-build/v1"
 PARTIAL_MODEL_SCHEMA = "l9.semantic-compiler.partial-product-model/v1"
+PARTIAL_STAGES_FILE = "conformance-stages.partial.yaml"
+PARTIAL_STAGES_SCHEMA = "l9.semantic-compiler.partial-conformance-stages/v1"
 PARTIAL_SUFFIX = ".partial"
 # What a partial output is not, stated in it.
 NOT_A_PRODUCT = {
@@ -161,6 +163,7 @@ def write_partial_output(
     document: Mapping[str, Any],
     model: Mapping[str, Any],
     modules: Mapping[str, bytes],
+    conformance_stages: Mapping[str, Any] | None = None,
 ) -> list[Path]:
     """Write *document* last, naming every other file by digest; return the written paths.
 
@@ -177,6 +180,16 @@ def write_partial_output(
         ),
         **{path: body.decode("utf-8") for path, body in sorted(modules.items())},
     }
+    if conformance_stages is not None:
+        files[PARTIAL_STAGES_FILE] = yaml.safe_dump(
+            {
+                "schema": PARTIAL_STAGES_SCHEMA,
+                **NOT_A_PRODUCT,
+                "conformance_stages": dict(conformance_stages),
+            },
+            sort_keys=True,
+            allow_unicode=True,
+        )
     body = {
         "schema": PARTIAL_SCHEMA,
         **NOT_A_PRODUCT,
@@ -215,6 +228,8 @@ __all__ = [
     "PARTIAL_MODEL_FILE",
     "PARTIAL_MODEL_SCHEMA",
     "PARTIAL_SCHEMA",
+    "PARTIAL_STAGES_FILE",
+    "PARTIAL_STAGES_SCHEMA",
     "PARTIAL_SUFFIX",
     "clear_partial_output",
     "is_partial",

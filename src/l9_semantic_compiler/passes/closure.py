@@ -13,6 +13,8 @@ from collections.abc import Mapping
 from typing import Any
 
 from ..engine.canonical import digest
+from ..engine.errors import StructuralValidationFailed
+from .conformance import COMPILED
 
 CLOSURE_RULE = "manifest_closure_digest_is_the_semantic_digest_of_the_manifest_without_manifest_digest_closure_digest_and_conformance_compilation"
 RECORDING_RULE = "a_manifest_that_records_conformance_compilation_records_closure_digest_and_the_compiled_fixture_and_conformance_ir_digests"
@@ -28,6 +30,29 @@ def closure_digest(manifest: Mapping[str, Any]) -> str:
     if isinstance(conformance, dict):
         conformance.pop("compilation", None)
     return digest(body)
+
+
+def record_compilation(
+    manifest: dict[str, Any], stages: Mapping[str, Mapping[str, Any]]
+) -> None:
+    """Write ``conformance.compilation`` and ``closure_digest`` into *manifest* when both stages are compiled.
+
+    Nothing is written otherwise: the schema asks for both digests wherever a compilation is recorded, and a
+    stage that did not run has none. What it says instead is in the record beside the manifest.
+    """
+    stage_of = {"fixture_ir_digest": "fixtures", "conformance_ir_digest": "conformance"}
+    if any(stages[stage].get("status") != COMPILED for stage in stage_of.values()):
+        return
+    missing = [k for k, stage in stage_of.items() if not stages[stage].get(k)]
+    if missing:
+        raise StructuralValidationFailed(
+            "a compiled conformance stage names no digest",
+            diagnostics={"missing": missing},
+        )
+    manifest["closure_digest"] = closure_digest(manifest)
+    manifest["conformance"]["compilation"] = {
+        k: stages[stage][k] for k, stage in stage_of.items()
+    }
 
 
 def manifest_closure_violations(manifest: Mapping[str, Any]) -> list[dict[str, str]]:

@@ -36,7 +36,9 @@ built, and the date was read as another value:
 
 - `in_shared_scope` of an operation, `shared` of a row, `exclusive` of a record: read as `false`;
 - `optional` of a row: read as `true`;
-- `with` of a joined text, and `reason` of a port without a provider: read as the text `2020-01-01`.
+- `with` of a joined text: read as the text `2020-01-01`;
+- `reason` of a port without a provider: read as that text too, but only by `port-realize` and `implementation-build`. `package-build` ended
+  in a traceback.
 
 The refusal is right: a store must not be generated from a value that was not declared. In the other declarations no place was found
 that built before and is refused now (see the evidence for what was built).

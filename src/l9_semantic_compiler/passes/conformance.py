@@ -1,8 +1,8 @@
 """Compilation Stages 8 (``fixtures``) and 12 (``conformance``) of ``l9.compilation/product-build@1``.
 
-Both stages run in canonical position, before the Stage 13 ProductManifest is sealed, and record
-their outcome under the manifest's canonical ``conformance`` object as ``compilation``. They never
-manufacture conformance:
+Both stages run in canonical position, before the Stage 13 ProductManifest is sealed. Their outcome is a
+record beside the manifest (``conformance-stages.yaml``). The manifest's own ``conformance.compilation`` is
+written only for a compiled pair (``passes/closure.py``). They never manufacture conformance:
 
 * ``schema_unbound`` -- the authority lock pins no fixture-IR / conformance-IR schema (the
   production lock until those schemas are admitted). Recorded; no gate failure; never satisfied.
@@ -58,20 +58,25 @@ class ConformanceCompilation:
 
     @property
     def stage_12_status(self) -> str:
-        return str(self.record["conformance"]["status"])
+        return stage_12_status(self.record)
+
+
+def stage_12_status(stages: Mapping[str, Any]) -> str:
+    """The status of Stage 12 in the record of both stages; no record means that nothing was compiled."""
+    stage = stages.get("conformance")
+    status = stage.get("status") if isinstance(stage, Mapping) else None
+    return str(status) if status else STAGE_12_NOT_COMPILED
 
 
 def _record(stage_8: str, refusals: list[str]) -> dict[str, Any]:
     return {
         "fixtures": {
             "status": stage_8,
-            "fixture_ir_digest": None,
             "case_count": 0,
             "refusals": refusals,
         },
         "conformance": {
             "status": STAGE_12_NOT_COMPILED,
-            "conformance_ir_digest": None,
             "cases": {"required": 0, "unresolved": 0},
             "unknowns": [],
         },

@@ -69,19 +69,6 @@ compiler_contracts:
   declared_refs: []
   resolved_refs: []
 conformance:
-  compilation:
-    conformance:
-      cases:
-        required: 0
-        unresolved: 0
-      conformance_ir_digest: null
-      status: stage_12_not_compiled
-      unknowns: []
-    fixtures:
-      case_count: 0
-      fixture_ir_digest: null
-      refusals: []
-      status: schema_unbound
   final_conformance_required: true
   profile_refs: []
   required_classes:
@@ -146,7 +133,7 @@ lifecycle:
   - superseded
   - retired
   family_ref: product_topology
-manifest_digest: sha256:cf7766c781cff3ce9b8db2ae41c4d798b29de88c7edcc703ca0fce4c4936ce83
+manifest_digest: sha256:e1e656f3f1b1add699b0f84a0b493c9a69530cbfe11f48580e26bd05a4020479
 ports:
   inbound:
   - capability_ref: l9.capability/content-to-record

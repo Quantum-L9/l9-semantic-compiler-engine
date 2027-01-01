@@ -33,7 +33,13 @@ def _self_gaps() -> tuple[str, ...]:
 def test_product_build_consumes_all_three_contracts(tmp_path):
     b = compile_product()
     paths = write_product_build(b, tmp_path)
-    assert len(paths) == 4
+    assert sorted(p.name for p in paths) == [
+        "conformance-stages.yaml",
+        "product-manifest.yaml",
+        "product-topology.ir.yaml",
+        "repository-spec.ir.yaml",
+        "workflow-spec.ir.yaml",
+    ]
     assert b.product_manifest["provenance"]["product_topology_digest"]
     assert b.product_manifest["provenance"]["repository_spec_digest"]
     assert b.product_manifest["provenance"]["workflow_spec_digest"]

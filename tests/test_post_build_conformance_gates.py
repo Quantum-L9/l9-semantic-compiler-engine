@@ -133,7 +133,7 @@ def test_node_build_proceeds_while_acceptance_stays_refused(tmp_path):
     _pin_test_lock(args)
     product = _product(args)
     manifest = product.product_manifest
-    assert manifest["conformance"]["compilation"]["fixtures"]["status"] == REFUSED
+    assert product.conformance_stages["fixtures"]["status"] == REFUSED
     assert product.resolved is False
     assert set(ENTRIES) <= set(product.unresolved)
     assert manifest_gate_failures(manifest, product.resolved) == []

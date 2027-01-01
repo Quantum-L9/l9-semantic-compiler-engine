@@ -103,7 +103,7 @@ _W2_TOPOLOGY = Path(
 # 226beaf326369bc994d61303d6136690f5261f29ec6819881c58fff6588767ef.
 # v0.27.0: version 0.26.0 -> 0.27.0, version-only (docs/release/v0.27.0/VERSION-RESTAMP.md): previous
 # 6068ccb067b2e6b5f402867e514fbad148573f174485340ddab36cde766aabc5.
-_V1_IR_SHA256 = "5711af81ce3f0c199a93f9c00207361b670afcf4b2a0d609fb64dcef1c4ac9f4"
+_V1_IR_SHA256 = "b40dcfcf56cea84e00712cccb2527883cf5c86ba387155c59d7a74cea60aed0a"
 # Re-pinned by W2-3 for the same cause: the receipt's only moved fields are derived from the two
 # digests above (inputs[0].digest, output.digest, receipt_digest, receipt_identity). Previous pin
 # (origin/main 5b59a66): 347c44f1b4816619720a9498ec9fd160fa28beb3ab211ea1785fa77dd050d9e4
@@ -130,7 +130,10 @@ _V1_IR_SHA256 = "5711af81ce3f0c199a93f9c00207361b670afcf4b2a0d609fb64dcef1c4ac9f
 # 305940a6782caa8e40935199c8749a87cdc09c8a805852933f9d098c33500900.
 # v0.27.0: version 0.26.0 -> 0.27.0, version-only (docs/release/v0.27.0/VERSION-RESTAMP.md): previous
 # 4a2caf29813e718761794d6316cf10edeb6c0816900ad04e203d70cc74907a22.
-_V1_RECEIPT_SHA256 = "f39702c51f03a488535cabfa109a9407172f8947a7b34a0e2f591fa162a783d6"
+# CORE-COMPILATION: the manifest has no conformance.compilation while nothing is compiled. With that record put
+# back, every pin here holds unchanged (docs/campaigns/SCE-FULL-PRODUCT-REALIZATION-01/lanes/CORE-COMPILATION.md).
+# Previous values: 5711af81… and f39702c5….
+_V1_RECEIPT_SHA256 = "85a7aea09fd8d6dd403ad1b42ef3691648c0014b97a2cc10450a423c62b1dfea"
 
 _V2_SCHEMA_TEXT = r"""schema: l9.schema-definition/v1
 canonical: true

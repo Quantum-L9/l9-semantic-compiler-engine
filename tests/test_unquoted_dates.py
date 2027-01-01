@@ -1,7 +1,7 @@
 """A date without quotes in a declaration is refused by name where it used to end in a traceback (CORE-DATES).
 
-YAML reads 2020-01-01 as a date. Where no pass puts it into a compiled document it stays allowed, as before: real
-products date their decisions in the RepositorySpec.
+YAML reads 2020-01-01 as a date. Where no digest is taken over it, and neither a list nor a mapping is read there, it
+stays allowed, as before: real products date their decisions in the RepositorySpec.
 """
 
 from __future__ import annotations
@@ -111,7 +111,7 @@ def test_another_value_without_a_json_form_stays_a_type_error():
     assert date_places({"a": ["2020-01-01", 1, None]}) == {}
 
 
-# ── a date a compiled document would hold ────────────────────────────────────
+# ── a date a digest would be taken over ──────────────────────────────────────
 
 
 @pytest.mark.parametrize("kind", BUILD)
@@ -219,11 +219,11 @@ def test_a_date_in_the_place_of_contract_references_is_named(run):
     assert label in report["diagnostics"]["problems"]
 
 
-# ── a date nobody compiles ───────────────────────────────────────────────────
+# ── a date no digest is taken over ───────────────────────────────────────────
 
 
 @pytest.mark.parametrize("kind", ["dependency", "service"])
-def test_a_date_no_compiled_document_holds_is_allowed_as_before(run, kind):
+def test_a_date_no_digest_is_taken_over_is_allowed_as_before(run, kind):
     code, report = run(kind, REPOSITORY, "ownership.decided", DAY)
     assert code == 0, report
 

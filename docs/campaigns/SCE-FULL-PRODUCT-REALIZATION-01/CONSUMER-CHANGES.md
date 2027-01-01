@@ -58,7 +58,18 @@ Stage 4: the pin is Semantic Foundation v3.64.0 (`docs/adr/0022`), and packages 
 Everything above is in a released version. What follows belongs to the section of the release after 0.27.0.
 
 - **Refused:** a store document (`port_realizations`) with a date without quotes, such as `2020-01-01`, at any place. In
-  `in_shared_scope`, `shared`, `optional`, `exclusive`, `with` and `reason` it was accepted, and the date was read as
-  false, as true or as a text. Write the date in quotes, or the value that was meant.
+  `in_shared_scope`, `shared`, `optional`, `exclusive` and `with` it was accepted, and the date was read as false, as
+  true or as a text. In `reason` only `port-realize` and `implementation-build` accepted it. Write the date in quotes, or
+  the value that was meant.
 - A date without quotes that ended a build in a traceback is refused by name (`INVALID_SPEC`), with its place and what
   to write. Where a date was accepted in another declaration, such as `ownership.decided`, it still is.
+- **Every product gets a new manifest digest.** The product manifest no longer has `conformance.compilation` while no
+  conformance was compiled. It held null digests in a form that the admitted schema does not have.
+  - The status and the reasons of both stages are in `conformance-stages.yaml` beside the manifest, and in the output of
+    the build commands. A refusal names them once there is a product model, as with a refused behavior contract. One
+    before that, such as for a lock outside the source root, names none. A partial output has them in
+    `partial/conformance-stages.partial.yaml`.
+  - A product that declares a projection which cites the manifest, such as `CLAUDE.md`, gets `drift` and exit code 1 from
+    `repo-contracts --check`. Write the documents again with `repo-contracts`.
+  - Build a product again, and a product that consumes a package against the newly built package. The closure digest does
+    not change.

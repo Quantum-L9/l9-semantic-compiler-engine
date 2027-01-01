@@ -151,6 +151,10 @@ REPO_TEST_SLOW += tests/test_damaged_installation.py
 REPO_TEST_SLOW += tests/test_partial_obstacles.py
 # Expense, 40 s: about 500 product builds, one for each shape of each section the kind check reads.
 REPO_TEST_SLOW += tests/test_kind_sections.py
+# Expense, 9 s: the product manifest of six synthetic products against the admitted schema, and the builds through the CLI.
+REPO_TEST_SLOW += tests/test_conformance_record.py
+# Expense, 4 s: a service with a refused or a not-run stage through two build commands (audit finding F300-1).
+REPO_TEST_SLOW += tests/test_audit_300.py
 # Expense, 12 s: a date without quotes in each declaration of three synthetic products, through the CLI.
 REPO_TEST_SLOW += tests/test_unquoted_dates.py
 # Expense, 55 s: the same closure with a declared witness suite, one build per refusal; two cases need l9-conformance.
