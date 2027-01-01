@@ -131,7 +131,7 @@ from .product.compiler import (
     write_product_build,
     write_repo_contracts,
 )
-from .product.consumed_packages import required_capabilities
+from .product.consumed_packages import consumed_products, required_capabilities
 from .product.partial_build import write_partial_build
 from .product.topology_inputs_candidate import candidate_topology_inputs
 from .selfhost.reconcile import reconcile
@@ -1242,6 +1242,7 @@ def _main(argv, reads):
                 b.product_manifest["provenance"],
                 b.product_topology_ir["payload"],
                 args.consumed_package,
+                args.authority_lock,
             ),
         }
         detail = _unresolved_detail(b, args.repository_spec)
@@ -1374,6 +1375,7 @@ def _main(argv, reads):
                 product.product_manifest["provenance"],
                 product.product_topology_ir["payload"],
                 args.consumed_package,
+                args.authority_lock,
             )
         report["unrealized_declarations"] = _unrealized(
             args, product, built, reads, args.repository_spec
@@ -1478,6 +1480,7 @@ def _main(argv, reads):
                     product.product_manifest["provenance"],
                     product.product_topology_ir["payload"],
                     args.consumed_package,
+                    inputs["authority_lock"],
                 )
             write_product_build(product, out / "product")
             target_binding, binding_selection = _target_binding(
@@ -1674,7 +1677,10 @@ def _main(argv, reads):
                     # A capability no given package provides is reported, never assumed (docs/adr/0023).
                     **(
                         _composition(
-                            closure.package.manifest, topology, args.consumed_package
+                            closure.package.manifest,
+                            topology,
+                            args.consumed_package,
+                            inputs["authority_lock"],
                         )
                         if closure.package is not None
                         else {}
@@ -1847,25 +1853,48 @@ def _consumed_package_argument(
         help=help
         or (
             "a package-build <output-dir>/package of a product this one composes with (repeatable). "
-            "It is verified and resolved against relationships.products, capabilities.requires and "
-            "packaging.runtime_dependencies, or refused; the manifest and receipt record its digest"
+            "Every byte is checked against the package's own evidence, which shows that it is whole and not "
+            "who made it: its origin is not checked. It is resolved against relationships.products, "
+            "capabilities.requires and packaging.runtime_dependencies, or refused; the manifest and receipt "
+            "record its digest"
         ),
     )
 
 
 def _composition(
-    manifest: Mapping[str, Any], topology: Mapping[str, Any], packages: list[Any]
+    manifest: Mapping[str, Any],
+    topology: Mapping[str, Any],
+    packages: list[Any],
+    authority_lock: Any,
 ) -> dict:
     """What the product requires of others and which compiled package provides it; {} for nothing.
 
     *manifest* records the consumed packages: a ProductManifest's provenance, or a package manifest. *packages* are
-    their directories.
+    their directories. What each consumed product is to this one stands only here and in no file. Its kind is read
+    from the binding catalog *authority_lock* pins: a consumed package is admitted at that revision, or refused.
     """
     consumed = manifest.get("consumed_packages") or []
+
+    def binding(ref: Any) -> dict | None:
+        try:
+            return _binding_authority(authority_lock, None)().binding(ref)
+        except SemanticCompilerError:
+            # A lock without the catalogs of Stage 14 is no refusal of a product build.
+            return None
+
     needs = required_capabilities(topology, consumed, packages)
     return {
         **({"required_capabilities": needs} if needs else {}),
-        **({"consumed_packages": consumed} if consumed else {}),
+        **(
+            {
+                "consumed_packages": consumed,
+                "consumed_products": consumed_products(
+                    topology, consumed, packages, binding
+                ),
+            }
+            if consumed
+            else {}
+        ),
     }
 
 
@@ -2015,6 +2044,7 @@ def _package_build_command(args, reads: SourceReads) -> int:
                 product.product_manifest["provenance"],
                 product.product_topology_ir["payload"],
                 args.consumed_package,
+                inputs["authority_lock"],
             )
         )
         require_public_surface_capabilities(product)
