@@ -52,3 +52,13 @@ Stage 4: the pin is Semantic Foundation v3.64.0 (`docs/adr/0022`), and packages 
   own declarations or refused, and the consumer's manifest and receipt name its digest.
 - `verify_package_build(..., consumed_packages=[...])` refuses a package compiled against another build of its provider.
 - Locks at v3.63.0 and earlier replay with the output they had.
+
+## After v0.27.0
+
+Everything above is in a released version. What follows belongs to the section of the release after 0.27.0.
+
+- **Refused:** a store document (`port_realizations`) with a date without quotes, such as `2020-01-01`, at any place. In
+  `in_shared_scope`, `shared`, `optional`, `exclusive`, `with` and `reason` it was accepted, and the date was read as
+  false, as true or as a text. Write the date in quotes, or the value that was meant.
+- A date without quotes that ended a build in a traceback is refused by name (`INVALID_SPEC`), with its place and what
+  to write. Where a date was accepted in another declaration, such as `ownership.decided`, it still is.
