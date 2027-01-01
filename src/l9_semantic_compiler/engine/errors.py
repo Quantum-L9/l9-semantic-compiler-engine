@@ -40,6 +40,26 @@ class InvalidSpec(SemanticCompilerError):
     outcome = "blocked"
 
 
+class UnquotedDate(InvalidSpec, TypeError):
+    """YAML read a text such as 2020-01-01 as a date, and a compiled document has no form for one.
+
+    *dates* are its places in the document that was to be digested. A ``TypeError`` as well, because that is
+    what the JSON encoder raises and what some readers of it catch.
+    """
+
+    def __init__(self, dates: dict[str, str]) -> None:
+        super().__init__(
+            "a date without quotes has no form in a compiled document",
+            diagnostics={
+                "problems": [
+                    f"{place or 'the value'}: {value} is read as a date; write '{value}'"
+                    for place, value in dates.items()
+                ]
+            },
+        )
+        self.dates = dates
+
+
 class InvalidProfile(SemanticCompilerError):
     code = "INVALID_PROFILE"
     outcome = "blocked"

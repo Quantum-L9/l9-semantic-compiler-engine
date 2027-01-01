@@ -31,11 +31,12 @@ from typing import Any
 
 import yaml
 
-from ..engine.canonical import atomic_write_if_changed_bytes
+from ..engine.canonical import atomic_write_if_changed_bytes, date_places
 from ..engine.errors import (
     InvalidSpec,
     OutputPathForbidden,
     RevisionMismatch,
+    UnquotedDate,
     UnresolvedReference,
 )
 from .behavior_contract import load_behavior_document
@@ -1524,6 +1525,27 @@ def _inside(root: Path, name: Any) -> Path:
     return target
 
 
+def _domain_surfaces(repository: Mapping[str, Any]) -> list[Mapping[str, Any]]:
+    """The declared domain sources. This runs before Stage 13 judges the RepositorySpec."""
+    found: Any = repository
+    path = []
+    for key in ("source_surfaces", "authoritative", "domain"):
+        path.append(key)
+        found = found.get(key) or {}
+        if not isinstance(found, Mapping) and key != "domain":
+            break
+    else:
+        if not found:
+            return []
+        if isinstance(found, list) and all(isinstance(s, Mapping) for s in found):
+            return found
+    shape = "a list of mappings" if path[-1] == "domain" else "a mapping"
+    raise InvalidSpec(
+        "a declaration does not have the shape its readers need",
+        diagnostics={"problems": [f"repository-spec: {'.'.join(path)} is not {shape}"]},
+    )
+
+
 def compile_port_realizations(
     topology: Mapping[str, Any], repository: Mapping[str, Any], repo_root: Path
 ) -> list[Realization]:
@@ -1542,9 +1564,7 @@ def compile_port_realizations(
             f"{REALIZATIONS} declares schema {REALIZATIONS_SCHEMA} and documents",
             diagnostics={"field": REALIZATIONS},
         )
-    surfaces = (
-        (repository.get("source_surfaces") or {}).get("authoritative") or {}
-    ).get("domain") or []
+    surfaces = _domain_surfaces(repository)
     behaviors = [
         load_behavior_document(
             _inside(repo_root, s["path"]).read_bytes(), source=s["path"]
@@ -1566,6 +1586,8 @@ def compile_port_realizations(
             # A date that does not exist is a ValueError.
             problem = f"not readable as YAML: {' '.join(str(exc).split())}"
             raise _refuse(str(name), [problem]) from exc
+        if dates := date_places(document):
+            raise _refuse(str(name), UnquotedDate(dates).diagnostics["problems"])
         digest = "sha256:" + hashlib.sha256(raw).hexdigest()
         try:
             form = (

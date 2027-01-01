@@ -129,7 +129,9 @@ def when_steps(when: Mapping[str, Any]) -> list[Mapping[str, Any]]:
                 **({"context": when["context"]} if "context" in when else {}),
             }
         ]
-    return list(when.get("steps") or [])
+    steps = when.get("steps")
+    # Another shape is refused by the schema check, which reads the document beside this.
+    return list(steps) if isinstance(steps, list) else []
 
 
 _MISSING = object()
