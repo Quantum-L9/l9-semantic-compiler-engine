@@ -1,4 +1,4 @@
-Status: prepared 2026-12-30 and held. The release is the operator's decision. The merge commit of this pull request is the release revision, unless `main` moves before Core's release engine runs.
+Status: prepared for 2027-01-01 and held. The release is the operator's decision. The merge commit of this pull request is the release revision, unless `main` moves before Core's release engine runs.
 
 # l9-semantic-compiler v0.27.0: release notes
 
@@ -18,6 +18,10 @@ A service compiled at 0.26.0 has routes, behavior and an entrypoint, and nothing
 storage, transactions, tenant separation and sign-in by hand. A product that declares them needs a released compiler that
 reads the declaration.
 
+It also closes defects found when whole products were compiled: a node that answered requests its contract refuses, code
+that only raises counted as an implementation, and compiled packages that do not fit together were accepted. So 0.27.0
+refuses products that 0.26.0 built. Section 3 names the cases.
+
 ## 2. Consumer-visible changes
 
 `CHANGELOG.md` `## 0.27.0` states them in full.
@@ -28,13 +32,56 @@ reads the declaration.
 | #273 | The deploy files of a service, from its `uv.lock` and `deployment` block, which 0.26.0 did not read. |
 | #274 | A function of the product inside a declared store only reads. |
 | #277 | `when` and `otherwise` mean one thing wherever they stand in a store declaration (ADR-0036, amendment). |
+| #278 | A refused behavior contract says every rule it breaks and where. `repo-contracts` refuses a projection that is declared and names no output. |
+| #280 | The handler of a generated Node checks the request against its contract before the behavior runs (ADR-0039). |
+| #283 | A generated store writes its schema without `print()`, which a repository made by the factory may not call. |
+| #284 | The command `local-call-module` writes the module the conformance cases of a product call (ADR-0041). |
+| #285 | Code that only raises is not an implementation. Generated packages carry `py.typed` (ADR-0039, addendum). |
+| #286 | A refused build leaves what is sound in `partial/`, and every build says what it leaves unrealized (ADR-0040). |
+| #287 | Packages that fit alone and not together are refused (ADR-0042). |
+| #289 | `implementation-build` and `node-build` take `--consumed-package`. |
+| #291 | `birth-closure` takes the package that `package-build` recorded, with `--stage-store` (ADR-0043). |
+| #292, #293 | A package is judged by the relation the product declares, and the output says what was consumed. |
 
-#275 runs the acceptance on PostgreSQL in the nightly suite. #271, #279 and #282 are documents.
+#275 runs the acceptance on PostgreSQL in the nightly suite. #281 and #288 change tests only. #271, #279, #282 and #290 are
+documents.
 
 ## 3. What a consumer has to do
 
-A product that is no service, and declares no port realization, has nothing to do. Its manifest digests are new, because
-every artifact embeds the compiler version.
+Every artifact embeds the compiler version, so every manifest digest is new. A product that consumes a compiled package is
+compiled against the package this release makes. Every generated node, package and service also gets a `py.typed` file, and its
+`pyproject.toml` names it (#285).
+
+### What 0.26.0 accepted and 0.27.0 refuses
+
+This concerns every kind of product. No other case is known.
+
+| Who | Refused | What to do |
+|---|---|---|
+| A node with generated behavior (#280) | `node-build` refuses a generated action when no declared source, or more than one, states its request contract, or when that document is invalid or leaves something unresolved | state each request contract in one complete `l9.structural-requirements-ir/v1` document, declare the file under `source_surfaces.authoritative` of the RepositorySpec, and run `product-lock` again |
+| Any product with an adapter or an inbound port whose every method only raises (#285) | it counts as unresolved, and the build that needs it is refused. Code that can answer in any way this check cannot rule out is accepted as before | write the implementation, or declare that the port has no provider yet with `l9.unbound-port/v1` |
+| A product that consumes packages (#287) | two packages with one import name or one distribution name; one package in two builds; two packages that provide one required contract, when no declaration says which is meant | name one of the packages differently; compile both consumers against one build; let the `composition` of the adapter name the product, or require the two under two capabilities |
+| A product that consumes packages (#292) | the package of a product it names only with `invoke` or only with `provide_to` | do not pass that package: an `invoke` is a remote call, and `provide_to` says who may use this product. When the package does run inside the product, declare `compose` |
+| A RepositorySpec with `projection_compilation: {status: declared}` and no output (#278) | `repo-contracts`, with and without `--check`, exits 2. It still writes or compares the documents | name the outputs, or state that none is declared |
+| A service with a `uv.lock` or a `deployment` block (#273) | `birth-closure` refuses what it cannot use | see below |
+
+A consumed package whose evidence is missing or cannot be read is refused by name (#289). 0.26.0 ended there with a traceback.
+
+A Node with generated behavior that builds also answers differently. Compiled at 0.26.0, its handler passed a request on without
+checking it. Now a request that the contract refuses is answered as `invalid_request` with status 400.
+
+### What else a reader of the output sees
+
+- A build that is refused over a behavior contract or an open implementation may leave a folder `partial/` beside its refusal
+  (#286). Nothing in it is a finished output, and every command that reads one refuses it.
+- The build commands print `unrealized_declarations`, what a product declares and no output realizes (#286). A build with a consumed
+  package prints `consumed_products`: the relations, the target binding and the kind of each (#292). A kind reads `not_stated`
+  when the catalog states no single one, and `not_readable` when the catalog cannot be read (#293).
+- The residual document lists provided capabilities that no operation reaches, as `capabilities_without_operation`. It refuses
+  nothing (#285).
+- An unknown that blocks `node-build` no longer stops `implementation-build`, which lists what is still missing (#286).
+
+### A service
 
 A service gets two more lines in its generated runtime, an import and the call that logs a failed start. When it has no
 generated adapter, the empty `GENERATED_ADAPTERS` of its service module also gets a type.
@@ -71,11 +118,13 @@ A service that declares a store:
    server that is not PostgreSQL 15 to 19.
 
 No release before this one reads a store declaration, so none that a release accepted is refused or changes its meaning.
-Who generated a store from `main` before #277 runs `port-realize --check` again:
+Who generated a store from `main` before #283 runs `port-realize --check` again:
 
-- A column of `set` that says `when` and `otherwise` gets another adapter, because `otherwise` stood there for a missing
+- Every such store is reported as stale, because two lines that print the schema changed (#283). The schema and its digest did
+  not, so a store that holds data still starts.
+- Before #277: a column of `set` that says `when` and `otherwise` gets another adapter, because `otherwise` stood there for a missing
   value only. The file is reported as stale, and `package-build` refuses it until it is generated again.
-- Two declarations that were accepted are refused: a `when` with nothing after it, and a needed column whose `otherwise` can
+- Before #277: two declarations that were accepted are refused: a `when` with nothing after it, and a needed column whose `otherwise` can
   itself have no value.
 
 ## 4. What is not in it
@@ -83,6 +132,10 @@ Who generated a store from `main` before #277 runs `port-realize --check` again:
 - Changing the schema of a store that holds data.
 - A provider besides PostgreSQL, and any adapter to a provider of something else than storage and sign-in.
 - `--birth-ready` for a service.
+- A consumed package in the contracts of `repo-contracts` or in the closure of a node. Both commands refuse
+  `--consumed-package` by name instead of ignoring it (#289).
+- A way for a dependency to say which of two providers of one contract it means. The Foundation has no field for it (ADR-0042).
+- Who made a consumed package. What is checked is that it is unchanged, and the help of `--consumed-package` says so (#292).
 - The image binding `l9.binding/python-http-service-image@1` is recorded `candidate_not_admitted`. The declarations of
   ADR-0036 are the compiler's own and need no admission.
 
@@ -98,10 +151,12 @@ Who generated a store from `main` before #277 runs `port-realize --check` again:
 
 ## 6. Compatibility
 
-This is a minor release. It adds a command, declarations and generated files.
+This is a minor release. It adds two commands, declarations, options and generated files.
 
-`birth-closure` refuses a service that 0.26.0 built when its `uv.lock` or its `deployment` block cannot be used (section 3).
-`package-build` does not read either, and builds it as before.
+It refuses products that 0.26.0 built, in the cases of section 3. The report names what is refused and why.
+
+`birth-closure` refuses a service when its `uv.lock` or its `deployment` block cannot be used. `package-build` does not read
+either, and is not affected by them.
 
 ## 7. Version restamp
 

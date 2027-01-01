@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.27.0 - 2026-12-30
+## 0.27.0 - 2027-01-01
 
 Release notes: `docs/release/v0.27.0/RELEASE-NOTES.md`.
 
@@ -8,6 +8,9 @@ Authority revision: `Quantum-L9/.github@d00784301547a2e3fd97ff2fbb36b22093d7deff
 
 This is a minor release. The authority pin does not move. A service no longer needs handwritten storage, tenant separation
 or sign-in: it declares them, and the compiler writes the adapters. Its deploy files are written too.
+
+**It refuses products that 0.26.0 built.** The entries marked **Refused** say which. Section 3 of the release notes says what
+to do about each.
 
 Consumer-visible changes:
 
@@ -28,6 +31,30 @@ Consumer-visible changes:
     there it refuses and writes no closure, so a service that 0.26.0 built can be refused. Section 3 of the release notes
     names the cases and what to do.
 - The generated service logs why it did not start (#272).
+- A generated store writes its schema without `print()`, so the repository factory accepts it (#283). A store generated from
+  `main` before is stale until `port-realize` writes it again.
+- **Refused:** a generated Node action whose request contract is not stated by exactly one complete structure document among
+  the declared sources (#280, ADR-0039). The handler now checks each request against that contract before the behavior runs.
+- **Refused:** an adapter or the implementation of an inbound port whose every method only raises (#285, ADR-0039). A port
+  without a provider is declared with `l9.unbound-port/v1`.
+- **Refused:** consumed packages that do not fit together (#287, ADR-0042): one import or distribution name twice, one package in
+  two builds, and two providers of one required contract when no declaration says which is meant.
+- **Refused:** the package of a product that is named only with `invoke` or only with `provide_to` (#292).
+- **Refused:** `repo-contracts` exits 2 for a projection that is declared and names no output (#278).
+- A consumed package without readable evidence is refused by name. It ended in a traceback (#289).
+- `implementation-build` and `node-build` take `--consumed-package`. `repo-contracts`, and `node-build --birth-ready`, refuse it by
+  name (#289).
+- A build with a consumed package prints the relations, target binding and kind of each consumed product (#292). A kind that
+  could not be read says so (#293).
+- `package-build --stage-store` records the package, and `birth-closure --stage-store` uses it in place of building it again
+  (#291, ADR-0043). A record that is stale, damaged, partial or of another product is refused.
+- `local-call-module [--check]` writes the module a product's conformance cases call, for each behavior that reads its request
+  only (#284, ADR-0041). A product that does not declare `local_call_module` is not touched.
+- A refused build leaves what is sound in `partial/`, and the build commands print `unrealized_declarations` (#286, ADR-0040).
+  Nothing in `partial/` is accepted as a finished output.
+- A refused behavior contract names every rule it breaks, with document, line, step and values (#278).
+- Every generated node, package and service carries `py.typed` (#285).
+- The residual document lists provided capabilities that no operation reaches, as `capabilities_without_operation` (#285).
 
 ## 0.26.0 - 2026-12-30
 
