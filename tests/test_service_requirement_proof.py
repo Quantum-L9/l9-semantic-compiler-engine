@@ -102,6 +102,17 @@ def test_no_dimension_at_all_is_not_a_set_of_distinct_ones():
     assert found["identity_dimensions_are_not_collapsed"]["verdict"] == "missing"
 
 
+@pytest.mark.parametrize("value", [{}, {"identity_ref": None}, "example.order-service"])
+def test_a_dimension_that_names_no_identity_is_not_said_to_have_one(value):
+    """Audit F294-5. The evidence says "actor, ... each with an identity of its own", and the actor names none."""
+    found = judged(_topology("identity.dimensions.actor", value))
+    entry = found["identity_dimensions_are_not_collapsed"]
+    assert entry["verdict"] != "fulfilled" or "actor" not in entry["evidence"]
+    if isinstance(value, str):
+        # Nobody can read it, and it may well be the product's own.
+        assert entry["verdict"] != "fulfilled"
+
+
 # ── a section nobody can read shows no absence ───────────────────────────────
 
 
