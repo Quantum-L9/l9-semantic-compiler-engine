@@ -149,6 +149,25 @@ def test_a_harmless_date_elsewhere_is_not_named_with_it(run, products):
     assert problem.startswith("product-topology: admission.subject: ")
 
 
+def test_another_day_at_the_same_place_of_another_declaration_is_not_named(
+    run, products
+):
+    """Both declarations hold a date at this place, and the manifest holds only the day of the topology."""
+    path = "admission.subject"
+    repository = products["service"] / REPOSITORY
+    held = repository.read_bytes()
+    try:
+        document = yaml.safe_load(held)
+        document["admission"] = {"subject": datetime.date(2021, 2, 2)}
+        repository.write_text(yaml.safe_dump(document, sort_keys=False))
+        _, report = run("service", TOPOLOGY, path, DAY)
+    finally:
+        repository.write_bytes(held)
+    assert report["diagnostics"]["problems"] == [
+        f"product-topology: {path}: 2020-01-01 is read as a date; write '2020-01-01'"
+    ]
+
+
 def test_a_date_only_the_node_manifest_holds_is_named(run):
     path = "packaging.node_distribution.status"
     code, report = run("node", REPOSITORY, path, DAY)
@@ -207,6 +226,26 @@ def test_a_date_in_the_place_of_contract_references_is_named(run):
 def test_a_date_no_compiled_document_holds_is_allowed_as_before(run, kind):
     code, report = run(kind, REPOSITORY, "ownership.decided", DAY)
     assert code == 0, report
+
+
+@pytest.mark.parametrize(
+    ("file", "path", "compiled"),
+    [
+        (REPOSITORY, "ownership.decided", "repository-spec.ir.yaml"),
+        (WORKFLOW, "decided", "workflow-spec.ir.yaml"),
+    ],
+)
+def test_an_allowed_date_stands_in_the_compiled_declaration(
+    products, run, tmp_path, file, path, compiled
+):
+    """What is allowed is a date no digest is taken over, not a date that no output holds."""
+    code, report = run("service", file, path, DAY)
+    assert code == 0, report
+    (written,) = (tmp_path / "out").rglob(compiled)
+    value = yaml.safe_load(written.read_text())["payload"]
+    for key in path.split("."):
+        value = value[key]
+    assert value == DAY
 
 
 # ── a port realization ───────────────────────────────────────────────────────
