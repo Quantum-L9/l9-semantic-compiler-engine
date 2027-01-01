@@ -195,6 +195,21 @@ def test_the_open_request_it_names_is_the_one_on_what_a_repository_is_born_with(
     assert "born with" in heading
 
 
+@pytest.mark.parametrize(
+    ("dimension", "requirement"),
+    [
+        ("release", "release_identity"),
+        ("runtime", "independent_runtime_identity"),
+    ],
+)
+def test_the_identity_of_the_product_is_no_identity_of_its_own(dimension, requirement):
+    """Audit F294-4. The admitted rules ask for an independent one and forbid to collapse two dimensions."""
+    found = judged(
+        _topology(f"identity.dimensions.{dimension}.identity_ref", shs.PRODUCT)
+    )
+    assert found[requirement]["verdict"] != "fulfilled"
+
+
 MISSING: list[tuple[str, Callable[[Evidence], None], str]] = [
     (
         "direct_service_invocation",
