@@ -16,7 +16,9 @@ import synthetic_http_service as shs
 from test_partial_build import _run, _two_operations, _undecided
 from test_product import _canonical_authority_store
 
+from l9_semantic_compiler import cli
 from l9_semantic_compiler.cli import main
+from l9_semantic_compiler.engine.source_identity import compiler_source_digest
 from l9_semantic_compiler.passes.unrealized import LISTS
 
 NEEDS_THE_IR = {"unbound_operations", "open_obligations", "provider_gaps"}
@@ -38,6 +40,7 @@ def provider(store, tmp_path_factory) -> Path:
 
 def _says(report: dict[str, Any], command: str, not_computed: set[str]) -> None:
     """The report names the lists nobody computed, counts none of them and gives no total."""
+    assert report["compiler_source"] == compiler_source_digest()
     said = report["unrealized_declarations"]
     assert said["command"] == command
     assert set(said["not_computed"]) == not_computed
@@ -121,7 +124,26 @@ def test_a_target_binding_that_does_not_apply(capsys, tmp_path, store, command):
     _says(report, command, {"unread_sources", *NEEDS_THE_IR})
 
 
-@pytest.mark.parametrize("command", ["package-build", "node-build"])
+def test_implementation_build_asks_for_a_partial_output_only_for_a_refused_contract(
+    capsys, tmp_path, store, monkeypatch
+):
+    """Its refusal now has a product model at hand, and still writes nothing (docs/adr/0040, point 1)."""
+    asked: list[str] = []
+    monkeypatch.setattr(
+        cli, "write_partial_build", lambda *_, command, **__: asked.append(command)
+    )
+    root = sbd.write_product(tmp_path / "p", store).root
+    for command in ("package-build", "implementation-build"):
+        extra = ["--target-binding", sbn.BINDING]
+        code, report = _run(capsys, command, root, tmp_path / command, *extra)
+        assert (code, report["status"]) == (2, "refused")
+        assert "behavior_contracts" not in report["diagnostics"]
+    assert asked == ["package-build"]
+
+
+@pytest.mark.parametrize(
+    "command", ["package-build", "implementation-build", "node-build"]
+)
 def test_an_unknown_that_blocks_every_build(capsys, tmp_path, store, command):
     def undecided(t: dict[str, Any]) -> None:
         t["unknowns"]["material"] = [
@@ -181,7 +203,7 @@ def test_a_refused_claim_of_birth_readiness_prints_what_it_did(capsys, tmp_path)
     extra += ["--source-revision", "0" * 40]
     code, report = _run(capsys, "node-build", root, tmp_path / "out", *extra)
     assert (code, report["status"]) == (2, "refused")
-    assert "unrealized_declarations" not in report
+    assert not {"unrealized_declarations", "compiler_source"} & report.keys()
 
 
 def test_birth_closure_has_no_such_report_sound_or_refused(

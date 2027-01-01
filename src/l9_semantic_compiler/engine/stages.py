@@ -15,6 +15,7 @@ from .errors import InternalFailure, InvalidRequest
 from .loader import _refuse_alias_expansion
 from .models import Coordinate, PassObservation
 from .solver_profile import NOT_APPLICABLE, PASS, RECEIPT_RESULTS, StageVerdict
+from .source_identity import compiler_source_digest
 
 _SAFE_LOADER: Any = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
 
@@ -108,6 +109,8 @@ class StageCheckpoint:
     reusable: bool
     reuse_blocker: str | None
     checkpoint_digest: str
+    # None in a record from before docs/adr/0045, which no compiler takes for its own.
+    compiler_source: str | None = None
 
 
 @dataclass(frozen=True)
@@ -526,6 +529,8 @@ class StageCheckpointSession:
         }
         self.authority_revision = authority_revision
         self.compiler_version = compiler_version
+        # Two working copies can state one version. Only a session with a store asks which one this is.
+        self.compiler_source = compiler_source_digest() if self.enabled else None
         self.compilation_key = digest(
             {
                 "semantic_spec_ref": semantic_spec_ref,
@@ -537,6 +542,7 @@ class StageCheckpointSession:
                 "target_observation_profile": target_observation_profile,
                 "authority_revision": authority_revision,
                 "compiler_version": compiler_version,
+                "compiler_source": self.compiler_source,
             }
         )
         if not self.enabled:
@@ -722,6 +728,7 @@ class StageCheckpointSession:
             "dependency_closure_digest": self._dependency_closure_digest,
             "authority_revision": self.authority_revision,
             "compiler_version": self.compiler_version,
+            "compiler_source": self.compiler_source,
             "input_digest": observation.input_digest,
             "output_digest": observation.output_digest,
             "output_payload": payload,
@@ -757,6 +764,7 @@ class StageCheckpointSession:
             base["reusable"],
             base["reuse_blocker"],
             checkpoint_digest,
+            base["compiler_source"],
         )
         self.store.write(checkpoint)
         self.store.link_attempt(
@@ -793,6 +801,7 @@ class StageCheckpointSession:
             bool(item.get("reusable")),
             item.get("reuse_blocker"),
             item["checkpoint_digest"],
+            item.get("compiler_source"),
         )
 
     def _validate_reuse_candidate(

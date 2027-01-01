@@ -37,6 +37,7 @@ from .engine.partial_output import (
     partial_obstacle,
 )
 from .engine.registry import CanonicalAuthority, SemanticRegistry
+from .engine.source_identity import compiler_source_digest
 from .engine.source_reads import SourceReads, recording
 from .engine.structural_candidate import (
     JSON_SCHEMA_2_PENDING_ADMISSION_GATE,
@@ -642,8 +643,24 @@ def main(argv=None):
         return _main(argv, reads)
 
 
+class _Version(argparse.Action):
+    """``--version``: the version and the digest that tells two working copies of it apart (docs/adr/0045)."""
+
+    def __call__(self, parser, namespace, values, option_string=None):
+        print(
+            f"{parser.prog} {SemanticCompiler.version} source {compiler_source_digest()}"
+        )
+        parser.exit()
+
+
 def _main(argv, reads):
     p = argparse.ArgumentParser(prog="l9-semantic-compiler")
+    p.add_argument(
+        "--version",
+        action=_Version,
+        nargs=0,
+        help="print the version and the digest of the installed compiler source",
+    )
     sub = p.add_subparsers(dest="cmd", required=True)
     sub.add_parser("validate-seeds")
     c = sub.add_parser("compile")
@@ -1269,6 +1286,7 @@ def _main(argv, reads):
             print(yaml.safe_dump(refused, sort_keys=True))
             return 2
         report = {
+            "compiler_source": compiler_source_digest(),
             "resolved": b.resolved,
             "unresolved": list(b.unresolved),
             "files": [str(x) for x in paths],
@@ -1405,6 +1423,7 @@ def _main(argv, reads):
             print(yaml.safe_dump(refused, sort_keys=True))
             return 2
         report = {
+            "compiler_source": compiler_source_digest(),
             "status": "realizable" if built.realizable else "unresolved",
             "realization_blockers": [b["obligation_ref"] for b in built.blockers],
             "files": [str(p) for p in paths],
@@ -1617,6 +1636,7 @@ def _main(argv, reads):
             # verified here as an external input, which this compiler does not yet model. Its
             # own execution of compiled conformance is rehearsal only. Exit code unchanged.
             status="built_unrealized",
+            compiler_source=compiler_source_digest(),
             conformance={"status": node.manifest["conformance"]["status"]},
             package=node.manifest["package"],
             generated=[g["path"] for g in node.manifest["generated"]],
@@ -1708,6 +1728,7 @@ def _main(argv, reads):
                     "status": "closure_compiled"
                     if requirements["conformance"]["required"]
                     else "conformance_not_required",
+                    "compiler_source": compiler_source_digest(),
                     "birth_class": requirements["birth_class"],
                     "admission_candidates": [
                         c["profile_ref"] or f"<undeclared:{c['conformance_class']}>"
@@ -2036,6 +2057,8 @@ def _left_open(
     itself, or a second refusal, leaves no model: then every list says that it was not computed. A refusal from
     before the compositions says nothing here, because no declaration was judged yet; that includes a missing
     input file, which implementation-build only notices beside the empty model it got without the file.
+
+    Beside the declarations stands which compiler refused, as in the report of a build that succeeds.
     """
     if getattr(args, "birth_ready", False):
         # What a refused claim of birth readiness prints is judged by its own reader.
@@ -2051,17 +2074,21 @@ def _left_open(
         try:
             model = compile_product(**inputs, over_refused_behavior=True)
         except SemanticCompilerError:
-            return {"unrealized_declarations": _nothing_computed(args.cmd)}
+            return {
+                "compiler_source": compiler_source_digest(),
+                "unrealized_declarations": _nothing_computed(args.cmd),
+            }
     left: dict[str, Any] = {}
     if (
         model is not None
         and inputs is not None
         and not {"missing", "inputs"} <= diagnostics.keys()
-        and "unrealized_declarations" not in refusal
     ):
-        left["unrealized_declarations"] = _unrealized(
-            args, model, built, None, inputs["repository_path"]
-        )
+        left["compiler_source"] = compiler_source_digest()
+        if "unrealized_declarations" not in refusal:
+            left["unrealized_declarations"] = _unrealized(
+                args, model, built, None, inputs["repository_path"]
+            )
     if args.cmd == "implementation-build" and "behavior_contracts" not in diagnostics:
         # Only a refused contract gives this command a partial output (ADR-0040, point 1).
         return left
@@ -2262,6 +2289,7 @@ def _package_build_command(args, reads: SourceReads) -> int:
         # Never `realized`: the binding reserves realization for final conformance, and the
         # residual and unresolved entries below are still owed.
         status="built_unrealized",
+        compiler_source=compiler_source_digest(),
         generated=[a["path"] for a in emission["artifacts"]],
         residual=[{"kind": r["kind"], "path": r["path"]} for r in emission["residual"]],
         optional_ports_unrealized=emission["optional_ports_unrealized"],
