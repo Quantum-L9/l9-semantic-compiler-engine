@@ -175,3 +175,36 @@ def test_a_realization_that_is_not_current_is_said_not_to_have_been_read(
     assert code == 2
     found = report["unrealized_declarations"]["unbound_operations"]
     assert found["none_known"] == NOTHING_READ
+
+
+@pytest.mark.parametrize("raw", [b"a: [1\nb: :\n", b"\xff\xfe\x00"])
+@pytest.mark.parametrize("command", ["package-build", "implementation-build"])
+@pytest.mark.parametrize("stops", ["compile_product", "compile_implementation"])
+def test_a_realization_that_is_no_yaml_leaves_the_refusal_standing(
+    capsys, tmp_path, register, monkeypatch, stops, command, raw
+):
+    """Audit F296-1. The refusal is lost in a traceback, because the report beside it reads the document."""
+
+    def refuses(*args: Any, **kwargs: Any) -> Any:
+        raise UnsatisfiedPrecondition("refused", diagnostics={"adapters": []})
+
+    root = shutil.copytree(register, tmp_path / "product")
+    (root / "stores/audience.yaml").write_bytes(raw)
+    monkeypatch.setattr(cli, stops, refuses)
+    code, report = _run(capsys, command, root, tmp_path / "out")
+    assert (code, report["message"]) == (2, "refused")
+    found = report["unrealized_declarations"]["unbound_operations"]
+    assert found["none_known"] == NOTHING_READ
+
+
+@pytest.mark.parametrize("command", ["package-build", "implementation-build"])
+def test_a_realization_that_is_no_yaml_ends_in_no_traceback(
+    capsys, tmp_path, register, command
+):
+    """Audit F296-1, with nothing replaced: the build itself says what it refuses."""
+    root = shutil.copytree(register, tmp_path / "product")
+    (root / "stores/audience.yaml").write_text("a: [1\nb: :\n")
+    code, report = _run(capsys, command, root, tmp_path / "out")
+    assert code == 2
+    found = report["unrealized_declarations"]["unbound_operations"]
+    assert found["computed"] is False
