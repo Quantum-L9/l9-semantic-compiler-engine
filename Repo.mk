@@ -137,6 +137,8 @@ REPO_TEST_SLOW += tests/test_service_lock.py
 REPO_TEST_SLOW += tests/test_distribution_version.py
 # Expense, 15 s with its products: a synthetic service with a generated sign-in built once per case, and a product of every other kind built twice.
 REPO_TEST_SLOW += tests/test_sign_in_ports.py
+# Expense, 3 s: the audit cases of that field, each a service built through the CLI.
+REPO_TEST_SLOW += tests/test_sign_in_ports_audit.py
 # Expense, 6 s: the strict closure of the same service through the CLI, stopped at every stage.
 REPO_TEST_SLOW += tests/test_service_strict_closure.py
 # Expense, 17 s with its products: what must not read as fulfilled; three cases are strict closures through the CLI.

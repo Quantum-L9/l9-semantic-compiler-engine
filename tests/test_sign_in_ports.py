@@ -316,6 +316,97 @@ def test_only_an_argument_of_the_request_can_be_the_credential():
     assert entry["credential_parameter"] == "session" and items == []
 
 
+SESSION = {"var": "input.session"}
+
+
+def _derives(argument: Any, *steps: tuple[str, Any], **more: Any) -> dict[str, Any]:
+    """The order behavior, its session made from *steps* and given to the sign-in as *argument*."""
+    document = shs.behavior()
+    document["steps"][0]["read"]["arguments"] = {"session": argument, **more}
+    document["steps"][:0] = [
+        {"derive": {"name": name, "sort": "string", "value": value}}
+        for name, value in steps
+    ]
+    return document
+
+
+def _joined(*members: Any) -> dict[str, Any]:
+    return {
+        "op": "ite",
+        "args": [{"op": "eq", "args": [members[0], {"const": "x"}]}, *members],
+    }
+
+
+@pytest.mark.parametrize(
+    "document",
+    [
+        _derives({"var": "one"}, ("one", _joined(SESSION)), day={"var": "input.day"}),
+        _derives(
+            {"var": "two"},
+            ("one", _joined(SESSION)),
+            ("two", _joined({"var": "one"})),
+            day={"var": "input.day"},
+        ),
+        _derives(_joined(SESSION), day={"var": "input.day"}),
+        _derives({"record": {"a": [SESSION]}}, day={"var": "input.day"}),
+    ],
+    ids=["once", "twice", "in the argument", "in a record"],
+)
+def test_every_argument_that_goes_back_to_the_request_is_a_candidate(document):
+    ((entry,), items) = _ask(document)
+    assert entry["credential_parameter"] is None
+    assert _open(items) == [("credential_parameter", sip.NOT_ONE)]
+
+
+@pytest.mark.parametrize(
+    "document",
+    [
+        _derives({"var": "one"}, ("one", _joined(SESSION))),
+        _derives({"var": "two"}, ("one", _joined(SESSION)), ("two", {"var": "one"})),
+        _derives({"var": "one.part"}, ("one", SESSION)),
+    ],
+    ids=["made from it", "named again", "a part of it"],
+)
+def test_one_argument_that_is_made_from_the_request_is_no_credential(document):
+    ((entry,), items) = _ask(document)
+    assert entry["credential_parameter"] is None
+    assert _open(items) == [("credential_parameter", sip.NOT_AS_GIVEN)]
+
+
+def test_a_value_that_only_gets_another_name_is_still_the_credential():
+    day = {"const": {"var": "input.day"}}
+    steps = (("one", SESSION), ("two", {"var": "one"}), ("day", day))
+    document = _derives({"var": "two"}, *steps, day={"var": "day"}, role=day)
+    ((entry,), items) = _ask(document)
+    assert entry["credential_parameter"] == "session" and items == []
+
+
+def test_a_generated_check_of_a_value_the_behavior_made_has_no_credential(
+    store, tmp_path
+):
+    def makes(document: dict[str, Any]) -> None:
+        made = {
+            "op": "digest",
+            "canonicalization": "rfc8785",
+            "encoding": "prefixed",
+            "of": {"record": {"session": SESSION}},
+        }
+        (who,) = document["ports"][0]["operations"]
+        who["parameters"][1]["sort"] = "digest"
+        document["steps"][0]["read"]["arguments"]["session"] = {"var": "made"}
+        document["steps"].insert(
+            0, {"derive": {"name": "made", "sort": "digest", "value": made}}
+        )
+
+    root = sis.write_sign_in(tmp_path / "s", store, edit_behavior=makes)
+    ((entry,), items, _) = _said(root, store, tmp_path / "o")
+    assert entry["realized_by"] == "generated"
+    assert entry["credential_parameter"] is None
+    assert items == [
+        {"reason": sip.NOT_AS_GIVEN, **ACCESS, "field": "credential_parameter"}
+    ]
+
+
 def test_an_adapter_that_is_neither_is_called_neither():
     """A port a consumed package answers, one without a provider, and a store that reads no token."""
     realized = Realization(shs.ACCESS_PORT, {}, {})

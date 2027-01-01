@@ -32,6 +32,7 @@ TWO_PORTS = "more_than_one_outbound_port_answers_the_authentication_contract"
 NEVER_ASKED = "no_surface_asks_this_port_first"
 ASKED_DIFFERENTLY = "the_surfaces_do_not_ask_the_port_alike"
 NOT_ONE = "the_behavior_contract_leaves_more_than_one_candidate"
+NOT_AS_GIVEN = "the_credential_is_not_a_value_of_the_request_as_it_is"
 NEITHER = "the_adapter_is_neither_a_generated_token_check_nor_product_source"
 NO_GRAPH = "the_repository_spec_declares_no_node_runtime_construction_graph"
 NO_VARIABLE = "not_read_from_an_environment_variable"
@@ -47,26 +48,57 @@ def _verdict_fields(require: Any, read: str) -> list[str]:
     return [f for member in require["args"] for f in _verdict_fields(member, read)]
 
 
+def _names(value: Any) -> list[str]:
+    """Every name an expression reads, at any depth. A constant reads none."""
+    if isinstance(value, list):
+        return [name for member in value for name in _names(member)]
+    if not isinstance(value, Mapping) or "const" in value:
+        return []
+    own = [value["var"]] if isinstance(value.get("var"), str) else []
+    return [*own, *(name for member in value.values() for name in _names(member))]
+
+
+def _of_request(value: Mapping[str, Any], derived: Mapping[str, bool]) -> bool | None:
+    """Whether *value* is one of the request as it is. None when nothing in it comes from the request.
+
+    *derived* says the same of every name that was derived before, so any number of derivations is followed.
+    """
+    found = []
+    for name in _names(value):
+        head, _, rest = name.partition(".")
+        if head == "input":
+            found.append(True)
+        elif head in derived:
+            found.append(derived[head] and not rest)
+    return (found == [True] and set(value) == {"var"}) if found else None
+
+
 def _asked(document: Mapping[str, Any]) -> tuple[str, dict[str, list[Any]]] | None:
     """The port a behavior asks first, and every candidate for what a program has to know of that read."""
     read: Mapping[str, Any] | None = None
+    derived: dict[str, bool] = {}
     for step in document["steps"]:
         ((kind, body),) = step.items()
         if kind == "read":
             if read is not None:
                 return None
             read = body
+            given = {
+                name: origin
+                for name, value in sorted(body["arguments"].items())
+                if (origin := _of_request(value, derived)) is not None
+            }
+        elif kind == "derive" and read is None:
+            origin = _of_request(body["value"], derived)
+            if origin is not None:
+                derived[body["name"]] = origin
         elif kind == "guard" and read is not None:
             fields = _verdict_fields(body["require"], read["name"])
             if fields:
                 return read["port_ref"], {
                     "operation": [read["operation"]],
-                    "credential_parameter": sorted(
-                        name
-                        for name, value in read["arguments"].items()
-                        if set(value) == {"var"}
-                        and str(value["var"]).startswith("input.")
-                    ),
+                    "credential_parameter": list(given),
+                    "as_given": [name for name, as_it_is in given.items() if as_it_is],
                     "verdict": [
                         {"outcome": outcome, "field": field}
                         for outcome, target in read["outcome_map"].items()
@@ -180,11 +212,18 @@ def sign_in_ports(
         checked = (
             realization.credentials.get(operation) if realization is not None else None
         )
+        credential = checked or one("credential_parameter")
+        if credential is not None and not all(
+            credential in c["as_given"] for c in here
+        ):
+            # A digest of what the caller sent, for example: nobody can choose it by what they send.
+            leave("credential_parameter", NOT_AS_GIVEN)
+            credential = None
         entry: dict[str, Any] = {
             "port_ref": port_ref,
             "contract_refs": answered,
             "operation": operation,
-            "credential_parameter": checked or one("credential_parameter"),
+            "credential_parameter": credential,
             "verdict": one("verdict"),
             "realized_by": None,
         }
