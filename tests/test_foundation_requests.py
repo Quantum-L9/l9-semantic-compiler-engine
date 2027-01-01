@@ -43,3 +43,26 @@ def test_each_point_adr_0014_leaves_to_the_foundation_is_accounted_for(asked):
     )
     assert asked in adr.replace("*", "")
     assert asked in " ".join(LISTED.read_text().split())
+
+
+@pytest.mark.parametrize(
+    ("record", "row"),
+    [
+        (
+            "CONSTELLATION-ADVANCE/evidence/SCE-A2-workflow-continuation.md",
+            "`recovery`",
+        ),
+        ("scu-2026-12/W2-2-realization-census.md", "**RG-06**"),
+        ("scu-2026-12/W2-2-realization-census.md", "**RG-09**"),
+    ],
+)
+def test_a_row_that_names_its_owner_before_its_last_cell_is_accounted_for(record, row):
+    """Audit F290-2. Each has the Foundation as owner in a middle column, where the search did not look."""
+    (found,) = [
+        line
+        for line in (CAMPAIGNS / record).read_text().splitlines()
+        if line.startswith("|") and row in line and "`.github`" in line
+    ]
+    name = "-".join(Path(record).name.split("-")[:2])
+    listed = LISTED.read_text()
+    assert name in listed and row.strip("`*") in listed, found
