@@ -155,6 +155,14 @@ own list are missing, among them Repo.mk, the validation command, the mission su
 - **Found while looking for more of the same.** A section nobody can read does not show that something is absent: the
   constellation identity, a Gate transport contract, a `gate_action` entry mode.
 
+- **F294-5. A dimension that names no identity.** It was listed as one with an identity of its own, and two of them as sharing one. Now
+  the entry stays open and names the dimension. Two readable dimensions that share an identity are still reported as missing beside it.
+- **The other entries, for the same gap.** One entry nobody can read no longer passes unseen: in the authentication contracts, the
+  entry modes, the transport contracts and the capabilities. Without a readable product identity, no other identity is shown to be
+  independent of it. Tests: `tests/test_service_requirement_entries.py`.
+- **Every declaration was made unreadable once**, in 2,496 ways. This found one fault more: `conformance.required_classes` as a number ended
+  the list itself in a traceback. After its repair no change ends in one, and no entry stays fulfilled on a declaration it cannot read.
+
 Not in this lane: the gate of the ProductManifest does not see a collapsed identity either.
 
 ## Found on the way

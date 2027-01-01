@@ -375,6 +375,7 @@ repo-test-fast: ## Run the bounded pull-request test selection
 		tests/test_scu_w2_rg06_repository_projection.py \
 		tests/test_seeds.py \
 		tests/test_selfhost.py \
+		tests/test_service_requirement_entries.py \
 		tests/test_service_requirements.py \
 		tests/test_shared_yaml.py \
 		tests/test_stage13_declaration_shape.py \

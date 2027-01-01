@@ -152,24 +152,34 @@ def _equals(seen: ServiceEvidence, path: str, wanted: Any) -> dict[str, str]:
     )
 
 
-def _sharing(seen: ServiceEvidence, name: str) -> list[str]:
-    """The other dimensions that name the identity of dimension *name*."""
-    dimensions = _mapping(_at(seen.topology, "identity.dimensions"))
-    refs = {n: _mapping(d).get("identity_ref") for n, d in dimensions.items()}
-    return sorted(str(n) for n in refs if n != name and refs[n] == refs.get(name))
+def _identities(seen: ServiceEvidence) -> dict[str, str | None]:
+    """The identity each declared dimension names; None for one that names none anybody can read."""
+    found: dict[str, str | None] = {}
+    for name, entry in _mapping(_at(seen.topology, "identity.dimensions")).items():
+        ref = _mapping(entry).get("identity_ref")
+        found[str(name)] = ref.strip() or None if isinstance(ref, str) else None
+    return found
 
 
 def _dimension(seen: ServiceEvidence, name: str) -> dict[str, str]:
     """The declared identity of one dimension. But for the product's own, one that another has is none."""
     path = f"identity.dimensions.{name}.identity_ref"
-    ref = _at(seen.topology, path)
-    if not isinstance(ref, str) or not ref.strip():
+    identities = _identities(seen)
+    ref = identities.get(name)
+    if ref is None:
         return _no(path, f"the product declares no {name} identity")
-    shared = _sharing(seen, name) if name != "product" else []
+    if name == "product":
+        return _yes(f"{path}: {ref}")
+    shared = sorted(n for n, other in identities.items() if n != name and other == ref)
     if shared:
         return _no(
             path,
             f"{ref} is the {', '.join(shared)} identity too, and no one of its own",
+        )
+    if identities.get("product") is None:
+        return _open(
+            f"whether {ref} is the product's own identity; identity.dimensions.product names none",
+            PRODUCT,
         )
     return _yes(f"{path}: {ref}")
 
@@ -179,13 +189,23 @@ def _not_collapsed(seen: ServiceEvidence) -> dict[str, str]:
     unreadable = _unreadable(seen, path)
     if unreadable:
         return unreadable
-    names = [str(n) for n in _mapping(_at(seen.topology, path))]
-    same = [n for n in names if _sharing(seen, n)]
+    identities = _identities(seen)
+    if not identities:
+        return _no(path, "the product declares no identity dimension")
+    named = [ref for ref in identities.values() if ref is not None]
+    same = [
+        n for n, ref in identities.items() if ref is not None and named.count(ref) > 1
+    ]
     if same:
         return _no(path, f"not each has an identity of its own: {', '.join(same)}")
-    if not names:
-        return _no(path, "the product declares no identity dimension")
-    return _yes(f"{path}: {', '.join(names)}, each with an identity of its own")
+    nameless = [n for n, ref in identities.items() if ref is None]
+    if nameless:
+        return _open(
+            f"whether {', '.join(nameless)} has an identity of its own; the declaration names none "
+            "that can be read",
+            PRODUCT,
+        )
+    return _yes(f"{path}: {', '.join(identities)}, each with an identity of its own")
 
 
 def _identity_contract(seen: ServiceEvidence) -> dict[str, str]:
@@ -199,7 +219,11 @@ def _conditional_dimension(
     seen: ServiceEvidence, name: str, question: str
 ) -> dict[str, str]:
     declared = _dimension(seen, name)
-    return declared if declared["verdict"] == FULFILLED else _open(question, PRODUCT)
+    if declared["verdict"] == FULFILLED:
+        return declared
+    return _open(
+        f"{question}, and {declared.get('detail') or declared['question']}", PRODUCT
+    )
 
 
 def _entry_modes(seen: ServiceEvidence) -> dict[str, str]:
@@ -212,7 +236,8 @@ def _entry_modes(seen: ServiceEvidence) -> dict[str, str]:
 
 def _authentication(seen: ServiceEvidence) -> dict[str, str]:
     path = "security.authentication_contract_refs"
-    refs = _strings(_at(seen.topology, path))
+    declared = _at(seen.topology, path)
+    refs = _strings(declared)
     named = {
         ref
         for group in _mapping(seen.topology.get("contracts")).values()
@@ -220,6 +245,8 @@ def _authentication(seen: ServiceEvidence) -> dict[str, str]:
     }
     if not refs:
         return _no(path, "the product declares no authentication contract")
+    if len(refs) != len(declared):
+        return _no(path, "holds an entry that names no contract anybody can read")
     unknown = sorted(set(refs) - named)
     if unknown:
         return _no(path, f"not declared under contracts: {', '.join(unknown)}")
@@ -247,12 +274,18 @@ def _no_gate(seen: ServiceEvidence) -> dict[str, str]:
     unreadable = _unreadable(seen, "communication", "consumption")
     if unreadable:
         return unreadable
-    modes = _at(seen.topology, "consumption.public_entry_modes")
-    if not says_nothing(modes) and not isinstance(modes, list):
-        return _no(
-            "consumption.public_entry_modes",
-            "is not a list, so it does not show that gate_action is not among them",
-        )
+    for path in (
+        "consumption.public_entry_modes",
+        "communication.transport_contract_refs",
+    ):
+        value = _at(seen.topology, path)
+        if not says_nothing(value) and not (
+            isinstance(value, list) and len(_strings(value)) == len(value)
+        ):
+            return _no(
+                path,
+                "is not a list of texts, so it does not show that Gate is not in it",
+            )
     return _yes("no Gate transport contract and no gate_action entry mode is declared")
 
 
@@ -269,9 +302,9 @@ def _capability(seen: ServiceEvidence) -> dict[str, str]:
     path = "capabilities.provides"
     entries = _at(seen.topology, path)
     refs = [
-        str(e["capability_ref"])
+        e["capability_ref"]
         for e in (entries if isinstance(entries, list) else ())
-        if isinstance(e, Mapping) and e.get("capability_ref")
+        if isinstance(e, Mapping) and _strings([e.get("capability_ref")])
     ]
     if refs:
         return _yes(f"{path}: {', '.join(refs)}")
@@ -437,7 +470,11 @@ def _predicate(seen: ServiceEvidence, name: str) -> dict[str, str]:
     if _at(seen.product_manifest, path) is True:
         return _yes(f"{path}: true")
     gate = _mapping(seen.product_manifest.get("resolved_manifest_gate"))
-    if name == _KIND_EXCEPTION and name not in gate:
+    if (
+        name == _KIND_EXCEPTION
+        and name not in gate
+        and "kind_exception_ref" not in _mapping(seen.topology.get("product"))
+    ):
         # The gate has this predicate only for a product that declares an exception.
         return _yes("the product declares no exception to its kind")
     gaps = (
@@ -586,8 +623,7 @@ REQUIREMENTS: tuple[Requirement, ...] = (
         lambda s: _conditional_dimension(
             s,
             "actor",
-            "whether the product has consequential authorship; no field states it, and "
-            "identity.dimensions.actor is not declared",
+            "whether the product has consequential authorship; no field states it",
         ),
     ),
     Requirement(
@@ -596,8 +632,7 @@ REQUIREMENTS: tuple[Requirement, ...] = (
         lambda s: _conditional_dimension(
             s,
             "surface",
-            "whether the product has several execution surfaces; no field states it, and "
-            "identity.dimensions.surface is not declared",
+            "whether the product has several execution surfaces; no field states it",
         ),
     ),
     Requirement(
@@ -813,11 +848,14 @@ def admitted_kind_rules(product_kinds: Any) -> list[str]:
 
 def _birth_requirements(seen: ServiceEvidence) -> list[dict[str, str]]:
     """What this repository's own decisions ask of a birth package. No admitted rule states it."""
+    conformance = _mapping(seen.topology.get("conformance"))
+    classes = _strings(conformance.get("required_classes"))
     verdict = verify_package_birth_ready(
         package_manifest=seen.package_manifest or {},
         birth_files=seen.birth_files or {},
         birth_unknowns=seen.birth_unknowns,
-        topology=seen.topology,
+        # It reads nothing else of the topology, and the classes only as a list.
+        topology={"conformance": {**conformance, "required_classes": classes}},
         product_manifest=seen.product_manifest or {},
     )
     items = _unrealized(seen) or {}
