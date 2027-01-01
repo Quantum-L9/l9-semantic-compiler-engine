@@ -24,8 +24,8 @@ from .port_realization import (
 SIGN_IN_PORTS = "sign_in_ports"
 GENERATED = "generated"
 PRODUCT_SOURCE = "product_source"
-TOKEN_CHECK = (f"{TOKEN_RUNTIME}.py", "AccessTokens")
-DATABASE = (f"{STORE_RUNTIME}.py", "Database")
+TOKEN_CHECK = (f"/{TOKEN_RUNTIME}.py", "AccessTokens")
+DATABASE = (f"/{STORE_RUNTIME}.py", "Database")
 
 NO_PORT = "no_outbound_port_answers_the_authentication_contract"
 TWO_PORTS = "more_than_one_outbound_port_answers_the_authentication_contract"
@@ -98,10 +98,8 @@ def _generated_environment(
     used = {}
     for part, call in (("credentials", TOKEN_CHECK), ("database", DATABASE)):
         obj = objects.get(parts.get(part, {}).get("ref"))
-        path, _, symbol = str(obj and obj["coordinate"]).partition("::")
-        if obj is None or (path.rpartition("/")[2], symbol) != call:
-            return None
-        if path not in realization.files:
+        written = {f"{p}::{call[1]}" for p in realization.files if p.endswith(call[0])}
+        if obj is None or obj["coordinate"] not in written:
             return None
         used[part] = obj
     asked = _given(used["credentials"], "issuer", "audience")

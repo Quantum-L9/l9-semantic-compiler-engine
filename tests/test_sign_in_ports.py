@@ -172,16 +172,17 @@ def test_two_values_of_the_request_leave_the_credential_of_the_product_open(
 OWN_CHECK = """
 
 class Anyone:
+    def __init__(self, *_: Any) -> None:
+        pass
+
     async def verify(self, token: Any) -> Any:
         return {"sub": "anyone"}
 """
 
 
 def _own_check(r: dict[str, Any]) -> None:
-    r["node_runtime"]["objects"][1] = {
-        "id": "tokens",
-        "call": f"{shs.ADAPTERS}::Anyone",
-    }
+    """Built as the generated one is, from the same variables."""
+    r["node_runtime"]["objects"][1]["call"] = f"{shs.ADAPTERS}::Anyone"
 
 
 def _own_keys(r: dict[str, Any]) -> None:
@@ -301,9 +302,18 @@ def test_another_condition_beside_the_verdict_is_no_part_of_it():
     document = shs.behavior()
     guard = document["steps"][1]["guard"]
     beside = {"op": "or", "args": [{"var": "who.paid"}, {"var": "input.units"}]}
-    guard["require"] = {"op": "and", "args": [{"var": "who.active"}, beside]}
+    both = [{"var": "who.active"}, {"var": "day.open"}, beside]
+    guard["require"] = {"op": "and", "args": both}
     ((entry,), items) = _ask(document)
     assert entry["verdict"] == {"outcome": "known", "field": "active"} and items == []
+
+
+def test_only_an_argument_of_the_request_can_be_the_credential():
+    document = shs.behavior()
+    arguments = document["steps"][0]["read"]["arguments"]
+    arguments.update(day={"var": "day.of"}, role={"sym": "buyer", "sort": "role"})
+    ((entry,), items) = _ask(document)
+    assert entry["credential_parameter"] == "session" and items == []
 
 
 def test_an_adapter_that_is_neither_is_called_neither():
