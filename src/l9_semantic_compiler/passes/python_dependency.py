@@ -83,6 +83,7 @@ from .implementation import (
     realization_blockers,
     verify_source_coordinate,
 )
+from .node_distribution import with_type_marker
 from .packaging import PackageLayout, bound_import_closure
 from .python_behavior import (
     PYTHON_BEHAVIOR_BINDING,
@@ -92,6 +93,7 @@ from .python_behavior import (
     render_python_behavior,
 )
 from .python_node import (
+    TYPE_MARKER,
     _assign,
     _docstring,
     _emit_module,
@@ -1029,6 +1031,17 @@ def _unresolved_realizations(payload: Mapping[str, Any]) -> list[dict[str, Any]]
     return [*carried, *predicates, *surfaces]
 
 
+def _marked_package(import_package: str, packages: Sequence[str]) -> str:
+    """The package that holds the type marker: the outermost one of *import_package* that is distributed.
+
+    A type checker reads the marker of the top package for everything below it. Above a distributed package
+    there can only be a namespace, which has no files of its own.
+    """
+    parts = import_package.split(".")
+    names = [".".join(parts[: n + 1]) for n in range(len(parts))]
+    return next(name for name in names if name in packages)
+
+
 def emit_python_dependency_package(
     ir: Mapping[str, Any],
     *,
@@ -1124,7 +1137,24 @@ def emit_python_dependency_package(
             "product source stands at the path of a generated behavior module",
             diagnostics={"paths": held},
         )
-    document = payload["distribution_plan"]["pyproject"]["document"]
+    marked = _marked_package(payload["import_package"], payload["layout"]["packages"])
+    marker = (
+        f"{package_directory(marked, payload['layout']['package_dir'])}/{TYPE_MARKER}"
+    )
+    if not (repo_root / marker).exists() or (repo_root / marker).read_bytes() == b"":
+        # A marker with content of its own is the product's.
+        planned.append(
+            (
+                f"{binding_ref}#{marker}",
+                marker,
+                target(planned[0][2].target, {"module": TYPE_MARKER}, (binding_ref,)),
+                b"",
+                binding_ref,
+            )
+        )
+    document = with_type_marker(
+        payload["distribution_plan"]["pyproject"]["document"], marked
+    )
     planned.append(
         (
             f"{PYPROJECT_BINDING}#{PYPROJECT_PATH}",

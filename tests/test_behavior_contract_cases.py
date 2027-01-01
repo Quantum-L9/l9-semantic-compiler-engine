@@ -75,3 +75,21 @@ def test_the_falsifying_cases_reach_every_rule():
     reached = {case["rule"] for case, _ in CASES}
     assert len(CASES) > 100
     assert bc.IMPLEMENTED_RULES <= reached | {bc.R_AUTHORITY}
+
+
+def test_the_one_rule_a_falsifying_case_breaks_is_never_called_a_consequence():
+    """Each case is one change, so something has to be corrected, and a consequence names a stated cause."""
+    judged = 0
+    for case, raw in CASES:
+        try:
+            document = bc.load_behavior_document(raw, source="case")
+        except InvalidSpec:
+            continue
+        found = bc.behavior_contract_violations(document, SCHEMA)
+        judged += bool(found)
+        assert not found or any(v.follows is None for v in found), case["id"]
+        assert all(v.cause in found for v in found), case["id"]
+        assert set(bc.source_lines(raw, [v.path for v in found])) == {
+            v.path for v in found
+        }
+    assert judged > 100

@@ -95,6 +95,19 @@ def test_the_compiled_service_keeps_what_its_ports_promise(server, tmp_path):
     metadata.write_text(
         "Metadata-Version: 2.1\nName: example-order-service\nVersion: 0.3.0\n"
     )
+    for module in ("register_store", "access_store"):
+        printed = subprocess.run(
+            [os.environ["L9_STORE_PYTHON"], "-m", f"{srs.PACKAGE}.{module}"],
+            env={"PATH": os.environ["PATH"], "PYTHONPATH": str(installed)},
+            cwd=tmp_path,
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=False,
+        )
+        assert (printed.returncode, printed.stderr) == (0, ""), module
+        assert printed.stdout.startswith("CREATE SCHEMA "), module
+        assert printed.stdout.endswith("');\n"), module
     done = subprocess.run(
         [os.environ["L9_STORE_PYTHON"], str(PROBE)]
         + [f"{server} user={role}" for role in ("owner", "service")],

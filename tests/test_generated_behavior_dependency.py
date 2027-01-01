@@ -73,6 +73,7 @@ GENERATED = [
     SURFACE_PATH,
     f"src/{PACKAGE}/behavior_bump_counter.py",
     f"src/{PACKAGE}/behavior_coverage_judge.py",
+    f"src/{PACKAGE}/py.typed",
 ]
 STALE = "each_provenance_behavior_contract_digest_is_the_semantic_digest_of_that_contracts_resolved_content_and_a_mismatch_makes_the_implementation_ir_and_its_target_artifacts_stale"
 
@@ -1331,3 +1332,40 @@ def test_an_offered_adapter_that_does_not_fit_the_call_says_so(
     stages = _stages(sbd.write_product(tmp_path, authority, source=source), foundation)
     (port,) = _package(stages).manifest["emission"]["generated_behavior"][1]["ports"]
     assert "method read_counter takes ['name']" in port["offered"][0]["problem"]
+
+
+def test_a_refused_behavior_is_explained_in_the_report_of_each_command(
+    tmp_path, capsys, authority, foundation
+):
+    """CG-2, core attempt 1: the reason stood in one file under the output, and the report had names only."""
+
+    def missing(found: dict[str, Any]) -> None:
+        value = {
+            "op": "digest",
+            "canonicalization": "rfc8785",
+            "encoding": "prefixed",
+            "of": {"record": {"by": {"var": "input.by"}}},
+        }
+        found["steps"].insert(
+            0, {"derive": {"name": "bound", "sort": "digest", "value": value}}
+        )
+
+    product = sbd.write_product(
+        tmp_path / "p", authority, contracts={"bump_counter": missing}
+    )
+    flags = sbd.flags(foundation)
+    for command in ("package-build", "implementation-build"):
+        out = tmp_path / command
+        code, report = _command(capsys, command, product, authority, out, *flags)
+        assert code == 2
+        surface, port = report["blocker_diagnostics"]
+        assert surface["obligation_ref"] == "bump_counter"
+        assert surface["source"] == sbd.contract_path("bump_counter")
+        (violation,) = surface["violations"]
+        branch = violation["failure_branch"]
+        assert (branch["step"], branch["state"]) == ("bound", "missing")
+        assert [v["value"] for v in branch["refusable_values"]] == ["input.by"]
+        # The port is open only because of the surface, and stands after it.
+        assert port["obligation_ref"] == sbd.INBOUND
+        assert port["follows_from"] == ["bump_counter"]
+        assert report["realization_blockers"][0] == sbd.INBOUND

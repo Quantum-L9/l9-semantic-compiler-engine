@@ -21,10 +21,17 @@ import hashlib
 from pathlib import Path
 
 import pytest
+import synthetic_behavior_node as sbn
+import test_birth_closure as tbc
+import test_dependency_realization_seam as seam
 import yaml
 from test_birth_ready import STATE_RUNTIME, _catalog, _declared
 
-from l9_semantic_compiler.engine.errors import UnsatisfiedPrecondition
+from l9_semantic_compiler.cli import main
+from l9_semantic_compiler.engine.errors import (
+    StructuralValidationFailed,
+    UnsatisfiedPrecondition,
+)
 from l9_semantic_compiler.passes.birth_ready import verify_birth_ready
 from l9_semantic_compiler.passes.implementation import (
     BUILD_STAGES,
@@ -389,3 +396,102 @@ def test_compiled_unrecognized_stage_refuses(tmp_path):
     assert _refusal(args, _product(args)) == [
         "unknown_stage_unrecognized:CTR_LIVE_WRITE:live_write_enablement"
     ]
+
+
+# ── SCE-3: an unknown that blocks only a later build stage does not hide the analysis ──
+
+
+def _blocking(tmp_path: Path, *blocks: str) -> Path:
+    def unknown(t: dict) -> None:
+        t["unknowns"]["material"] = [
+            {
+                "id": "WHO_AUTHORIZES",
+                "subject": "authorization owner",
+                "status": "not decided",
+                "blocks": list(blocks),
+            }
+        ]
+
+    root = tmp_path / "product"
+    sbn.write_product(root, "orders", topology=unknown)
+    return root
+
+
+def _command(capsys, command: str, root: Path, out: Path) -> tuple[int, dict]:
+    capsys.readouterr()
+    code = main(
+        [command, "--source-root", str(root), "--output-dir", str(out)]
+        + ["--target-binding", sbn.BINDING]
+    )
+    return code, yaml.safe_load(capsys.readouterr().out)
+
+
+def test_an_unknown_of_node_build_leaves_the_analysis_available(capsys, tmp_path):
+    root, out = _blocking(tmp_path, "node_build"), tmp_path / "out"
+    code, report = _command(capsys, "implementation-build", root, out)
+    assert (code, report["status"]) == (0, "realizable")
+    assert (out / "implementation-ir.yaml").is_file()
+    # The report does not hide that the next stage refuses.
+    assert report["later_stages_refused_by"] == ["unknown_blocks_stage:WHO_AUTHORIZES"]
+
+
+def test_and_node_build_still_refuses_it(capsys, tmp_path):
+    root, out = _blocking(tmp_path, "node_build"), tmp_path / "out"
+    code, report = _command(capsys, "node-build", root, out)
+    assert (code, report["status"]) == (2, "refused")
+    assert "unknown_blocks_stage:WHO_AUTHORIZES" in report["diagnostics"]["failed"]
+    assert not (out / "node").exists()
+
+
+def test_an_analysis_of_it_is_never_built_into_a_node(tmp_path):
+    root = _blocking(tmp_path, "node_build")
+    given = {
+        "authority_lock_path": root / "semantics.lock.yaml",
+        "repository_path": root / "repository-spec.yaml",
+    }
+    product = compile_product(
+        topology_path=root / "product-topology.yaml",
+        workflow_path=root / "workflow-spec.yaml",
+        **given,
+    )
+    analysis = compile_implementation(
+        product,
+        target_binding=sbn.BINDING,
+        binding_declared_ir=True,
+        stages=frozenset({"implementation_build"}),
+        **given,
+    )
+    with pytest.raises(StructuralValidationFailed) as caught:
+        compile_node(
+            product, analysis, packaging_mode=INCLUDE_VERIFIED_BOUND_SOURCE, **given
+        )
+    assert "WHO_AUTHORIZES" in str(caught.value.diagnostics)
+
+
+@pytest.mark.parametrize(
+    "blocks",
+    [("implementation_build",), ("implementation_build", "node_build")],
+)
+def test_an_unknown_of_the_analysis_itself_still_refuses_it(capsys, tmp_path, blocks):
+    root, out = _blocking(tmp_path, *blocks), tmp_path / "out"
+    code, report = _command(capsys, "implementation-build", root, out)
+    assert (code, report["status"]) == (2, "refused")
+    assert not (out / "implementation-ir.yaml").exists()
+
+
+def test_cli_why_a_blocker_is_one_is_said_beside_the_frozen_refusal(
+    tmp_path: Path,
+) -> None:
+    """The reason of each blocker is on standard error, what to correct first; the refusal keeps its text."""
+    argv = tbc._cli_args(seam._dependency(), tmp_path / "out")
+    at = argv.index("--target-binding")
+    del argv[at : at + 2]
+    result = tbc._cli(*argv, "--source-revision", "6fa635d")
+    said = result.stderr.splitlines()
+    assert [line.split(": ")[0] for line in said] == [
+        "l9.semantic-compiler.port/semantic-compilation",
+        "semantic.compile",
+    ]
+    assert "implementation_ref" in said[0]
+    refusals = yaml.safe_load(result.stdout)["diagnostics"]["refusals"]
+    assert not any(line.split(": ", 1)[1] in str(refusals) for line in said)

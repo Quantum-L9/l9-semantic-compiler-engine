@@ -38,6 +38,7 @@ CORE_OWNED = {
     "pip-audit",
     "pre-commit",
     "pytest",
+    "pytest-xdist",
     "ruff",
     "semgrep",
     "uv",
@@ -144,7 +145,7 @@ def test_no_core_owned_tool_is_locked() -> None:
     assert not locked & excluded, sorted(locked & excluded)
     # requirements-ci.txt and uv.lock never pin the same package: one owner per version.
     pins = _ci_pins()
-    assert {"ruff", "mypy", "pytest", "uv"} <= set(pins), sorted(pins)
+    assert {"ruff", "mypy", "pytest", "pytest-xdist", "uv"} <= set(pins), sorted(pins)
     assert not locked & set(pins), sorted(locked & set(pins))
 
 

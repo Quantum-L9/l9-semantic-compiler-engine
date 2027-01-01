@@ -395,3 +395,64 @@ def test_the_plan_target_irs_cite_no_node_binding_for_a_dependency(tmp_path):
     refs = [a.artifact_ref for a in build.plan.artifacts]
     assert refs and all(r.startswith("unresolved#") for r in refs)
     assert not any(NODE_BIRTH_BINDING in r for r in refs)
+
+
+# ─────────────────────────────────────────────── audit of #278: RC-7 at the command
+
+
+def _declares(root: Path, block: dict) -> None:
+    spec = root / "repository-spec.yaml"
+    document = yaml.safe_load(spec.read_text(encoding="utf-8"))
+    document["projection_compilation"] = block
+    spec.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
+
+
+def _asked(root: Path, out: Path, capsys, *extra: str) -> tuple[int, str]:
+    argv = ["repo-contracts", "--output-dir", str(out), *extra]
+    for option, name in (
+        ("--topology", "product-topology.yaml"),
+        ("--repository-spec", "repository-spec.yaml"),
+        ("--workflow-spec", "workflow-spec.yaml"),
+        ("--authority-lock", "semantics.lock.yaml"),
+    ):
+        argv += [option, str(root / name)]
+    code = main(argv)
+    return code, capsys.readouterr().out
+
+
+@pytest.mark.parametrize("extra", [(), ("--check",)], ids=["write", "check"])
+def test_the_command_refuses_a_declared_projection_without_an_output(
+    tmp_path, capsys, extra
+):
+    """QUALIFICATION.md of the pack, RC-7: "Refused, with the field named".
+
+    Whether the documents are still written is open here. That the command says so is not: exit 0 beside
+    ``emitted`` or ``current`` is what main answers for a sound declaration.
+    """
+    root, out = _w2_root(tmp_path), tmp_path / "out"
+    _declares(root, {"status": "declared"})
+    if extra:
+        _asked(root, out, capsys)
+    code, said = _asked(root, out, capsys, *extra)
+    assert "projection_compilation.outputs" in said, said
+    assert code != 0, said
+
+
+def test_the_command_accepts_a_declared_projection_with_an_output(tmp_path, capsys):
+    root = _w2_root(tmp_path)
+    output = {"id": "readme", "target": "README.md", "mode": "fully_compiled"}
+    _declares(root, {"status": "declared", "outputs": [output], "target_bindings": []})
+    assert _asked(root, tmp_path / "out", capsys)[0] == 0
+    assert _asked(root, tmp_path / "out", capsys, "--check")[0] == 0
+
+
+@pytest.mark.parametrize("extra", [(), ("--check",)], ids=["write", "check"])
+def test_an_outputs_key_with_no_value_is_no_output_either(tmp_path, capsys, extra):
+    """``outputs:`` with nothing after it names no output: decision 5 of the lane covers it (F278-2)."""
+    root, out = _w2_root(tmp_path), tmp_path / "out"
+    _declares(root, {"status": "declared", "outputs": None})
+    if extra:
+        _asked(root, out, capsys)
+    code, said = _asked(root, out, capsys, *extra)
+    assert "projection_compilation.outputs" in said, said
+    assert code != 0, said

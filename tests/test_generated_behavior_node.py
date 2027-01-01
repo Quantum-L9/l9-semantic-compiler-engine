@@ -27,6 +27,8 @@ import pytest
 import synthetic_behavior_node as sbn
 import synthetic_dependency_product as sdp
 import yaml
+from jsonschema import Draft202012Validator
+from test_http_service_package import _assert_strict
 from test_product import _canonical_authority_store
 from test_python_node_lint import _assert_core_preset_accepts, _lay_out
 
@@ -48,6 +50,11 @@ from l9_semantic_compiler.passes.binding_selection import (
     applicable_bindings,
     select_target_binding,
 )
+from l9_semantic_compiler.passes.enforcement_witness import holds
+from l9_semantic_compiler.passes.enforcing_json_schema import (
+    JSON_SCHEMA_2_BINDING,
+    lower_structural_requirements,
+)
 from l9_semantic_compiler.passes.implementation import (
     IMPLEMENTATION_IR_V2_PENDING_ADMISSION_GATE,
     bind_behavior_contracts,
@@ -55,6 +62,12 @@ from l9_semantic_compiler.passes.implementation import (
 )
 from l9_semantic_compiler.passes.packaging import INCLUDE_VERIFIED_BOUND_SOURCE
 from l9_semantic_compiler.passes.python_behavior import lower_node_behaviors
+from l9_semantic_compiler.passes.python_node import lower_python_node
+from l9_semantic_compiler.passes.realized_source import ONLY_RAISES
+from l9_semantic_compiler.passes.structural_requirements import (
+    normal_form,
+    require_document,
+)
 from l9_semantic_compiler.product import birth_closure
 from l9_semantic_compiler.product.behavior_candidate import candidate_behavior_authority
 from l9_semantic_compiler.product.compiler import (
@@ -186,7 +199,14 @@ def test_the_node_is_labelled_linted_and_never_realized(built, tmp_path, name):
     actions = list(sbn.PRODUCTS[name]["actions"])
     modules = {Path(g["path"]).stem for g in manifest["generated"]}
     behaviors = {f"behavior_{a.replace('.', '_')}" for a in actions}
-    assert modules == {"__init__", "composition", "asgi", *behaviors}
+    assert modules == {
+        "__init__",
+        "composition",
+        "asgi",
+        "request_contracts",
+        "py",
+        *behaviors,
+    }
     assert manifest["obligations"]["generated_behavior"] == actions
     assert manifest["obligations"]["bound"] == [] and manifest["bound"] == []
     assert manifest["realized"] is False
@@ -630,6 +650,385 @@ def test_the_node_runs_on_the_real_gate_sdk(built, name):
         assert packets["performed_again"]["first_call"] is False
         assert packets["not_authentic"]["code"] == "CALLER_NOT_AUTHENTIC"
         assert packets["settled"]["verdict"] == "fulfilled"
+        assert packets["unknown_field"] == {"refused": "ValueError"}
+
+
+# ── the request contract, before the behavior (docs/adr/0039) ────────────────
+
+
+class _Watched:
+    """An injected port that names each operation called on it."""
+
+    def __init__(self, port: Any, calls: list[str]) -> None:
+        self._port, self._calls = port, calls
+
+    def __getattr__(self, name: str) -> Any:
+        found = getattr(self._port, name)
+
+        def called(**arguments: Any) -> Any:
+            self._calls.append(name)
+            return found(**arguments)
+
+        return called if callable(found) else found
+
+
+def _watched_orders(module: Any, sdk: Any) -> tuple[Any, list[str]]:
+    adapters = importlib.import_module("example_orders.adapters")
+    store, calls = adapters.MemoryOrderStore(), []
+    account = {"used": 1, "limit": 10, "generation": 1}
+    store.accounts[("tenant-a", "account-1")] = account
+    ports = {
+        "example.port/order-store": store,
+        "example.port/order-authority": adapters.StaticAuthority(),
+        "example.port/caller-verifier": adapters.SharedProofVerifier(),
+        "example.port/fulfiller": adapters.MemoryFulfiller(),
+    }
+    watched = {ref: _Watched(port, calls) for ref, port in ports.items()}
+    module("composition").create_app(ports=watched, config=sdk.NodeRuntimeConfig())
+    return account, calls
+
+
+_PREPARE = {
+    "order_id": "order-1",
+    "account_id": "account-1",
+    "units": 4,
+    "session": {"generation": 1},
+}
+
+
+@pytest.mark.parametrize(
+    "wrong",
+    [
+        {"unnamed": 1},
+        {"order_id": ""},
+        {"order_id": "o" * 65},
+        {"session": {"generation": 1, "unnamed": 1}},
+        {"session": {"generation": -1}},
+    ],
+    ids=["unknown-field", "empty-id", "long-id", "unknown-nested-field", "bound"],
+)
+def test_a_request_its_contract_refuses_reaches_no_port(built, composed, wrong):
+    """The behavior alone answers each of these: it reads no member it does not name and bounds no text."""
+    module, sdk = composed(built["orders"])
+    account, calls = _watched_orders(module, sdk)
+    with pytest.raises(ValueError, match="declared contract: order.prepare$"):
+        _send(sdk, "order.prepare", {**_PREPARE, **wrong})
+    assert calls == [] and account["used"] == 1
+    prepared = _send(sdk, "order.prepare", {**_PREPARE, "order_id": "o" * 64})
+    assert prepared == {"order_id": "o" * 64, "state": "prepared", "units": 4}
+    assert calls and account["used"] == 5
+
+
+@pytest.mark.parametrize("name", sbn.PRODUCTS)
+def test_every_generated_handler_checks_its_request_first(built, composed, name):
+    b = built[name]
+    module, _ = composed(b)
+    actions = sbn.PRODUCTS[name]["actions"]
+    tree = ast.parse(_module_text(b, "composition"))
+    handlers = [n for n in tree.body if isinstance(n, ast.AsyncFunctionDef)]
+    first = [ast.unparse(n.body[1]) for n in handlers]
+    assert first == [f"require_request({a!r}, packet.payload)" for a in actions]
+    contracts = module("request_contracts")
+    stated = {
+        a: yaml.safe_load(
+            (b.args["topology_path"].parent / sbn.structure_file(a)).read_text()
+        )
+        for a in actions
+    }
+    assert contracts.REQUEST_CONTRACTS == tuple(
+        (a, d["contract"]["ref"], d["structural_requirements_digest"])
+        for a, d in stated.items()
+    )
+    for action, document in stated.items():
+        comment = contracts._SCHEMAS[action]["$comment"]
+        assert comment.endswith(document["structural_requirements_digest"])
+
+
+def _unresolved_entry(found: dict[str, Any]) -> None:
+    found["unresolved"] = [
+        {
+            "id": "OPEN",
+            "reason": "contract_silent",
+            "statement": "how long an id is",
+            "locator": "$.properties.operation_id",
+        }
+    ]
+    sbn.restated(found)
+
+
+def _of_another_contract(found: dict[str, Any]) -> None:
+    found["contract"]["ref"] = "example.contract/another@1"
+    sbn.restated(found)
+
+
+def _of_the_other_action(found: dict[str, Any]) -> None:
+    found["contract"]["ref"] = "example.contract/slot-revise-request@1"
+    sbn.restated(found)
+
+
+def _with_a_stale_digest(found: dict[str, Any]) -> None:
+    found["root"]["additional_properties"] = True
+
+
+@pytest.mark.parametrize(
+    ("edit", "action", "reason"),
+    [
+        (_of_another_contract, "slot.reconcile", "no authoritative source"),
+        (_of_the_other_action, "slot.revise", "several authoritative sources"),
+        (_unresolved_entry, "slot.reconcile", "unresolved"),
+        (_with_a_stale_digest, "slot.reconcile", "not a valid"),
+    ],
+    ids=["not-declared", "declared-twice", "incomplete", "invalid"],
+)
+def test_a_request_contract_without_a_schema_refuses_the_node(
+    tmp_path, store, edit, action, reason
+):
+    args = sbn.write_product(
+        tmp_path / "p", "slots", structures={"slot.reconcile": edit}
+    )
+    with pytest.raises(LoweringUnavailable) as refused:
+        _build_node(args, store)
+    found = {a["action_ref"]: a for a in refused.value.diagnostics["actions"]}
+    assert reason in found[action]["reason"]
+    assert found[action]["request_contract_ref"].startswith("example.contract/slot-")
+
+
+def test_an_undeclared_structure_file_is_not_read(tmp_path, store):
+    """A file the RepositorySpec does not declare states nothing, however it is named."""
+
+    def undeclared(repository: dict[str, Any]) -> None:
+        domain = repository["source_surfaces"]["authoritative"]["domain"]
+        path = sbn.structure_file("slot.revise")
+        domain[:] = [entry for entry in domain if entry["path"] != path]
+
+    args = sbn.write_product(tmp_path / "p", "slots", repository=undeclared)
+    with pytest.raises(LoweringUnavailable) as refused:
+        _build_node(args, store)
+    (found,) = refused.value.diagnostics["actions"]
+    assert found["action_ref"] == "slot.revise" and found["sources"] == []
+
+
+def test_the_lowering_never_writes_a_handler_without_its_schema(built):
+    b = built["slots"]
+    ir = b.implementation.implementation_ir
+    authority = bind_behavior_contracts(
+        b.candidate.authority,
+        binding_ref=sbn.BINDING,
+        topology=b.product.product_topology_ir["payload"],
+        repository=b.product.repository_ir["payload"],
+        repo_root=b.args["repository_path"].parent,
+    )
+    behaviors, _ = lower_node_behaviors(ir, authority.behavior_contracts)
+    with pytest.raises(LoweringUnavailable) as refused:
+        lower_python_node(
+            ir,
+            binding=authority.binding(sbn.BINDING),
+            repo_root=b.args["repository_path"].parent,
+            implementation_roots=["src/"],
+            ir_digest=digest(ir),
+            compiler_version="test",
+            behaviors=behaviors,
+        )
+    found = [a["action_ref"] for a in refused.value.diagnostics["actions"]]
+    assert found == list(sbn.PRODUCTS["slots"]["actions"])
+
+
+_TEXTS = ("", "a", "ab", "abc", "abcd", "abc\n", "é" * 3, "sha256:" + "0" * 64)
+_TIMES = ("2024-02-29T23:59:59Z", "2023-02-29T23:59:59Z", "2024-02-29T23:59:59Z\n")
+_NUMBERS = (-1, 0, 1, 1.0, 1.5, 2, 3, True, False)
+_LISTS = ([], [1], [1, 1.0], [1, True], [{"a": 1}, {"a": 1.0}], [[1], [1]], ["a"] * 4)
+_RECORDS = ({}, {"a": 1}, {"a": "x"}, {"b": 1}, {"a": 1, "b": 1}, {"a": 1, "c": 1})
+_TREES = ({"next": None}, {"next": {"next": None}}, {"next": {"next": 1}})
+_VALUES = (None, *_TEXTS, *_TIMES, *_NUMBERS, *_LISTS, *_RECORDS, *_TREES)
+_TEXT, _WHOLE = {"type": "string"}, {"type": "integer"}
+_OPEN = {"type": "object", "properties": {}, "required": []}
+_SHAPES: dict[str, dict[str, Any]] = {
+    "any": {"type": "any"},
+    "null": {"type": "null"},
+    "boolean": {"type": "boolean"},
+    "digest": {"type": "semantic_digest"},
+    "reference": {"type": "reference"},
+    "length": {**_TEXT, "min_length": 2, "max_length": 3},
+    "pattern": {**_TEXT, "pattern": "^[a-c]+$"},
+    "date-time": {**_TEXT, "format": "rfc3339_date_time_no_leap_second"},
+    "integer": {**_WHOLE, "minimum": 0, "maximum": 2},
+    "number": {"type": "number", "exclusive_minimum": 0, "exclusive_maximum": 2},
+    "array": {"type": "array", "items": _WHOLE, "min_items": 1, "max_items": 3},
+    "unique": {"type": "array", "items": {"type": "any"}, "unique_items": True},
+    "closed": {
+        "type": "object",
+        "properties": {"a": _WHOLE, "b": {"type": "any"}},
+        "required": ["a"],
+        "additional_properties": False,
+    },
+    "typed-rest": {**_OPEN, "additional_properties": _WHOLE},
+    "names": {
+        **_OPEN,
+        "additional_properties": True,
+        "property_names": {"enum": ["a", "b"]},
+        "min_properties": 1,
+        "max_properties": 1,
+    },
+    "const": {"const": 1},
+    "enum": {"enum": ["a", 1, None, False]},
+    "all": {"all_of": [_TEXT, {"not": {"const": "ab"}}]},
+    "any-of": {"any_of": [_WHOLE, {"type": "null"}]},
+    "one-of": {"one_of": [_WHOLE, {"type": "number", "minimum": 1}]},
+    "when": {"when": _TEXT, "then": {**_TEXT, "min_length": 3}, "else": _WHOLE},
+    "definition": {"definition": "tree"},
+}
+_TREE = {
+    "type": "object",
+    "properties": {"next": {"any_of": [{"type": "null"}, {"definition": "tree"}]}},
+    "required": ["next"],
+    "additional_properties": False,
+}
+
+
+@pytest.mark.parametrize("shape", _SHAPES)
+def test_the_generated_judge_decides_like_the_contract_and_jsonschema(
+    built, composed, shape
+):
+    """Three judges of one contract: the document's own, ``jsonschema`` on its schema, and the node's."""
+    document = sbn.structure("example.contract/one@1", _SHAPES[shape])
+    if shape == "definition":
+        document["definitions"] = {"tree": _TREE}
+        sbn.restated(document)
+    catalog = yaml.safe_load((sbn.ADMITTED / "binding_catalog.yaml").read_text())
+    grammar = yaml.safe_load(
+        (sbn.ADMITTED / "structural_requirements_ir.schema.yaml").read_text()
+    )
+    (binding,) = [b for b in catalog["bindings"] if b["id"] == JSON_SCHEMA_2_BINDING]
+    require_document(document, grammar)
+    schema = lower_structural_requirements(document, binding)
+    validator = Draft202012Validator(schema)
+    module, _ = composed(built["slots"])
+    accepts = module("request_contracts")._accepts
+    normal = normal_form(document)
+    verdicts = set()
+    for value in _VALUES:
+        expected = holds(normal["root"], value, normal["definitions"])
+        observed = accepts(schema, value, schema.get("$defs", {}))
+        assert observed is expected is validator.is_valid(value), value
+        verdicts.add(expected)
+    assert verdicts == ({True} if shape == "any" else {True, False})
+
+
+def test_a_request_as_deep_as_its_contract_is_judged(built, composed, tmp_path, store):
+    """The deepest contract the grammar allows is written, imported and enforced."""
+    deep: dict[str, Any] = {"type": "null"}
+    value: Any = None
+    for _ in range(100):
+        deep = sbn._record({"n": deep})
+        value = {"n": value}
+
+    def nested(found: dict[str, Any]) -> None:
+        found["root"]["properties"]["deep"] = deep
+        sbn.restated(found)
+
+    args = sbn.write_product(
+        tmp_path / "p", "slots", structures={"slot.reconcile": nested}
+    )
+    node = _build_node(args, store)
+    write_node_build(node, tmp_path / "n")
+    module, _ = composed(SimpleNamespace(root=tmp_path / "n", node=node))
+    require = module("request_contracts").require_request
+    require("slot.reconcile", {"operation_id": "op-1", "deep": value})
+    with pytest.raises(ValueError, match="declared contract"):
+        require("slot.reconcile", {"operation_id": "op-1", "deep": {"n": value}})
+
+
+@pytest.mark.parametrize("name", sbn.PRODUCTS)
+def test_the_request_contracts_pass_a_strict_type_check(built, name):
+    b = built[name]
+    path = b.root / f"src/{b.node.manifest['package']}/request_contracts.py"
+    _assert_strict(path)
+
+
+# ── code that only raises is no realization (docs/adr/0039) ──────────────────
+
+_CLOCK = "class FixedClock:"
+
+
+def _clock(body: str) -> Any:
+    """Replace the one method of the clock adapter; everything else stays the working fixture."""
+
+    def write(root: Path) -> None:
+        path = root / "src/example_slots/adapters.py"
+        kept, _, _ = path.read_text().partition(_CLOCK)
+        path.write_text(f"{kept}{_CLOCK}\n{body}")
+
+    return write
+
+
+def _no_provider(root: Path) -> Any:
+    """The product states that nothing stands behind the clock."""
+    document = {
+        "schema": "l9.unbound-port/v1",
+        "port_ref": "example.port/clock",
+        "implementation_ref": "src/example_slots/adapters.py::FixedClock",
+        "reason": "this deployment has no clock",
+    }
+    (root / "stores").mkdir(parents=True)
+    (root / "stores/clock.yaml").write_text(yaml.safe_dump(document))
+
+    def declare(repository: dict[str, Any]) -> None:
+        repository["port_realizations"] = {
+            "schema": "l9.port-realizations/v1",
+            "documents": ["stores/clock.yaml"],
+        }
+
+    return declare
+
+
+_STUB = "    def now(self):\n        raise NotImplementedError\n"
+_REASONED = (
+    '    def now(self):\n        raise ConnectionError("no clock is connected")\n'
+)
+_CLOSES = f"    def close(self):\n        pass\n\n{_STUB}"
+
+
+@pytest.mark.parametrize(
+    "body", [_STUB, _REASONED, _CLOSES], ids=["bare", "reasoned", "closes"]
+)
+def test_an_adapter_that_only_raises_leaves_its_action_open(tmp_path, store, body):
+    """Which exception it raises and what it says make no difference: nobody declared it."""
+    args = sbn.write_product(tmp_path / "p", "slots")
+    _clock(body)(tmp_path / "p")
+    candidate = sbn.candidate(args, store)
+    product, implementation = sbn.stages(args, candidate)
+    ir = implementation.implementation_ir
+    assert not implementation.realizable
+    # Only the action that calls the clock waits for it.
+    actions = {a["action_ref"]: a["behavior"] for a in ir["interfaces"]["actions"]}
+    assert actions["slot.revise"]["disposition"] == "unresolved"
+    assert actions["slot.reconcile"]["disposition"] == "generable"
+    assert any(ONLY_RAISES in reason for _, reason in _unresolved(ir).values())
+    with pytest.raises(UnsatisfiedPrecondition):
+        _node(args, product, implementation, candidate)
+
+
+def test_a_port_the_product_declares_unavailable_is_built_as_before(tmp_path, store):
+    root = tmp_path / "p"
+    root.mkdir()
+    args = sbn.write_product(root, "slots", repository=_no_provider(root))
+    _clock(_REASONED)(root)
+    node = _build_node(args, store)
+    assert node.manifest["obligations"]["generated_behavior"] == [
+        "slot.revise",
+        "slot.reconcile",
+    ]
+
+
+def test_one_operation_that_raises_does_not_unmake_an_adapter(tmp_path, store):
+    """A read always has a declared outcome for no answer; the other operations are realized."""
+    args = sbn.write_product(tmp_path / "p", "slots")
+    path = tmp_path / "p/src/example_slots/adapters.py"
+    text = path.read_text()
+    start = text.index("        receipt = self.receipts.get((tenant, operation_id))\n")
+    end = text.index("    async def read_slot")
+    path.write_text(f"{text[:start]}        raise TimeoutError\n\n{text[end:]}")
+    assert _build_node(args, store).manifest["realized"] is False
 
 
 # ── the gate ─────────────────────────────────────────────────────────────────

@@ -102,6 +102,7 @@ from ..passes.packaging import INCLUDE_VERIFIED_BOUND_SOURCE
 from ..passes.witness_suite import WITNESS_FIELD
 from . import compiler as _compiler
 from .compiler import (
+    PACKAGE_STAGE,
     ImplementationBuild,
     ImplementationV2Candidate,
     ProductBuild,
@@ -109,6 +110,7 @@ from .compiler import (
     compile_implementation,
     compile_node,
     compile_product,
+    reuse_package_stage,
     write_node_build,
     write_package_build,
     write_repo_contracts,
@@ -154,6 +156,8 @@ class BirthClosure:
     node: Any = None  # NodeBuild, written to conformance/node
     package: Any = None  # PackageBuild, written to conformance/package
     birth_package: Any = None  # RepoContractsBuild, written to birth-package
+    # stage -> digest of the checkpoint it was taken from; reported, and in no file (docs/adr/0043)
+    reused_stages: Mapping[str, str] = field(default_factory=dict)
 
 
 def _json_bytes(document: Any) -> bytes:
@@ -355,9 +359,12 @@ def _schema_bindings(
 
 
 def _refused(
-    refusals: list[dict[str, str]], requirements: dict[str, Any]
+    refusals: list[dict[str, str]],
+    requirements: dict[str, Any],
+    reasons: Iterable[str] = (),
 ) -> BirthClosureRefused:
-    return BirthClosureRefused(
+    """The refusal in its frozen shape. *reasons* are notes of the error, never part of its diagnostics."""
+    refused = BirthClosureRefused(
         "the product requires a conformance closure that cannot be built",
         diagnostics={
             "product_ref": requirements["product_ref"],
@@ -365,6 +372,9 @@ def _refused(
             "refusals": refusals,
         },
     )
+    for reason in reasons:
+        refused.add_note(reason)
+    return refused
 
 
 def gate_exposure(topology: Mapping[str, Any], kind: Any = None) -> list[str]:
@@ -467,12 +477,14 @@ def _lower_without_node(
     authority_lock_path: Path,
     target_binding: str,
     candidate: ImplementationV2Candidate | None = None,
-) -> tuple[ImplementationBuild | None, list[dict[str, str]]]:
+) -> tuple[ImplementationBuild | None, list[dict[str, str]], list[str]]:
     """Stages 13-14 for a non-node kind: the product and its ImplementationIR, never a node.
 
     The ImplementationIR contract is the one the target binding's own rules declare, as in the
     Stage 14 command (operator ruling 2026-12-22, docs/adr/0014). The build is returned only when it
-    is realizable; otherwise every blocker is a refusal.
+    is realizable; otherwise every blocker is a refusal. The birth factory keys on the shape and the text
+    of those (``tests/test_dependency_realization_seam.py``), so why each one is a blocker is returned
+    beside them, what to correct first.
 
     SCE-09 P1: *built_product* is the attempt's single ``compile_product`` result.
     """
@@ -486,14 +498,18 @@ def _lower_without_node(
             binding_declared_ir=candidate is None,
         )
     except SemanticCompilerError as exc:
-        return None, [
-            {
-                "stage": "implementation",
-                "code": exc.typed_ref,
-                "field": "implementation",
-                "detail": str(exc),
-            }
-        ]
+        return (
+            None,
+            [
+                {
+                    "stage": "implementation",
+                    "code": exc.typed_ref,
+                    "field": "implementation",
+                    "detail": str(exc),
+                }
+            ],
+            [],
+        )
     blockers = [
         {
             "stage": "implementation",
@@ -503,7 +519,16 @@ def _lower_without_node(
         }
         for b in implementation.blockers
     ]
-    return (None if blockers else implementation), blockers
+    reasons = [
+        f"{b['obligation_ref']}: "
+        + (
+            f"it follows from {', '.join(map(str, b['follows_from']))}"
+            if "follows_from" in b
+            else str(b["reason"])
+        )
+        for b in implementation.diagnostics
+    ]
+    return (None if blockers else implementation), blockers, reasons
 
 
 def _dependency_closure(
@@ -522,12 +547,25 @@ def _dependency_closure(
     strict: bool,
     candidate: ImplementationV2Candidate | None = None,
     consumed_packages: Iterable[Any] = (),
+    stage_store: Path | None = None,
 ) -> BirthClosure:
     """The ``l9.conformance-closure/v3`` of a dependency that declares conformance cases."""
     implementation = None
     lowering: list[dict[str, str]] = []
-    if lowerable:
-        implementation, lowering = _lower_without_node(
+    reasons: list[str] = []
+    package, reused = None, {}
+    if stage_store is not None:
+        # Given, so Stages 14 and 15 do not run. A product no package could be built for has none recorded.
+        package, checkpoint = reuse_package_stage(
+            built_product,
+            stage_store=stage_store,
+            authority_lock_path=paths["authority_lock_path"],
+            repository_path=paths["repository_path"],
+            target_binding=target_binding,
+        )
+        reused = {PACKAGE_STAGE: checkpoint}
+    elif lowerable:
+        implementation, lowering, reasons = _lower_without_node(
             built_product=built_product,
             repository_path=paths["repository_path"],
             authority_lock_path=paths["authority_lock_path"],
@@ -548,13 +586,14 @@ def _dependency_closure(
         strict=strict,
         candidate=candidate,
         consumed_packages=consumed_packages,
+        package=package,
     )
     refusals = [*refusals, *built.refusals, *lowering]
     if not refusals and built.birth_ready is not None:
         requirements["birth_ready"] = built.birth_ready
         refusals = _birth_ready_refusals(built.birth_ready)
     if refusals:
-        raise _refused(refusals, requirements)
+        raise _refused(refusals, requirements, reasons)
     if not built.closure:
         raise UnsatisfiedPrecondition(
             "no dependency closure was built and no stage reported why",
@@ -566,6 +605,7 @@ def _dependency_closure(
         {**built.files, CLOSURE_FILE: _json_bytes(built.closure)},
         package=built.package,
         birth_package=built.birth_package,
+        reused_stages=reused,
     )
 
 
@@ -608,6 +648,14 @@ _CONSUMED_NOT_EXPRESSIBLE = {
     "compiled from admitted inputs, names the packages it was built against",
 }
 
+_STAGE_STORE_NOT_APPLICABLE = {
+    "stage": "inputs",
+    "code": "stage_store_not_applicable",
+    "field": "--stage-store",
+    "detail": "only the closure of a dependency or a service that declares conformance cases, compiled "
+    "from admitted inputs, is made from a recorded package build",
+}
+
 
 def compile_birth_closure(
     *,
@@ -622,6 +670,7 @@ def compile_birth_closure(
     strict: bool = False,
     candidate: ImplementationV2Candidate | None = None,
     consumed_packages: Iterable[Any] = (),
+    stage_store: Path | None = None,
 ) -> BirthClosure:
     """Build the birth requirements and, when required, the conformance closure (in memory).
 
@@ -631,6 +680,9 @@ def compile_birth_closure(
     *consumed_packages* are ``package-build`` outputs, resolved as ``package-build`` resolves them
     (docs/adr/0023). Only a dependency closure with conformance cases has a field for them, so any other
     product given one is refused.
+
+    *stage_store* holds the package build of this product that an earlier ``package-build`` recorded. It is
+    used in place of Stages 14 and 15, or refused by name (docs/adr/0043).
     """
     consumed_packages = tuple(consumed_packages)
     topology = yaml.safe_load(Path(topology_path).read_text())
@@ -697,6 +749,11 @@ def compile_birth_closure(
                 "a consumed package was given, and this product declares no conformance closure",
                 diagnostics={"refusals": [dict(_CONSUMED_NOT_EXPRESSIBLE)]},
             )
+        if stage_store is not None:
+            raise BirthClosureRefused(
+                "a stage store was given, and this product declares no conformance closure",
+                diagnostics={"refusals": [dict(_STAGE_STORE_NOT_APPLICABLE)]},
+            )
         return BirthClosure(requirements)
 
     # Binding stage, before any other: a typed error, never a fallback to another kind's binding.
@@ -740,6 +797,9 @@ def compile_birth_closure(
         refusals.append(_birth_ready_undefined(kind))
     if consumed_packages and (not local_call or candidate is not None):
         refusals.append(dict(_CONSUMED_NOT_EXPRESSIBLE))
+    if stage_store is not None and (not local_call or candidate is not None):
+        refusals.append(dict(_STAGE_STORE_NOT_APPLICABLE))
+        stage_store = None
     structure = repository.get("repository_structure") or {}
     driver = (
         structure.get("conformance_driver") if isinstance(structure, Mapping) else None
@@ -826,6 +886,7 @@ def compile_birth_closure(
             strict=strict,
             candidate=candidate,
             consumed_packages=consumed_packages,
+            stage_store=stage_store,
         )
     record = rehearse(
         topology_path=Path(topology_path),
@@ -852,20 +913,20 @@ def compile_birth_closure(
 
     node = None
     if kind != NODE_KIND:
+        reasons: list[str] = []
         if lowerable:
-            refusals.extend(
-                _lower_without_node(
-                    built_product=built_product,
-                    repository_path=repository_path,
-                    authority_lock_path=authority_lock_path,
-                    target_binding=target_binding,
-                    candidate=candidate,
-                )[1]
+            _, blockers, reasons = _lower_without_node(
+                built_product=built_product,
+                repository_path=repository_path,
+                authority_lock_path=authority_lock_path,
+                target_binding=target_binding,
+                candidate=candidate,
             )
+            refusals.extend(blockers)
         if strict:
             refusals.append(_birth_ready_undefined(kind))
         if refusals:
-            raise _refused(refusals, requirements)
+            raise _refused(refusals, requirements, reasons)
     else:
         try:
             implementation = compile_implementation(

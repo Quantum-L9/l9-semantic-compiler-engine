@@ -142,6 +142,59 @@ def test_what_is_written_passes_the_checks_of_a_born_repository(product, tmp_pat
         assert ran.returncode == 0, ran.stdout + ran.stderr
 
 
+def _forbidden_calls(source: str) -> list[str]:
+    """What `make hygiene-check` of a born repository refuses under src/: a call of one of three bare names."""
+    return [
+        f"{node.lineno}: {node.func.id}()"
+        for node in ast.walk(ast.parse(source))
+        if isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Name)
+        and node.func.id in {"eval", "exec", "print"}
+    ]
+
+
+def test_no_generated_file_has_a_call_a_born_repository_forbids(product):
+    files = {p: raw.decode() for b in product.compile() for p, raw in b.files.items()}
+    assert len(files) == 5
+    assert {
+        p: found for p, text in files.items() if (found := _forbidden_calls(text))
+    } == {}
+    # The rule still sees a call that is written into the same file.
+    store = files[f"{srs.SOURCE}/register_store.py"]
+    lines = store.count("\n")
+    assert _forbidden_calls(store + 'print("here")\n') == [f"{lines + 1}: print()"]
+
+
+def test_a_store_run_as_a_script_writes_its_schema_and_nothing_else(product, tmp_path):
+    store = product.compile()[1].files[f"{srs.SOURCE}/register_store.py"]
+    package = tmp_path / "alone/example"
+    package.mkdir(parents=True)
+    (package / "__init__.py").touch()
+    (package / "register_store.py").write_bytes(store)
+    # What the module imports beside itself. The real runtime needs a driver this test does not have.
+    (package / "record_store_runtime.py").write_text(
+        "from typing import Any\n_ABSENT: Any = object()\nAnswer = tuple\nclass Store: ...\n"
+    )
+    (package / "register_queries.py").write_text("async def totals(*_): ...\n")
+    ran = subprocess.run(
+        [sys.executable, "-m", "example.register_store"],
+        cwd=package.parent,
+        capture_output=True,
+        check=False,
+    )
+    assert (ran.returncode, ran.stderr) == (0, b"")
+    schema = next(
+        ast.literal_eval(node.value)
+        for node in ast.parse(store).body
+        if isinstance(node, ast.Assign)
+        and isinstance(node.targets[0], ast.Name)
+        and node.targets[0].id == "DATABASE_SCHEMA"
+    )
+    assert ran.stdout.decode() == "".join(f"{line}\n" for line in schema)
+    assert schema[0] == 'CREATE SCHEMA "example_register";'
+    assert schema[-1].startswith('INSERT INTO "example_register".l9_store VALUES')
+
+
 def _register(product: Product) -> dict[str, Any]:
     return product.documents["Register"]
 

@@ -34,6 +34,10 @@ REPOSITORY_PROJECTION_PENDING_ADMISSION_GATE = (
     "l9.semantic-compiler.gate/repository-projection-pending-foundation-admission@1"
 )
 PLAN_SCHEMA = "l9.semantic-compiler.repository-projection-plan/v1"
+# The ``status`` that claims a declared projection; it is a contradiction beside no output.
+DECLARED = "declared"
+# ``diagnostics.reason`` of that contradiction; other malformed outputs share its ``field``.
+DECLARED_WITHOUT_OUTPUT = "declared_without_output"
 FULLY_COMPILED = "fully_compiled"
 AUTHORED_SHELL = "authored_shell_with_compiled_regions"
 CALCULUS_NOT_ADMITTED = "projection_calculus_not_admitted"
@@ -75,10 +79,20 @@ def compiler_local_bindings() -> frozenset[str]:
     )
 
 
-def _malformed(message: str, field: str) -> InvalidSpec:
+def _malformed(message: str, field: str, **facts: str) -> InvalidSpec:
     return InvalidSpec(
         f"RepositorySpec projection_compilation {message}",
-        diagnostics={"field": f"projection_compilation{field}"},
+        diagnostics={"field": f"projection_compilation{field}", **facts},
+    )
+
+
+def declared_without_output(plan: Mapping[str, Any]) -> bool:
+    """Whether *plan* is the refusal of a projection that is declared and names no output."""
+    diagnostics = plan.get("diagnostics")
+    return (
+        plan.get("status") == "refused"
+        and isinstance(diagnostics, Mapping)
+        and diagnostics.get("reason") == DECLARED_WITHOUT_OUTPUT
     )
 
 
@@ -149,8 +163,20 @@ def projection_plan(
     *compiled_targets* are the repository paths the caller actually compiled; only those can
     realize a ``fully_compiled`` output. *gate* is the pending-admission gate value (checked by
     :func:`repository_projection_gate`) or ``None``. Deterministic: declaration order is kept.
+    A block that says ``declared`` and names no output is refused: it is neither declared nor not.
+    Only a list with an entry names one: not a missing key, not an empty value, not a wrong type.
     """
     block = repository.get("projection_compilation")
+    if (
+        isinstance(block, Mapping)
+        and block.get("status") == DECLARED
+        and not (isinstance(block.get("outputs"), list) and block["outputs"])
+    ):
+        raise _malformed(
+            "has status declared and declares no output; name each output in the list outputs, or state that none is declared",
+            ".outputs",
+            reason=DECLARED_WITHOUT_OUTPUT,
+        )
     if (
         isinstance(block, Mapping)
         and "outputs" not in block

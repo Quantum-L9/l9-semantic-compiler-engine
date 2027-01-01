@@ -1275,6 +1275,7 @@ def _record_store(
             ast.ImportFrom(
                 module="__future__", names=[ast.alias(name="annotations")], level=0
             ),
+            ast.Import(names=[ast.alias(name="sys")]),
             ast.ImportFrom(module="typing", names=[ast.alias(name="Any")], level=0),
             *(
                 ast.ImportFrom(
@@ -1339,8 +1340,10 @@ def _record_store(
                 ],
                 decorator_list=[],
             ),
+            # Not with print(): a repository of the organization has no call of it under src/.
             *ast.parse(
-                'if __name__ == "__main__":\n    print("\\n".join(DATABASE_SCHEMA))\n'
+                'if __name__ == "__main__":\n'
+                '    sys.stdout.write("\\n".join(DATABASE_SCHEMA) + "\\n")\n'
             ).body,
         ],
         type_ignores=[],

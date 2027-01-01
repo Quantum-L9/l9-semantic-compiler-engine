@@ -22,7 +22,7 @@ from __future__ import annotations
 import math
 import re
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -36,7 +36,7 @@ from yaml.events import (
     SequenceEndEvent,
     SequenceStartEvent,
 )
-from yaml.nodes import ScalarNode
+from yaml.nodes import MappingNode, ScalarNode, SequenceNode
 
 from ..engine.canonical import digest
 from ..engine.errors import (
@@ -187,14 +187,83 @@ IMPLEMENTED_RULES = frozenset(
 )
 
 
+MISSING = "missing"
+SUPERFLUOUS = "superfluous"
+
+
+@dataclass(frozen=True)
+class FailureBranch:
+    """The ``undigestible`` branch one digest step lacks or states without need (:data:`R_UNDIGESTIBLE`).
+
+    ``values``: (path, what stands there, its sort) of each covered value RFC 8785 can refuse. ``target`` is
+    what a superfluous branch selects, and ``unused_without`` says that nothing else selects it, so removing
+    the branch alone would break :data:`R_USED`.
+    """
+
+    step: str
+    state: str
+    values: tuple[tuple[str, str, str], ...] = ()
+    target: str | None = None
+    unused_without: bool = False
+
+    def record(self) -> dict[str, Any]:
+        out: dict[str, Any] = {
+            "step": self.step,
+            "branch": "undigestible",
+            "state": self.state,
+        }
+        if self.values:
+            out["refusable_values"] = [
+                {"path": path, "value": value, "sort": sort}
+                for path, value, sort in self.values
+            ]
+        if self.target is not None:
+            out["selects"] = self.target
+            out["selected_nowhere_else"] = self.unused_without
+        return out
+
+
 @dataclass(frozen=True)
 class Violation:
+    """One broken rule at one place. ``follows`` is the violation it is only a consequence of.
+
+    It is set only where this module's own reading makes it so: a name is missing because the read that
+    gives it is refused, for example. A violation without it has to be corrected itself.
+    """
+
     rule: str
     path: str
     detail: str
+    branch: FailureBranch | None = None
+    follows: Violation | None = None
 
-    def record(self) -> dict[str, str]:
-        return {"rule": self.rule, "path": self.path, "detail": self.detail}
+    @property
+    def cause(self) -> Violation:
+        """The violation to correct: itself, or the first one it goes back to."""
+        found = self
+        while found.follows is not None:
+            found = found.follows
+        return found
+
+    def record(self) -> dict[str, Any]:
+        out: dict[str, Any] = {
+            "rule": self.rule,
+            "path": self.path,
+            "detail": self.detail,
+        }
+        if self.branch is not None:
+            out["failure_branch"] = self.branch.record()
+        if self.follows is not None:
+            out["follows_from"] = {"rule": self.cause.rule, "path": self.cause.path}
+        return out
+
+
+@dataclass(frozen=True)
+class Judgement:
+    """Every violation found, and which rules could not be judged because of them."""
+
+    violations: tuple[Violation, ...] = ()
+    not_judged: str | None = None
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -495,9 +564,29 @@ class _Checker:
         # The rule an undefined variable breaks: a step reads a name before it is declared, and an
         # outcome or effect is selected where its variable is not defined.
         self.undefined = R_NAMES
+        # What a later violation can be a consequence of: a sort no enum declares, a read whose fields are
+        # not there (with the fields it would give, when they are known), and a superfluous branch.
+        self.bad_sorts: dict[str, Violation] = {}
+        self.lost: dict[str, tuple[Violation, frozenset[str] | None]] = {}
+        self.within: Violation | None = None
+        self.not_judged: str | None = None
 
-    def fail(self, rule: str, path: str, detail: str) -> None:
-        self.found.append(Violation(rule, path, detail))
+    def fail(
+        self,
+        rule: str,
+        path: str,
+        detail: str,
+        *,
+        branch: FailureBranch | None = None,
+        follows: Violation | None = None,
+    ) -> Violation:
+        found = Violation(rule, path, detail, branch, follows or self.within)
+        self.found.append(found)
+        return found
+
+    def of_sorts(self, *sorts: str | None) -> Violation | None:
+        """The violation that declares one of *sorts* wrongly, when a mismatch of them follows from it."""
+        return next((self.bad_sorts[s] for s in sorts if s in self.bad_sorts), None)
 
     # Names and declarations.
 
@@ -517,7 +606,11 @@ class _Checker:
     def sort(self, value: Any, path: str) -> bool:
         if value in BUILT_IN_SORTS or value in self.enums:
             return True
-        self.fail(R_SORTS, path, f"{value!r} is no built-in sort and no declared enum")
+        found = self.fail(
+            R_SORTS, path, f"{value!r} is no built-in sort and no declared enum"
+        )
+        if isinstance(value, str):
+            self.bad_sorts.setdefault(value, found)
         return False
 
     def variable(self, entry: Mapping[str, Any], path: str) -> Variable:
@@ -710,8 +803,19 @@ class _Checker:
     def known(self, name: Any, env: Mapping[str, Variable], path: str) -> Any:
         variable = env.get(name) if isinstance(name, str) else None
         if variable is None:
-            self.fail(self.undefined, path, f"variable {name!r} is not defined here")
+            self.fail(
+                self.undefined,
+                path,
+                f"variable {name!r} is not defined here",
+                follows=self.lost_with(name),
+            )
         return variable
+
+    def lost_with(self, name: Any) -> Violation | None:
+        """The violation that keeps the read *name* belongs to from defining it."""
+        read, dot, member = name.partition(".") if isinstance(name, str) else ("",) * 3
+        found, fields = self.lost.get(read, (None, None))
+        return found if dot and (fields is None or member in fields) else None
 
     def read_variable(
         self, name: Any, env: Mapping[str, Variable], facts: Facts, path: str
@@ -775,7 +879,10 @@ class _Checker:
             found = self.expression(args[index], env, known, at(index))
             if sort is not None and found.sort is not None and found.sort != sort:
                 self.fail(
-                    R_EXPRESSION, at(index), f"{found.sort} where {sort} is needed"
+                    R_EXPRESSION,
+                    at(index),
+                    f"{found.sort} where {sort} is needed",
+                    follows=self.of_sorts(found.sort),
                 )
                 return _ILL
             return found
@@ -816,7 +923,10 @@ class _Checker:
                 return _Typed("bool")
             if left.sort != right.sort or left.sort == "opaque":
                 self.fail(
-                    R_EXPRESSION, path, f"{operator} of {left.sort} and {right.sort}"
+                    R_EXPRESSION,
+                    path,
+                    f"{operator} of {left.sort} and {right.sort}",
+                    follows=self.of_sorts(left.sort, right.sort),
                 )
             return _Typed("bool")
         if operator in _ORDER or operator == "sub":
@@ -840,7 +950,12 @@ class _Checker:
             if then.sort is None or other.sort is None:
                 return _ILL
             if then.sort != other.sort or then.sort == "opaque":
-                self.fail(R_EXPRESSION, path, f"ite of {then.sort} and {other.sort}")
+                self.fail(
+                    R_EXPRESSION,
+                    path,
+                    f"ite of {then.sort} and {other.sort}",
+                    follows=self.of_sorts(then.sort, other.sort),
+                )
                 return _ILL
             return _Typed(then.sort)
         self.fail(R_EXPRESSION, path, f"{operator!r} is no declared operator")
@@ -905,17 +1020,25 @@ class _Checker:
             null=declared["nullable"],
         )
         if sort is not None and sort != declared["sort"]:
-            self.fail(rule, path, f"{sort} where {declared['sort']} is needed")
+            self.fail(
+                rule,
+                path,
+                f"{sort} where {declared['sort']} is needed",
+                follows=self.of_sorts(sort, declared["sort"]),
+            )
 
-    def digest_leaves(self, node: Any) -> Iterator[Mapping[str, Any]]:
+    def digest_leaves(
+        self, node: Any, path: str
+    ) -> Iterator[tuple[str, Mapping[str, Any]]]:
+        """(path, value) of everything a digest covers, records and lists taken apart."""
         if isinstance(node, Mapping) and isinstance(node.get("record"), Mapping):
-            for child in node["record"].values():
-                yield from self.digest_leaves(child)
+            for member, child in node["record"].items():
+                yield from self.digest_leaves(child, f"{path}.record.{member}")
         elif isinstance(node, Mapping) and isinstance(node.get("list"), list):
-            for child in node["list"]:
-                yield from self.digest_leaves(child)
+            for index, child in enumerate(node["list"]):
+                yield from self.digest_leaves(child, f"{path}.list[{index}]")
         elif isinstance(node, Mapping):
-            yield node
+            yield path, node
 
     @staticmethod
     def digested_constants(leaf: Mapping[str, Any]) -> Iterator[int]:
@@ -936,9 +1059,9 @@ class _Checker:
         step: Mapping[str, Any],
         env: Mapping[str, Variable],
         facts: Facts,
-        path: str,
+        where: str,
     ) -> str | None:
-        node = step["value"]
+        node, path = step["value"], f"{where}.value"
         if (
             set(node) != {"op", "canonicalization", "encoding", "of"}
             or node["canonicalization"] not in CANONICALIZATIONS
@@ -948,6 +1071,7 @@ class _Checker:
                 R_DIGEST, path, "a digest states a canonicalization, an encoding and of"
             )
             return None
+        judged = len(self.found)
         self.value(
             node["of"],
             env,
@@ -956,23 +1080,71 @@ class _Checker:
             absent=False,
             null=self.bare(node["of"]),
         )
-        refusable = False
+        broken = self.found[judged:]
+        refusable: list[tuple[str, str, str]] = []
+        unread: Violation | None = None
         if node["canonicalization"] == RFC8785:
-            for leaf in self.digest_leaves(node["of"]):
+            for at, leaf in self.digest_leaves(node["of"], f"{path}.of"):
                 for value in self.digested_constants(leaf):
                     if abs(value) > MAX_EXACT_INTEGER:
                         self.fail(R_DIGEST, path, f"{value} has no exact RFC 8785 form")
-                if "const" not in leaf:
-                    refusable |= self.quiet_sort(leaf, env) in ("opaque", "int")
-        if refusable != ("undigestible" in step):
+                if "const" in leaf:
+                    continue
+                sort = self.quiet_sort(leaf, env)
+                if sort in ("opaque", "int"):
+                    shown = str(leaf["var"]) if self.bare(leaf) else "an expression"
+                    refusable.append((at, shown, sort))
+                elif sort is None or sort in self.bad_sorts:
+                    unread = (
+                        unread
+                        or self.of_sorts(sort)
+                        or next(
+                            (v for v in broken if f"{v.path}.".startswith(f"{at}.")),
+                            None,
+                        )
+                    )
+        if refusable and "undigestible" not in step:
             self.fail(
                 R_UNDIGESTIBLE,
-                path,
-                "undigestible is missing"
-                if refusable
-                else "undigestible is stated for a value that is never refused",
+                where,
+                "undigestible is missing: RFC 8785 can refuse "
+                + ", ".join(f"{value} ({sort})" for _, value, sort in refusable)
+                + ", so the step states the outcome of that case",
+                branch=FailureBranch(step["name"], MISSING, tuple(refusable)),
             )
+        elif not refusable and "undigestible" in step:
+            self.superfluous(step, where, "a value that is never refused", unread)
         return "digest"
+
+    def superfluous(
+        self,
+        step: Mapping[str, Any],
+        where: str,
+        value: str,
+        unread: Violation | None = None,
+    ) -> None:
+        """An ``undigestible`` that has no case; with *unread* that verdict rests on a value nothing reads."""
+        detail = f"undigestible is stated for {value}"
+        if unread is not None:
+            self.fail(
+                R_UNDIGESTIBLE,
+                f"{where}.undigestible",
+                f"{detail}, as far as the readable values tell",
+                follows=unread,
+            )
+            return
+        target = step["undigestible"]
+        selected = target.get("outcome") if isinstance(target, Mapping) else None
+        self.fail(
+            R_UNDIGESTIBLE,
+            f"{where}.undigestible",
+            f"{detail}: remove it",
+            branch=FailureBranch(
+                step["name"],
+                SUPERFLUOUS,
+                target=selected if isinstance(selected, str) else None,
+            ),
+        )
 
     @staticmethod
     def bare(node: Any) -> bool:
@@ -1053,16 +1225,30 @@ class _Checker:
         value = body["value"]
         judged = len(self.found)
         if value.get("op") == "digest":
-            sort = self.digest_step(body, env, facts, f"{path}.value")
+            sort = self.digest_step(body, env, facts, path)
         else:
             sort = self.expression(value, env, facts, f"{path}.value").sort
             if "undigestible" in body:
-                self.fail(R_UNDIGESTIBLE, path, "the value is no digest")
+                self.superfluous(body, path, "a value that is no digest")
         if len(self.found) == judged and "opaque" in (sort, body["sort"]):
             self.fail(R_EXPRESSION, path, "a derived name is never opaque")
         elif sort is not None and sort != body["sort"]:
-            self.fail(R_EXPRESSION, path, f"{sort} where {body['sort']} is declared")
+            self.fail(
+                R_EXPRESSION,
+                path,
+                f"{sort} where {body['sort']} is declared",
+                follows=self.of_sorts(sort, body["sort"]),
+            )
         if "undigestible" in body:
+            # Whatever is wrong with a branch that has no case goes when the branch does.
+            self.within = next(
+                (
+                    v
+                    for v in self.found[judged:]
+                    if v.branch is not None and v.branch.state == SUPERFLUOUS
+                ),
+                None,
+            )
             self.site(
                 body["undigestible"],
                 env,
@@ -1071,6 +1257,7 @@ class _Checker:
                 index,
                 after_read,
             )
+            self.within = None
         return {**env, body["name"]: Variable(body["sort"])}
 
     def call(
@@ -1138,6 +1325,7 @@ class _Checker:
         here = Site({}, env, facts, path, index, True)
         operation = self.call(body, here, path, ("read",))
         if operation is None:
+            self.lost[body["name"]] = (self.found[-1], None)
             return env
         bound = dict(env)
         continues = 0
@@ -1166,9 +1354,17 @@ class _Checker:
                     continue
             self.site(target, env, facts, where, index, True)
         if continues != 1:
-            self.fail(
+            found = self.fail(
                 R_CONTINUE, f"{path}.outcome_map", f"{continues} outcomes continue"
             )
+            if not continues:
+                fields = frozenset(
+                    entry["name"]
+                    for outcome in operation["outcomes"]
+                    if outcome["class"] == "returned"
+                    for entry in outcome["fields"]
+                )
+                self.lost[body["name"]] = (found, fields)
         return bound
 
     def site(
@@ -1222,12 +1418,28 @@ class _Checker:
             )
 
     def select(
-        self, name: Any, env: Mapping[str, Variable], facts: Facts, path: str
+        self,
+        name: Any,
+        env: Mapping[str, Variable],
+        facts: Facts,
+        path: str,
+        calling: Mapping[str, Any] | None = None,
     ) -> Mapping[str, Any] | None:
-        """Select one document outcome here: every variable its result reads is defined here."""
+        """Select one document outcome here: every variable its result reads is defined here.
+
+        *calling* is the effect whose outcome is mapped here.
+        """
         outcome = self.outcomes.get(name) if isinstance(name, str) else None
         if outcome is None:
-            self.fail(R_NAMES, path, f"no outcome {name!r}")
+            effect = self.effects.get(name) if isinstance(name, str) else None
+            detail = f"no outcome {name!r}"
+            chained = None
+            if effect is not None:
+                detail += "; it is an effect, and no effect leads to another"
+                if calling is not None and calling["boundary"] != effect["boundary"]:
+                    # The step from a commit to an external call, or back, is what one document cannot hold.
+                    chained = self.both_boundaries()
+            self.fail(R_NAMES, path, detail, follows=chained)
             return None
         self.selected_outcomes.add(outcome["id"])
         where = f"{path} -> $.outcomes.{outcome['id']}.result"
@@ -1249,6 +1461,7 @@ class _Checker:
             return
         self.effect_writes(effect, operation, here, path)
         reached: dict[str, set[str]] = {}
+        unread: Violation | None = None
         for outcome, name in self.mapped(effect, operation, f"{path}.outcome_map"):
             env = dict(here.env)
             for entry in outcome["fields"]:
@@ -1256,8 +1469,10 @@ class _Checker:
                     entry["sort"], entry["optional"], entry["nullable"]
                 )
             where = f"{path}.outcome_map.{outcome['outcome']}"
-            selected = self.select(name, env, here.facts, where)
+            selected = self.select(name, env, here.facts, where, effect)
             if selected is None:
+                if outcome["class"] in ("committed", "performed"):
+                    unread = unread or self.found[-1]
                 continue
             reached.setdefault(outcome["class"], set()).add(selected["class"])
             if selected["class"] == "unknown" and any(
@@ -1272,9 +1487,12 @@ class _Checker:
                 self.fail(
                     R_CONSISTENCY, where, f"{outcome['class']} is mapped to unknown"
                 )
-        self.effect_classes(reached, path)
+        self.effect_classes(reached, path, unread)
 
-    def effect_classes(self, reached: Mapping[str, set[str]], path: str) -> None:
+    def effect_classes(
+        self, reached: Mapping[str, set[str]], path: str, unread: Violation | None
+    ) -> None:
+        """*unread*: a commit or call that took place leads nowhere, so a repeat has nothing to equal."""
         for name, allowed in (
             ("committed", {"success", "refusal"}),
             ("performed", {"success"}),
@@ -1290,7 +1508,12 @@ class _Checker:
             for found in sorted(
                 reached.get(name, set()) - applied - {"replay", "unknown"}
             ):
-                self.fail(R_CONSISTENCY, path, f"{name} is mapped to {found}")
+                self.fail(
+                    R_CONSISTENCY,
+                    path,
+                    f"{name} is mapped to {found}",
+                    follows=unread,
+                )
 
     def effect_writes(
         self,
@@ -1317,11 +1540,24 @@ class _Checker:
 
     # Document-wide rules.
 
+    def both_boundaries(self) -> Violation | None:
+        """The one violation of :data:`R_ONE_BOUNDARY`, equal wherever it is built, or None."""
+        named: dict[str, list[str]] = {}
+        for effect in self.document["effects"]:
+            named.setdefault(effect["boundary"], []).append(effect["id"])
+        if len(named) < 2:
+            return None
+        stated = " and ".join(f"{b}: {', '.join(ids)}" for b, ids in named.items())
+        return Violation(
+            R_ONE_BOUNDARY, "$.effects", f"both boundaries are declared ({stated})"
+        )
+
     def effects_rules(self) -> None:
         document = self.document
         effects = document["effects"]
-        if len({e["boundary"] for e in effects}) > 1:
-            self.fail(R_ONE_BOUNDARY, "$.effects", "both boundaries are declared")
+        mixed = self.both_boundaries()
+        if mixed is not None:
+            self.found.append(mixed)
         for index, effect in enumerate(effects):
             path = f"$.effects[{index}]"
             named = {"prepared_by", "settled_by"} & set(effect)
@@ -1344,6 +1580,7 @@ class _Checker:
                     R_SETTLED_ELSEWHERE,
                     f"{path}.settled_by",
                     "settled_by names this operation and not the one that records what happened",
+                    follows=mixed,
                 )
             if effect["boundary"] == "external" and "writes" in effect:
                 self.fail(R_WRITES, path, "an external effect supplies writes")
@@ -1440,13 +1677,49 @@ class _Checker:
         """Every violation. Names are presupposed by the program, and a sound program by usage."""
         self.declarations()
         if any(v.rule == R_NAMES for v in self.found):
+            self.not_judged = "steps, effects, outcomes and usage: they presuppose names that are declared once"
             return self.found
         self.program()
         self.effects_rules()
         self.outcome_rules()
         if not self.found:
             self.usage()
+        else:
+            self.not_judged = (
+                f"{R_USED}: it presupposes a document without another violation"
+            )
+            self.unused_without_the_branch()
         return self.found
+
+    def unused_without_the_branch(self) -> None:
+        """Say of each superfluous branch whether its outcome is selected anywhere but in such branches."""
+        going = {
+            v.path
+            for v in self.found
+            if v.branch is not None and v.branch.state == SUPERFLUOUS
+        }
+        if not going:
+            return
+        kept: set[Any] = set()
+        for site in self.sites:
+            if site.path in going:
+                continue
+            kept.add(site.target.get("outcome"))
+            effect = self.effects.get(str(site.target.get("effect")))
+            kept.update(_texts(effect["outcome_map"].values()) if effect else ())
+        changed: dict[Violation, Violation] = {}
+        for index, found in enumerate(self.found):
+            branch, follows = found.branch, found.follows
+            if branch is not None and branch.target in self.outcomes:
+                if branch.target not in kept:
+                    changed[found] = replace(
+                        found,
+                        detail=f"{found.detail}, and outcome {branch.target}, which nothing else selects",
+                        branch=replace(branch, unused_without=True),
+                    )
+            elif follows in changed:
+                changed[found] = replace(found, follows=changed[follows])
+            self.found[index] = changed.get(found, found)
 
 
 class DocumentTypes:
@@ -1600,7 +1873,20 @@ def behavior_contract_digest(document: Mapping[str, Any]) -> str:
 def behavior_contract_violations(
     document: Mapping[str, Any], schema: Mapping[str, Any]
 ) -> list[Violation]:
-    """Every rule of ``l9.schema/behavior-contract@1`` *document* breaks, in a stable order.
+    """Every rule of ``l9.schema/behavior-contract@1`` *document* breaks, in a stable order."""
+    return list(_judged(document, schema).violations)
+
+
+@own_stack
+def judge_behavior_contract(
+    document: Mapping[str, Any], schema: Mapping[str, Any]
+) -> Judgement:
+    """:func:`behavior_contract_violations`, with what those violations keep from being judged."""
+    return _judged(document, schema)
+
+
+def _judged(document: Mapping[str, Any], schema: Mapping[str, Any]) -> Judgement:
+    """The judgement of both functions above.
 
     A shape violation stops the evaluation, because the semantic rules presuppose the shape. Neither
     ``contract.status`` nor ``unresolved`` is judged here: a candidate or incomplete document is well
@@ -1617,32 +1903,79 @@ def behavior_contract_violations(
         for rule in sorted(declared - IMPLEMENTED_RULES)
     ]
     if unknown:
-        return unknown
+        return Judgement(tuple(unknown), "the document: the schema states other rules")
+    presupposed = "every semantic rule: they presuppose the shape"
     if not _within_limits(document):
         detail = f"more than {MAX_NODES} nodes or {MAX_DEPTH} levels"
-        return [Violation(R_LIMITS, "$", detail)]
+        return Judgement((Violation(R_LIMITS, "$", detail),), presupposed)
     if not _is_unicode(document):
-        return [Violation(SHAPE, "$", "a text holds a lone surrogate")]
+        detail = "a text holds a lone surrogate"
+        return Judgement((Violation(SHAPE, "$", detail),), presupposed)
     shape = _shape_details(document, schema)
     if shape:
-        return shape
-    return list(dict.fromkeys(_Checker(document).run()))
+        return Judgement(tuple(shape), presupposed)
+    checker = _Checker(document)
+    return Judgement(tuple(dict.fromkeys(checker.run())), checker.not_judged)
 
 
 def require_behavior_contract(
     document: Mapping[str, Any], schema: Mapping[str, Any], *, source: str
 ) -> None:
-    """Refuse a document that breaks any rule; the diagnostics name every rule id."""
-    violations = behavior_contract_violations(document, schema)
-    if violations:
+    """Refuse a document that breaks any rule; the diagnostics name every rule id.
+
+    ``rule`` is the first one to correct: never one that only follows from another.
+    """
+    judgement = judge_behavior_contract(document, schema)
+    if judgement.violations:
         raise StructuralValidationFailed(
             "behavior contract violates its canonical contract",
             diagnostics={
                 "source": source,
-                "rule": violations[0].rule,
-                "violations": [v.record() for v in violations],
+                "rule": judgement.violations[0].cause.rule,
+                "violations": [v.record() for v in judgement.violations],
+                "not_judged": judgement.not_judged,
             },
         )
+
+
+_PATH_STEP = re.compile(r"\[(\d+)\]|\.([^.\[\]]+)")
+
+
+@own_stack
+def source_lines(raw: bytes, paths: Iterable[str]) -> dict[str, int]:
+    """path -> the line of *raw* it stands on, counted from 1, for a document that was read.
+
+    ``a -> b`` is found at ``b``, and an entry of a list by its position or its ``id``. Where a part of a path
+    is not in the text (a branch that is missing), the line is that of the nearest part that is.
+    """
+    root = yaml.compose(raw.decode("utf-8"), Loader=yaml.SafeLoader)
+    return {path: _line(root, path.rpartition("-> ")[2]) for path in paths}
+
+
+def _line(root: Any, path: str) -> int:
+    node, line = root, root.start_mark.line
+    for index, name in _PATH_STEP.findall(path):
+        # (where it stands, what it is): a member of a mapping stands where its key does.
+        entries: list[tuple[Any, Any]] = []
+        if isinstance(node, SequenceNode):
+            entries = [
+                (entry, entry)
+                for position, entry in enumerate(node.value)
+                if (str(position) == index if index else _member(entry, "id") == name)
+            ]
+        elif isinstance(node, MappingNode) and name:
+            entries = [(k, v) for k, v in node.value if k.value == name]
+        if not entries:
+            break
+        at, node = entries[0]
+        line = at.start_mark.line
+    return line + 1
+
+
+def _member(node: Any, name: str) -> Any:
+    """The text of one member of a mapping node, or None."""
+    pairs = node.value if isinstance(node, MappingNode) else ()
+    return next((v.value for k, v in pairs if k.value == name), None)
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -1652,10 +1985,50 @@ def require_behavior_contract(
 
 @dataclass(frozen=True)
 class BehaviorRefusal:
-    """Why one operation's behavior contract does not support generable."""
+    """Why one operation's behavior contract does not support generable.
+
+    ``reason`` is the whole of it in one text. For a document that breaks rules, ``source`` is the document,
+    ``violations`` each :meth:`Violation.record` with its line, and ``not_judged`` what they left unjudged.
+    """
 
     result: str
     reason: str
+    source: str | None = None
+    violations: tuple[Mapping[str, Any], ...] = ()
+    not_judged: str | None = None
+
+    def record(self) -> dict[str, Any]:
+        """The form a report carries; what is not known is left out."""
+        out: dict[str, Any] = {"result": self.result, "reason": self.reason}
+        if self.source is not None:
+            out["source"] = self.source
+        if self.violations:
+            out["violations"] = [dict(v) for v in self.violations]
+        if self.not_judged is not None:
+            out["not_judged"] = self.not_judged
+        return out
+
+
+def _broken(
+    source: str, raw: bytes, violations: Sequence[Mapping[str, Any]], not_judged: Any
+) -> BehaviorRefusal:
+    """The refusal of a document that breaks rules: what to correct first, then what only follows."""
+    lines = source_lines(raw, {v["path"] for v in violations})
+    causes = [v for v in violations if "follows_from" not in v]
+    following = [v for v in violations if "follows_from" in v]
+    reason = "; ".join(f"{v['rule']}: {v['detail']} (at {v['path']})" for v in causes)
+    if following:
+        rules = ", ".join(dict.fromkeys(v["rule"] for v in following))
+        reason += f"; and {len(following)} that only follow from these: {rules}"
+    return BehaviorRefusal(
+        "unresolved",
+        f"behavior contract is refused: {reason}",
+        source=source,
+        violations=tuple(
+            {**v, "line": lines[v["path"]]} for v in (*causes, *following)
+        ),
+        not_judged=not_judged,
+    )
 
 
 @dataclass(frozen=True)
@@ -1818,13 +2191,19 @@ def _supports(
         require_behavior_contract(document, schema, source=source.path)
     except SemanticCompilerError as exc:
         diagnostics = exc.diagnostics
+        if diagnostics.get("violations"):
+            return _broken(
+                source.path,
+                source.content,
+                diagnostics["violations"],
+                diagnostics.get("not_judged"),
+            )
         rule = diagnostics.get("rule") or diagnostics.get("refusal")
-        detail = diagnostics.get("violations") or [
-            {"detail": diagnostics.get("detail")}
-        ]
-        first = detail[0].get("detail") or str(exc)
+        first = diagnostics.get("detail") or str(exc)
         return BehaviorRefusal(
-            "unresolved", f"behavior contract is refused: {rule}: {first}"
+            "unresolved",
+            f"behavior contract is refused: {rule}: {first}",
+            source=diagnostics.get("source"),
         )
     problems = _agreement(document, ref=ref, kind=kind, entry=entry, topology=topology)
     if problems:
@@ -1893,12 +2272,16 @@ __all__ = [
     "BEHAVIOR_CONTRACT_SCHEMA_ARTIFACT",
     "BehaviorRefusal",
     "BehaviorResolution",
+    "FailureBranch",
     "IMPLEMENTED_RULES",
+    "Judgement",
     "Violation",
     "behavior_contract_violations",
     "content_supports_generable",
     "declared_behavior_documents",
+    "judge_behavior_contract",
     "load_behavior_document",
     "require_behavior_contract",
     "resolve_behavior_contracts",
+    "source_lines",
 ]

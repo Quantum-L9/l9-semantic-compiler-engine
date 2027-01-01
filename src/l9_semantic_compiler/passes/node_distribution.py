@@ -19,12 +19,12 @@ from __future__ import annotations
 
 import re
 import sys
-from collections.abc import Iterable, Mapping
+from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
 from ..engine.errors import LoweringUnavailable, UnresolvedReference
-from .python_node import GATE_SDK_DISTRIBUTION, GATE_SDK_OWNER
+from .python_node import GATE_SDK_DISTRIBUTION, GATE_SDK_OWNER, TYPE_MARKER
 
 NOT_DECLARED = "not_declared"
 DECLARED = "declared"
@@ -141,13 +141,14 @@ def import_coverage(
     return coverage
 
 
-def package_layout(python_paths: Iterable[str]) -> dict[str, Any]:
+def package_layout(python_paths: Collection[str]) -> dict[str, Any]:
     """Explicit setuptools layout (F-M2-2): one source root and every package listed by name.
 
     Every Python file must sit inside a package (a directory with ``__init__.py``, recursively up to
     the root) under exactly one shared source root; anything else is not realized here.
     """
-    paths = sorted(set(python_paths))
+    # The type marker stands beside the modules it speaks for and is no module.
+    paths = sorted({p for p in python_paths if not p.endswith(f"/{TYPE_MARKER}")})
     roots = {p.split("/", 1)[0] for p in paths if "/" in p}
     if not paths or len(roots) != 1 or any("/" not in p for p in paths):
         raise LoweringUnavailable(
@@ -173,13 +174,40 @@ def package_layout(python_paths: Iterable[str]) -> dict[str, Any]:
                     diagnostics={"path": path, "missing": f"{package_dir}/__init__.py"},
                 )
         packages.add(".".join(parts))
-    return {"package_dir": {"": root}, "packages": sorted(packages)}
+    marked = sorted(
+        ".".join(p.split("/")[1:-1])
+        for p in set(python_paths)
+        if p.endswith(f"/{TYPE_MARKER}")
+    )
+    return {
+        "package_dir": {"": root},
+        "packages": sorted(packages),
+        **({"type_marked": marked} if marked else {}),
+    }
+
+
+def with_type_marker(document: Mapping[str, Any], *packages: str) -> dict[str, Any]:
+    """The pyproject *document* with the type marker of each of *packages* as package data.
+
+    setuptools installs the marker by itself only since 69; a product may declare an older one.
+    """
+    if not packages:
+        return dict(document)
+    tool = document["tool"]
+    data = {package: [TYPE_MARKER] for package in packages}
+    setuptools = {**tool["setuptools"], "package-data": data}
+    return {**document, "tool": {**tool, "setuptools": setuptools}}
 
 
 @dataclass(frozen=True)
 class NodeDistribution:
     resolved: dict[str, Any]
     record: dict[str, Any]
+    type_marked: tuple[str, ...] = ()
+
+    def complete(self, document: Mapping[str, Any]) -> dict[str, Any]:
+        """The lowered pyproject *document* with the package data the binding's fields have no place for."""
+        return with_type_marker(document, *self.type_marked)
 
 
 def _field(mapping: Mapping[str, Any], key: str, path: str) -> Any:
@@ -307,4 +335,4 @@ def node_distribution(
     }
     if extra_identities:
         record["optional_dependency_identities"] = extra_identities
-    return NodeDistribution(resolved, record)
+    return NodeDistribution(resolved, record, tuple(layout.get("type_marked") or ()))

@@ -42,8 +42,9 @@ from ..engine.loader import (
     require_unrepeated_keys,
     safe_load_yaml,
 )
-from ..engine.models import ArtifactPlan, TargetIR
+from ..engine.models import ArtifactPlan, ArtifactSpec, TargetIR
 from ..engine.own_stack import own_stack
+from ..engine.partial_output import refuse_partial_output
 from ..engine.receipts import emit_receipt, validate_receipt_document
 from ..engine.registry import _GitObjectStore
 from ..engine.solver_profile import (
@@ -53,6 +54,8 @@ from ..engine.solver_profile import (
     SOLVER_PROFILE_CATALOG_PINS,
     StageVerdict,
 )
+from ..engine.source_reads import SourceReads, digests_only
+from ..engine.stage_handover import StageHandover
 from ..passes.adapter_composition import Composed, ProvidedPackage, compose
 from ..passes.behavior_contract import (
     BEHAVIOR_CONTRACT_SCHEMA,
@@ -75,6 +78,7 @@ from ..passes.declared_sources import coordinate_contract_index
 from ..passes.distribution_plan import applies as distribution_plan_applies
 from ..passes.distribution_plan import distribution_plan
 from ..passes.driver_factory import resolve_driver_factory
+from ..passes.enforcing_json_schema import JSON_SCHEMA_2_BINDING
 from ..passes.harness_roots import (
     check_disjoint,
     check_packaged_paths,
@@ -82,6 +86,7 @@ from ..passes.harness_roots import (
     require_declared_for_surface,
 )
 from ..passes.implementation import (
+    BUILD_STAGES,
     COMPILATION_PROFILE,
     IMPLEMENTATION_IR_SCHEMA,
     IMPLEMENTATION_IR_V1_SCHEMA_ARTIFACT,
@@ -102,6 +107,8 @@ from ..passes.implementation import (
     binding_consumes_ir_v3,
     binding_consumes_ir_v4,
     binding_generates_behavior,
+    blocker_diagnostics,
+    capabilities_without_operation,
     implementation_ir_violations,
     lower_implementation_ir,
     manifest_public_surfaces,
@@ -172,6 +179,7 @@ from ..passes.packaging import (
     verify_included_sources,
 )
 from ..passes.pattern_port_obligations import PATTERN_DERIVATION_CATALOG_PINS
+from ..passes.payload_validation import request_schemas
 from ..passes.plan import construct_artifact_plan
 from ..passes.port_realization import verified_port_realizations
 from ..passes.product_authored_source import (
@@ -187,6 +195,7 @@ from ..passes.python_behavior import (
 from ..passes.python_dependency import (
     DependencyPackage,
     emit_python_dependency_package,
+    package_directory,
 )
 from ..passes.python_dependency import applies as python_dependency_applies
 from ..passes.python_http_service import applies as http_service_applies
@@ -2663,6 +2672,11 @@ def _behavior_catalogs(topology: dict, binding_catalog: Any) -> set[str]:
         )
     ]
     names = {_BEHAVIOR_CONTRACT_SCHEMA_CATALOG} if entries else set()
+    if any(
+        (entry.get("maps") or {}).get("action_request_contract") for entry in entries
+    ):
+        # Its generated handlers enforce the structure of the request contract (docs/adr/0039).
+        names.add(_STRUCTURAL_REQUIREMENTS_SCHEMA_CATALOG)
     if any(map(binding_consumes_ir_v3, entries)):
         names.add(_IMPLEMENTATION_IR_V3_SCHEMA_CATALOG)
     if any(map(binding_consumes_ir_v4, entries)):
@@ -3222,6 +3236,10 @@ _DECIDED_GUARD_REVISIONS = frozenset(
 )
 
 
+# Why a composition of a partial product is not judged (docs/adr/0040).
+_REFUSED_BEHAVIOR = "behavior_contract_refused"
+
+
 def _adapter_compositions(
     topology: dict,
     repository: dict,
@@ -3230,11 +3248,13 @@ def _adapter_compositions(
     pinned: Callable[[str], dict | None],
     given: Sequence[tuple[dict, Path]],
     consumed: Sequence[Mapping[str, Any]],
+    over_refused_behavior: bool = False,
 ) -> dict[str, Composed]:
     """Every adapter composition of *topology*, judged; one with a refusal makes the topology invalid.
 
     The product's own behavior contracts state the operations of the port, so a composition is judged only
     when each of them is sound. *consumed* holds the version each package is pinned at, already checked.
+    With *over_refused_behavior* no composition is judged over a refused contract, and each stays open.
     """
     declared = adapter_compositions(topology)
     if not declared:
@@ -3249,10 +3269,19 @@ def _adapter_compositions(
     own = resolve_behavior_contracts(
         topology=topology, repository=repository, repo_root=repo_root, schema=schema
     )
+    if own.refused and over_refused_behavior:
+        open_for = tuple((_REFUSED_BEHAVIOR, ref) for ref in own.refused)
+        return {
+            str(adapter.get("adapter_ref")): Composed(unresolved=open_for)
+            for _, adapter in declared
+        }
     if own.refused:
         raise UnsatisfiedPrecondition(
             "an adapter composition cannot be judged while a behavior contract of the product is refused",
-            diagnostics={"refused": {k: v.reason for k, v in own.refused.items()}},
+            diagnostics={
+                "refused": {k: v.reason for k, v in own.refused.items()},
+                "behavior_contracts": {k: v.record() for k, v in own.refused.items()},
+            },
         )
     pins = {e["product_ref"]: e["distribution"]["version"] for e in consumed}
     packages = [
@@ -3339,6 +3368,7 @@ def compile_product(
     authority_root=None,
     topology_inputs: TopologyInputsCandidate | None = None,
     consumed_packages: Iterable[Any] = (),
+    over_refused_behavior: bool = False,
 ) -> ProductBuild:
     """Compile one ProductManifest.
 
@@ -3355,6 +3385,10 @@ def compile_product(
     *consumed_packages* are package-build outputs of the products this one composes with. Each is verified
     and resolved against this product's own declarations, or refused (docs/adr/0023), and the manifest
     records it. Without any, a declared relationship stays a declaration, as before.
+
+    *over_refused_behavior* is for the partial output of a refused build alone (docs/adr/0040). Refused
+    behavior contracts then leave the compositions open instead of ending the build, and the manifest
+    names each of them and is never resolved, so no later stage takes it.
     """
     tload, t = _normalized(topology_path, "topology")
     if topology_inputs is not None:
@@ -3435,6 +3469,7 @@ def compile_product(
             pinned=lambda name: _pinned_catalog(lock, lock_root, name),
             given=given,
             consumed=consumed,
+            over_refused_behavior=over_refused_behavior,
         )
         if topology_inputs is not None or _reads_the_pinned_topology_schema(lock)
         else {}
@@ -3583,7 +3618,8 @@ def compile_product(
         t.get("architecture", {}).get("required_pattern_refs", []) or []
     )
     # Target-owned contract identities resolve only from the target's declared authoritative sources.
-    target_contract_index = _target_contract_index(r, repo_root)
+    with digests_only():
+        target_contract_index = _target_contract_index(r, repo_root)
     target_contracts = (
         set(target_contract_index) if target_contract_index is not None else None
     )
@@ -3697,6 +3733,8 @@ def compile_product(
         )
     )
 
+    with digests_only():
+        root_failures = declared_root_failures(r, repo_root)
     topology_schema_valid = _product_topology_schema_valid(t, lock, lock_root)
     topology_binding_valid = _exact_product_binding_valid(
         t, r, tload.digest, Path(topology_path), repo_root
@@ -3762,7 +3800,7 @@ def compile_product(
         and kind_entry is not None
         and communication.get("constellation_boundary_required")
         is ("canonical_constellation_communication" in kind_requires),
-        "repository_structure_realized": not declared_root_failures(r, repo_root),
+        "repository_structure_realized": not root_failures,
         "repository_source_surfaces_resolved": source_surfaces_resolved,
         "unresolved_hard_semantic_gaps_empty": len(unresolved) == 0,
     }
@@ -3858,6 +3896,14 @@ def compile_product(
         resolved_contracts=target_contracts,
         candidate=topology_inputs,
     )
+    refused_behavior = sorted(
+        {
+            f"behavior_contract:{ref}:refused"
+            for composed in compositions.values()
+            for code, ref in composed.unresolved
+            if code == _REFUSED_BEHAVIOR
+        }
+    )
     stage_registry = registry_from_lock(lock, lock_root)
     stage_profile_unloaded = stage_profile_failures(lock, stage_registry)
     stage_verdicts = judge_product_build(
@@ -3897,6 +3943,7 @@ def compile_product(
         and not stage_resolution.blocking
         and not topology_facts.unresolved
         and not stage_profile_unloaded
+        and not refused_behavior
     )
     # Every failed exception requirement is named, and so is every obligation the claimed exception's
     # effective law would leave unmet, so an unbound claim never hides a second defect.
@@ -3932,6 +3979,7 @@ def compile_product(
             for name in exception_obligation_failures
         ]
         + [f"authority_lock:{failure}" for failure in lock_failures]
+        + refused_behavior
     )
 
     # Under the topology-inputs gate only: a manifest whose unresolved set names a decision made from
@@ -4166,6 +4214,8 @@ class ImplementationBuild:
     # product build carried no lowered workflow. Evidence beside the IR: it is not part of the IR
     # or of ``realizable``, and it is never counted as realized; the receipt names its digest only.
     residuals: dict | None = dataclass_field(default=None, compare=False)
+    # Why each blocker is one, causes first, for a report. Not part of the IR, the receipt or any file.
+    diagnostics: tuple[dict, ...] = dataclass_field(default=(), compare=False)
 
     @property
     def realizable(self) -> bool:
@@ -4232,6 +4282,9 @@ def implementation_residuals(build: ProductBuild, ir: Mapping[str, Any]) -> dict
             ),
         },
     }
+    uncovered = capabilities_without_operation(build.product_manifest)
+    if uncovered:
+        document["capabilities_without_operation"] = uncovered
     document["document_digest"] = digest(document)
     return normalize(document)
 
@@ -4252,6 +4305,11 @@ def residuals_summary(residuals: Mapping[str, Any] | None) -> dict[str, Any] | N
         "sections_not_covered": len(
             residuals["workflow_lowering"]["sections_not_covered"]
         ),
+        **{
+            key: [entry["capability_ref"] for entry in residuals[key]]
+            for key in ("capabilities_without_operation",)
+            if key in residuals
+        },
     }
 
 
@@ -4306,6 +4364,15 @@ def _load_authority_lock(authority_lock_path) -> dict:
             },
         )
     return document
+
+
+def behavior_contract_schema(authority_lock_path) -> dict | None:
+    """The admitted behavior-contract schema the lock binds, or None."""
+    return _pinned_catalog(
+        _load_authority_lock(authority_lock_path),
+        Path(authority_lock_path).resolve().parent,
+        _BEHAVIOR_CONTRACT_SCHEMA_CATALOG,
+    )
 
 
 def _authority_pins(authority: ImplementationAuthority) -> dict:
@@ -4694,6 +4761,7 @@ def compile_implementation(
     target_binding: str,
     candidate: ImplementationV2Candidate | None = None,
     binding_declared_ir: bool = False,
+    stages: frozenset[str] = BUILD_STAGES,
 ) -> ImplementationBuild:
     """Lower *build*'s resolved ProductManifest to a validated ImplementationIR plus its receipt.
 
@@ -4711,6 +4779,9 @@ def compile_implementation(
     With *candidate* (only from ``candidate_implementation_authority`` or
     ``behavior_candidate.candidate_behavior_authority``, each under its named gate), the IR is lowered
     from that authority at an unadmitted revision and its receipt carries the pending-admission label.
+
+    *stages* are the build stages a material unknown of the product must not block. The Stage 14 command
+    names its own alone, because its output is an analysis; every stage that builds on it asks for all.
     """
     require_declared_shapes(
         build.product_topology_ir.get("payload"), build.repository_ir.get("payload")
@@ -4767,6 +4838,7 @@ def compile_implementation(
         repo_root=repo_root,
         compiler_version=SemanticCompiler.version,
         pattern_placements=build.pattern_obligations.get("placements") or (),
+        stages=stages,
     )
     blockers = tuple(realization_blockers(ir))
     selection_blocked = selection_blocks_realization(selection)
@@ -4872,6 +4944,14 @@ def compile_implementation(
         normalize(asdict(receipt)),
         blockers,
         residuals=residuals,
+        diagnostics=tuple(
+            blocker_diagnostics(
+                ir,
+                manifest=build.product_manifest,
+                authority=authority,
+                repo_root=repo_root,
+            )
+        ),
     )
 
 
@@ -4960,6 +5040,7 @@ def verify_implementation_build(
     itself, re-reading what it just wrote.
     """
     out = Path(output_dir)
+    refuse_partial_output(out)
     receipt = _load_yaml_mapping(
         out / _IMPLEMENTATION_RECEIPT_FILE, "implementation receipt"
     )
@@ -5188,6 +5269,17 @@ def compile_node(
         ir_digest=digest(ir),
         compiler_version=SemanticCompiler.version,
         behaviors=behaviors or None,
+        request_schemas=request_schemas(
+            ir,
+            repository=product.repository_ir.get("payload") or {},
+            repo_root=repo_root,
+            grammar=_pinned_catalog(
+                _load_authority_lock(authority_lock_path),
+                Path(authority_lock_path).resolve().parent,
+                _STRUCTURAL_REQUIREMENTS_SCHEMA_CATALOG,
+            ),
+            binding=authority.binding(JSON_SCHEMA_2_BINDING),
+        ),
     )
     # Birth package (lane P3, ADR-0004): the declared node_runtime construction graph, if any.
     repository = product.repository_ir.get("payload") or {}
@@ -5435,7 +5527,9 @@ def compile_node(
                 verification={
                     "implementation_ir_rules": "pass",
                     "bound_sources_verified": len(inbound),
-                    "python_compiled": len(generated),
+                    "python_compiled": sum(
+                        entry["path"].endswith(".py") for entry in generated
+                    ),
                     "included_bound_sources": len(included),
                     "conformance": "compiled_not_executed"
                     if conformance_compiled
@@ -5862,9 +5956,16 @@ def verify_package_build(output_dir, *, consumed_packages=()) -> dict:
     compiled against exactly those: one that was not is stale.
     """
     out = Path(output_dir)
-    receipt = _load_yaml_mapping(out / _PACKAGE_RECEIPT_FILE, "package receipt")
+    refuse_partial_output(out)
+    try:
+        receipt = _load_yaml_mapping(out / _PACKAGE_RECEIPT_FILE, "package receipt")
+        manifest = _load_yaml_mapping(out / _PACKAGE_MANIFEST_FILE, "package manifest")
+    except (OSError, ValueError, yaml.YAMLError) as exc:
+        raise UnsatisfiedPrecondition(
+            "a compiled package has no readable evidence at this path",
+            diagnostics={"package": str(out), "observed": type(exc).__name__},
+        ) from exc
     validate_receipt_document(receipt)
-    manifest = _load_yaml_mapping(out / _PACKAGE_MANIFEST_FILE, "package manifest")
     if receipt.get("operation") != _NODE_OPERATION or digest(manifest) != (
         receipt.get("output") or {}
     ).get("digest"):
@@ -5928,6 +6029,302 @@ def package_files(output_dir) -> tuple[dict, dict[str, bytes]]:
         path: (Path(output_dir) / path).read_bytes()
         for path in sorted(_package_paths(manifest))
     }
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# The package build as a predecessor (docs/adr/0043)
+# ─────────────────────────────────────────────────────────────────────────────
+
+PACKAGE_STAGE = "product.package-build"
+# What a stage store holds predecessors for: the kinds whose closure carries a compiled package.
+PACKAGE_STAGE_KINDS = ("dependency", "service")
+
+
+def _texts(document: Any) -> set[str]:
+    """Every string *document* holds as a value."""
+    if isinstance(document, Mapping):
+        return set().union(*map(_texts, document.values()))
+    if isinstance(document, list | tuple):
+        return set().union(*map(_texts, document))
+    return {document} if isinstance(document, str) else set()
+
+
+def _file_named(text: str, base: Path) -> Path | None:
+    """The existing file *text* names from *base*, as a path or ``<path>::<symbol>``."""
+    name = text.partition("::")[0]
+    if not name or len(name) > 1024 or not name.isprintable():
+        return None
+    try:
+        path = (base / name).resolve()
+        return path if path.is_file() else None
+    except (OSError, ValueError):
+        return None
+
+
+def _named_files(document: Any, base: Path) -> set[Path]:
+    """Every existing file a string of *document* names from *base*."""
+    found = (_file_named(text, base) for text in _texts(document))
+    return {path for path in found if path is not None}
+
+
+# A stage looks for source under no such name; both change with every commit or import.
+_NOT_LISTED = frozenset({".git", _BYTECODE_DIR})
+
+
+def _directory_listings(root: Path) -> dict[str, str]:
+    """What stands in every directory of the product, by name and sort: one digest for each directory.
+
+    Stages 14 and 15 also decide from what is *not* there: the base class of an adapter is looked for up to
+    the root, and a generated file must not already stand in the source. A file that was looked for and not
+    found is named nowhere, so every name of the tree counts. A link counts with where it leads, and one that
+    leads to a file outside also with that file's bytes, since no listing holds it.
+    """
+
+    def refuse(exc: OSError) -> None:
+        raise _unbound_input([str(exc.filename)]) from exc
+
+    listings = {}
+    for directory, names, files in os.walk(root, onerror=refuse):
+        names[:] = [name for name in names if name not in _NOT_LISTED]
+        here = Path(directory)
+        entries: dict[str, Any] = {}
+        for name in (*names, *files):
+            path = here / name
+            if name in _NOT_LISTED:
+                continue
+            if not path.is_symlink():
+                entries[name] = "file" if name in files else "directory"
+                continue
+            entry: list[str | None] = [os.readlink(path)]
+            if path.is_file():
+                outside = not path.resolve().is_relative_to(root)
+                entry += ["file", digest_bytes(path.read_bytes()) if outside else None]
+            elif path.is_dir():
+                entry += ["directory"]
+            entries[name] = entry
+        name = here.relative_to(root).as_posix()
+        listings["product" if name == "." else f"product/{name}"] = digest(entries)
+    return listings
+
+
+def _modules_from_outside(root: Path) -> list[str]:
+    """Links an import could follow to a directory outside the product, where no listing sees a change."""
+    return [
+        (Path(directory) / name).relative_to(root).as_posix()
+        for directory, names, _ in os.walk(root)
+        for name in names
+        if name.isidentifier()
+        and (Path(directory) / name).is_symlink()
+        and not (Path(directory) / name).resolve().is_relative_to(root)
+    ]
+
+
+def _unbound_input(files: list[str]) -> UnsatisfiedPrecondition:
+    return UnsatisfiedPrecondition(
+        "the package was made from product files its stage record would not name",
+        diagnostics={"problem": "stage_input_not_bound", "files": files},
+    )
+
+
+def _stage_sources(
+    product: ProductBuild, authority_lock_path: Path, repo_root: Path
+) -> dict[str, Path]:
+    """Every source file and directory Stages 14 and 15 may depend on, by the name both sides give it.
+
+    That is what the declarations or the authority lock name, and everything in a declared root or in a
+    package directory. A directory counts too, because one beside a generated module would replace it.
+    """
+    root, held = repo_root.resolve(), authority_lock_path.resolve()
+    repository = product.repository_ir.get("payload") or {}
+    documents = [
+        product.product_topology_ir.get("payload"),
+        repository,
+        product.workflow_ir.get("payload"),
+    ]
+    found = {p for p in _named_files(documents, root) if p.is_relative_to(root)}
+    system = (repository.get("packaging") or {}).get("build_system") or {}
+    layout = system.get("package_dir") or {}
+    directories = [
+        root / str(rel)
+        for group in _STRUCTURE_ROOT_GROUPS
+        for rel in (repository.get("repository_structure") or {}).get(group) or []
+    ] + [
+        root / package_directory(str(name), layout)
+        for name in system.get("packages") or []
+    ]
+    for directory in directories:
+        if directory.is_dir() and directory.resolve().is_relative_to(root):
+            found.update(
+                path
+                for path in directory.rglob("*")
+                if _BYTECODE_DIR not in path.relative_to(directory).parts
+            )
+    # A lock may name a catalog anywhere. One that is not there yet gets its name when it is.
+    lock = {held} | _named_files(
+        _load_yaml_mapping(held, "authority lock"), held.parent
+    )
+    return {f"product/{p.relative_to(root).as_posix()}": p for p in found} | {
+        "authority/"
+        + (
+            p.relative_to(held.parent) if p.is_relative_to(held.parent) else p
+        ).as_posix(): p
+        for p in lock
+    }
+
+
+def _package_handover(
+    product: ProductBuild,
+    *,
+    stage_store: Path,
+    authority_lock_path: Path,
+    repository_path: Path,
+    target_binding: str,
+) -> StageHandover:
+    """The coordinates a package build of *product* is recorded under, and looked up by."""
+    manifest = product.product_manifest
+    root = repository_path.resolve().parent
+    sources = _stage_sources(product, authority_lock_path, root)
+    compiled = {
+        "product-manifest": manifest,
+        "product-topology": product.product_topology_ir,
+        "repository-spec": product.repository_ir,
+        "workflow-spec": product.workflow_ir,
+        "workflow-lowering": product.workflow_lowering,
+        "pattern-obligations": product.pattern_obligations,
+        "contract-index": product.target_contract_index,
+    }
+    return StageHandover(
+        store=stage_store,
+        stage_ref=PACKAGE_STAGE,
+        operation=_NODE_OPERATION,
+        subject_ref=str(manifest["product"]["id"]),
+        subject_digest=str(manifest["manifest_digest"]),
+        profile={
+            "ref": COMPILATION_PROFILE,
+            "revision": None,
+            "digest": (manifest.get("compiler") or {}).get("profile_digest"),
+        },
+        authority_revision=str(manifest["authority"]["authority_revision"]),
+        compiler_version=SemanticCompiler.version,
+        inputs={
+            "source": {
+                name: digest_bytes(path.read_bytes())
+                if path.is_file()
+                else digest(None)
+                for name, path in sources.items()
+            },
+            "directory": _directory_listings(root),
+            "consumed_package": {
+                e["product_ref"]: e["manifest_digest"]
+                for e in manifest["provenance"].get(_CONSUMED_PACKAGES) or []
+            },
+            "declaration": {name: digest(value) for name, value in compiled.items()},
+            "target_binding": {target_binding: digest(target_binding)},
+        },
+    )
+
+
+def record_package_stage(
+    product: ProductBuild,
+    package: PackageBuild,
+    reads: Iterable[SourceReads],
+    *,
+    stage_store: Path,
+    authority_lock_path: Path,
+    repository_path: Path,
+) -> str:
+    """Record *package* in *stage_store* under exactly what it was made from; return the checkpoint digest.
+
+    *reads* is what Stages 14 and 15 opened. A product file among it that the coordinates leave out would
+    let a later change of that file go unnoticed, so then nothing is recorded. The same holds for a module
+    directory that is a link out of the product.
+    """
+    root = repository_path.resolve().parent
+    with digests_only():
+        handover = _package_handover(
+            product,
+            stage_store=stage_store,
+            authority_lock_path=authority_lock_path,
+            repository_path=repository_path,
+            target_binding=package.manifest["target_binding"],
+        )
+        known = {
+            path.resolve()
+            for path in _stage_sources(product, authority_lock_path, root).values()
+        }
+        unbound = sorted(
+            p.as_posix()
+            for p in set().union(*(r.below(root) for r in reads))
+            if (root / p) not in known
+        )
+        if unbound := unbound or sorted(_modules_from_outside(root)):
+            raise _unbound_input(unbound)
+        return handover.record(
+            [
+                {**asdict(a), "content": a.content.decode("utf-8")}
+                for a in package.plan.artifacts
+            ],
+            receipt_digest=package.receipt["receipt_digest"],
+        )
+
+
+def reuse_package_stage(
+    product: ProductBuild,
+    *,
+    stage_store: Path,
+    authority_lock_path: Path,
+    repository_path: Path,
+    target_binding: str,
+) -> tuple[PackageBuild, str]:
+    """The package *stage_store* holds for exactly these inputs, and the digest of its checkpoint.
+
+    Refused by name when there is none. It is never made from source in its place.
+    """
+    refuse_partial_output(stage_store)
+    with digests_only():
+        artifacts, checkpoint = _package_handover(
+            product,
+            stage_store=stage_store,
+            authority_lock_path=authority_lock_path,
+            repository_path=repository_path,
+            target_binding=target_binding,
+        ).reuse()
+    try:
+        build = _recorded_package(artifacts)
+    except (KeyError, TypeError, ValueError, AttributeError, InvalidRequest) as exc:
+        raise RevisionMismatch(
+            "the recorded package does not match its own evidence",
+            diagnostics={
+                "problem": "predecessor_damaged",
+                "checkpoint": checkpoint,
+                "detail": f"{type(exc).__name__}: {exc}",
+            },
+        ) from exc
+    return build, checkpoint
+
+
+def _recorded_package(artifacts: Sequence[Mapping[str, Any]]) -> PackageBuild:
+    """The package of recorded *artifacts*; raises when they are not what its manifest and receipt attest."""
+    plan = ArtifactPlan(
+        "l9.artifact-plan/v1",
+        tuple(
+            ArtifactSpec(**{**a, "content": a["content"].encode()}) for a in artifacts
+        ),
+    )
+    held = {a.relative_path: a.content for a in plan.artifacts}
+    manifest, receipt = (
+        safe_load_yaml(held[name].decode())
+        for name in (_PACKAGE_MANIFEST_FILE, _PACKAGE_RECEIPT_FILE)
+    )
+    validate_receipt_document(receipt)
+    claimed = {a["path"]: a["digest"] for a in manifest["emission"]["artifacts"]}
+    if (
+        digest(manifest) != receipt["output"]["digest"]
+        or set(held) != _package_paths(manifest)
+        or any(digest_bytes(held[path]) != claimed[path] for path in claimed)
+    ):
+        raise ValueError("a file, or the manifest, does not have its recorded digest")
+    return PackageBuild(plan, manifest, receipt)
 
 
 _BIRTH_FILES = (
@@ -6346,7 +6743,9 @@ def _node_distribution_plan(
             diagnostics={"binding": PYPROJECT_BINDING},
         )
     # python-gate-node@1 realizes a Python package, so the ecosystem is Python by binding.
-    document = lower_pyproject(binding, declared.resolved, ecosystem="python")
+    document = declared.complete(
+        lower_pyproject(binding, declared.resolved, ecosystem="python")
+    )
     plan = construct_artifact_plan(
         (target("toml", document),),
         [{"id": f"{PYPROJECT_BINDING}#{PYPROJECT_FILE}", "path": PYPROJECT_FILE}],
@@ -6437,6 +6836,7 @@ def write_node_build(build: NodeBuild, output_dir) -> list[str]:
 def verify_node_build(output_dir) -> dict:
     """Every generated file still has the bytes its manifest and receipt claim, and still parses."""
     out = Path(output_dir)
+    refuse_partial_output(out)
     receipt = _load_yaml_mapping(out / _NODE_RECEIPT_FILE, "node receipt")
     validate_receipt_document(receipt)
     manifest = _load_yaml_mapping(out / _NODE_MANIFEST_FILE, "node manifest")
