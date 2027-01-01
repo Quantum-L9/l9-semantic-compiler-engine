@@ -1287,6 +1287,7 @@ def _main(argv, reads):
         candidate = None
         topology_inputs = None
         partial_inputs = None
+        product = None
         try:
             if args.pending_admission_gate == TOPOLOGY_INPUTS_PENDING_ADMISSION_GATE:
                 topology_inputs = _topology_inputs(args)
@@ -1361,7 +1362,9 @@ def _main(argv, reads):
             paths = write_implementation_build(built, args.output_dir)
         except SemanticCompilerError as exc:
             refused = _refusal(exc)
-            refused |= _partial(args, Path(args.output_dir), refused, partial_inputs)
+            refused |= _left_open(
+                args, Path(args.output_dir), refused, partial_inputs, product
+            )
             print(yaml.safe_dump(refused, sort_keys=True))
             return 2
         report = {
@@ -1565,7 +1568,7 @@ def _main(argv, reads):
                 message=str(exc),
                 diagnostics=exc.diagnostics,
             )
-            report |= _partial(args, out, report, partial_inputs, product, built)
+            report |= _left_open(args, out, report, partial_inputs, product, built)
             print(yaml.safe_dump(report, sort_keys=True))
             return 2
         if args.birth_ready:
@@ -1913,13 +1916,14 @@ def _product_inputs(inputs: Mapping[str, Path], args) -> dict:
 def _unrealized(
     args,
     product: ProductBuild,
-    built: ImplementationBuild,
+    built: ImplementationBuild | None,
     reads: SourceReads | None,
     repository_spec: str | Path,
 ) -> dict:
     """Everything declared that this command does not realize (docs/adr/0040).
 
     *reads* is None when the command stopped early: a source nobody read yet is then not an unread one.
+    *built* is None when it stopped before the ImplementationIR, which names what is open.
     """
     topology = product.product_topology_ir["payload"]
     repository = product.repository_ir["payload"]
@@ -1939,8 +1943,8 @@ def _unrealized(
         reads=reads,
         digest_bound=product.target_contract_index,
         workflow_lowering=product.workflow_lowering,
-        ir=built.implementation_ir,
-        residuals=built.residuals,
+        ir=built.implementation_ir if built else None,
+        residuals=built.residuals if built else None,
         realizations=realizations,
         capabilities=required_capabilities(
             topology,
@@ -1955,6 +1959,70 @@ def _obstacle(out: Path) -> dict:
     """What a sound build found in the place of a partial output and left there; {} for nothing."""
     found = partial_obstacle(out)
     return {} if found is None else {"partial_obstacle": found}
+
+
+def _nothing_computed(command: str) -> dict:
+    """The report of a command that stopped before it had a product model: no list, and so no count."""
+    return unrealized_declarations(
+        command=command,
+        topology={},
+        repository={},
+        repo_root=Path(),
+        reads=None,
+        digest_bound=None,
+        workflow_lowering=None,
+        ir=None,
+        residuals=None,
+        realizations=None,
+        capabilities=(),
+    )
+
+
+def _left_open(
+    args,
+    out: Path,
+    refusal: Mapping[str, Any],
+    inputs: Mapping[str, Any] | None,
+    product: ProductBuild | None,
+    built: ImplementationBuild | None = None,
+) -> dict:
+    """What a refused build command says beside its refusal: its unrealized declarations and partial output.
+
+    The declarations need a product model. A refused behavior contract ends the build before there is one; it
+    is then made over the refused contracts, as the partial output needs it too. A composition that is refused
+    itself, or a second refusal, leaves no model: then every list says that it was not computed. A refusal from
+    before the compositions says nothing here, because no declaration was judged yet; that includes a missing
+    input file, which implementation-build only notices beside the empty model it got without the file.
+    """
+    if getattr(args, "birth_ready", False):
+        # What a refused claim of birth readiness prints is judged by its own reader.
+        return _partial(args, out, refusal, inputs, product, built)
+    model = product
+    diagnostics = refusal["diagnostics"]
+    if (
+        model is None
+        and inputs is not None
+        and args.pending_admission_gate is None
+        and ("behavior_contracts" in diagnostics or "adapters" in diagnostics)
+    ):
+        try:
+            model = compile_product(**inputs, over_refused_behavior=True)
+        except SemanticCompilerError:
+            return {"unrealized_declarations": _nothing_computed(args.cmd)}
+    left: dict[str, Any] = {}
+    if (
+        model is not None
+        and inputs is not None
+        and not {"missing", "inputs"} <= diagnostics.keys()
+        and "unrealized_declarations" not in refusal
+    ):
+        left["unrealized_declarations"] = _unrealized(
+            args, model, built, None, inputs["repository_path"]
+        )
+    if args.cmd == "implementation-build" and "behavior_contracts" not in diagnostics:
+        # Only a refused contract gives this command a partial output (ADR-0040, point 1).
+        return left
+    return left | _partial(args, out, refusal, inputs, model, built)
 
 
 def _partial(
@@ -2107,11 +2175,7 @@ def _package_build_command(args, reads: SourceReads) -> int:
             message=str(exc),
             diagnostics=exc.diagnostics,
         )
-        if product is not None and built is not None:
-            report["unrealized_declarations"] = _unrealized(
-                args, product, built, None, inputs["repository_spec"]
-            )
-        report |= _partial(args, out, report, partial_inputs, product, built)
+        report |= _left_open(args, out, report, partial_inputs, product, built)
         print(yaml.safe_dump(report, sort_keys=True))
         return 2
     report["unrealized_declarations"] = _unrealized(
