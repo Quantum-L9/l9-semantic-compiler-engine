@@ -94,8 +94,10 @@ FIXTURE_ECOSYSTEM = {
 # docs/evidence/authority-pin-v3.67.1/PIN-MOVE.md).
 # v0.26.0: version 0.25.0 -> 0.26.0, version-only (previous: sha256:e9aa0a2ccac3f8c63472bd0ca16c3136e33a26083d3aa5209cb123992f372285;
 # docs/release/v0.26.0/VERSION-RESTAMP.md).
+# v0.27.0: version 0.26.0 -> 0.27.0, version-only (previous: sha256:fbc4a338d4060b3012cdc5bdedeef9b08cf0c940950bdefacc9a87f45cb2828f;
+# docs/release/v0.27.0/VERSION-RESTAMP.md).
 NODE_MANIFEST_DIGEST = (
-    "sha256:fbc4a338d4060b3012cdc5bdedeef9b08cf0c940950bdefacc9a87f45cb2828f"
+    "sha256:f99201f6e05dc274a5630f24f855878ea0aa8ef97450df7bbe9a5a31bf76826e"
 )
 
 

@@ -1,5 +1,74 @@
 # Changelog
 
+## 0.27.0 - 2027-01-01
+
+Release notes: `docs/release/v0.27.0/RELEASE-NOTES.md`.
+
+Authority revision: `Quantum-L9/.github@d00784301547a2e3fd97ff2fbb36b22093d7deff`
+
+This is a minor release. The authority pin does not move. A service no longer needs handwritten storage, tenant separation
+or sign-in: it declares them, and the compiler writes the adapters. Its deploy files are written too.
+
+**It refuses products that 0.26.0 built.** The entries marked **Refused** say which. Section 3 of the release notes says what
+to do about each.
+
+Consumer-visible changes:
+
+- `port-realize [--check]` writes an outbound adapter from a declaration that RepositorySpec `port_realizations` lists
+  (#272, ADR-0036). A product that lists none compiles as before.
+  - `l9.record-store/v1`: records, keys, revisions and conditions. The commit protocol comes from the port contract.
+    PostgreSQL keeps tenants apart by forced row security. `python -m <package>.<module>` prints the schema.
+  - A store with a `credential`: the caller is the verified subject of a signed access token of one configured issuer.
+  - `l9.unbound-port/v1`: a port without a provider yet. The service starts, and a call to it is answered as unavailable.
+  - `package-build` refuses an adapter whose bytes are not what its declaration generates.
+  - `otherwise` applies when `when` fails, on top of a column of `set` as inside an expression. A column that says
+    `when` and no `otherwise` keeps its value (#277).
+- A field that cannot be declared is a named function of the product. It only reads: it gets copies and single queries
+  (#274). The package manifest lists it, and says what the identity of each commit counts within.
+- `birth-closure` writes the Dockerfile and `.l9/deployment.yaml` of a service into its `birth-package/`, by the
+  emitters a Gate node already uses (#273, ADR-0037). What is not declared is a typed Unknown.
+  - It now reads the `uv.lock` and the `deployment` block of a service, which 0.26.0 ignored. When it cannot use what is
+    there it refuses and writes no closure, so a service that 0.26.0 built can be refused. Section 3 of the release notes
+    names the cases and what to do.
+- The generated service logs why it did not start (#272).
+- A generated store writes its schema without `print()`, so the repository factory accepts it (#283). A store generated from
+  `main` before is stale until `port-realize` writes it again.
+- **Refused:** a generated Node action whose request contract is not stated by exactly one complete structure document among
+  the declared sources, by `node-build` and by `birth-closure` (#280, ADR-0039). The handler now checks each request against that contract before the behavior runs.
+- **Refused:** an adapter or the implementation of an inbound port whose every method only raises (#285, ADR-0039). An
+  outbound port that nobody provides yet can be declared with `l9.unbound-port/v1`; an inbound one cannot.
+- **Refused:** consumed packages that do not fit together (#287, ADR-0042): one import or distribution name twice, one package in
+  two builds, and two providers of one required contract when no declaration says which is meant.
+- **Refused:** the package of a product that is named only with `invoke` or only with `provide_to` (#292).
+- **Refused:** `repo-contracts` exits 2 for a projection that is declared and names no output (#278).
+- A consumed package without readable evidence is refused by name. It ended in a traceback (#289).
+- `implementation-build` and `node-build` take `--consumed-package`. `repo-contracts`, and `node-build --birth-ready`, refuse it by
+  name (#289).
+- A build with a consumed package prints the relations, target binding and kind of each consumed product (#292). A kind that
+  could not be read says so (#293).
+- `package-build --stage-store` records the package, and `birth-closure --stage-store` uses it in place of building it again
+  (#291, ADR-0043). A record that is stale, damaged, partial or of another product is refused,
+  and so is one that another working copy of the compiler made or that has no digest of it (#295).
+- `birth-closure --birth-ready` of a service lists every requirement the admitted rules state for it as fulfilled, missing or not
+  decidable (#294, ADR-0044). It still exits 2 and writes no closure, because no admitted rule says when a service is ready.
+- A recorded stage counts source in a folder named `__pycache__`, and a damaged store is refused with the file to remove (#294).
+- `--version` prints the version and a digest over the code and packaged data of the compiler, and the five build commands print
+  the digest as `compiler_source` (#295, ADR-0045). No file of a build names it.
+- The five build commands refuse a damaged installation of the compiler before they write or clear anything, so the output of
+  an earlier run stays (#295).
+- `local-call-module [--check]` writes the module a product's conformance cases call, for each behavior that reads its request
+  only (#284, ADR-0041). A product that does not declare `local_call_module` is not touched.
+- A refused build leaves what is sound in `partial/`, and `package-build`, `implementation-build` and `node-build` print
+  `unrealized_declarations` (#286, ADR-0040), also in a refusal from after the product model (#295).
+  Nothing in `partial/` is accepted as a finished output.
+- `unbound_operations`, when it was not computed, names the operations known to be unavailable, or says that none is known and
+  why (#296).
+- A `security` block that is no mapping, and a number or a flag as `capabilities.requires`, are refused with their path. In a
+  service the first, and in every kind the second, ended in a traceback (#296).
+- A refused behavior contract names every rule it breaks, with document, line, step and values (#278).
+- Every generated node, package and service carries `py.typed` (#285).
+- The residual document lists provided capabilities that no operation reaches, as `capabilities_without_operation` (#285).
+
 ## 0.26.0 - 2026-12-30
 
 Release notes: `docs/release/v0.26.0/RELEASE-NOTES.md`.

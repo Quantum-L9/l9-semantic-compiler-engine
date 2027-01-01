@@ -160,21 +160,25 @@ BASE_NODE_SELECTION = {
 # NODE-C2B (docs/adr/0039, addendum 7): the node carries py.typed. Compared field by field, the manifest gains
 # that one entry and the new digest of pyproject.toml, and closure.json the new digest of the manifest; every other
 # file is byte for byte the same. Previous values: closure.json a405f0ee…, BASE_NODE_MANIFEST sha256:88fdc80c….
+# v0.27.0 restamp: version 0.26.0 -> 0.27.0, version-only
+# (docs/release/v0.27.0/VERSION-RESTAMP.md). Previous values: closure.json c8ca50ee…,
+# conformance-ir.json a3e0133b…, fixture-ir.json 2611f84f…, cases affaf68c…,
+# requirements d08e566c…, BASE_NODE_MANIFEST sha256:96f40a06….
 BASE_NODE_CLOSURE_FILES = {
     "closure.json": (
-        "c8ca50ee8f8b4e03b350d87162edfc84628de0565dccd9af07b5257cd62b21ad"
+        "32f48abe1ca8b1c2ab496409bc889e5848ddd8799e20bbb2749232dbdecdb403"
     ),
     "conformance-ir.json": (
-        "a3e0133b7236984deb4d1312c1ce513eb4ec3337f942e0da9121d3f775687504"
+        "ead205341f37dfcf334cabb711a2722b5b9413c8e1e753e63923147eaa10a920"
     ),
     "fixture-ir.json": (
-        "2611f84f90e0a7504cf11461f64e900fec897464f70d5389916cc96121ce1f3c"
+        "23bee36e2f1a578f0e146322e40dfcbb00712b67b9c01bf93766d4b3a3e621f0"
     ),
     "suite/conftest.py": (
         "0ad9b58e216f9972b43fe27219bf39f795a105f70175c8f6a299f84266428544"
     ),
     "suite/l9_conformance_cases.json": (
-        "affaf68ce1940c9b32f7a5e77b8134a579480700a9328c713c73e31bda13e338"
+        "ebe10078828b51e1482ec4adafce362bb7e2a79665bd1dfa3e5073ac83179cd3"
     ),
     "suite/l9_conformance_eval.py": (
         "004baaf7e72427fecf351770f59eb34310f83a918a0b573c7a5adebdf82f819f"
@@ -184,10 +188,10 @@ BASE_NODE_CLOSURE_FILES = {
     ),
 }
 BASE_NODE_REQUIREMENTS = (
-    "d08e566ce47c6f19993b7f8a033a13435fdf49e25456ba2eb198c80122b3d72f"
+    "4a25abf792d6eb69207ac2bf879c4e4b6109aaa97a7e31563e8d6ac9a3935a86"
 )
 BASE_NODE_MANIFEST = (
-    "sha256:96f40a067b345e0adb181eb8123f5ba13ec6482e3ec8d3100a768e6b9ee225e0"
+    "sha256:198043293a3737590a3025d9a42d9421682c50285ba3f09a4fdd1f8f0a885152"
 )
 
 
