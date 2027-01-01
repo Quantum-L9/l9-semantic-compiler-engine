@@ -6,12 +6,14 @@ declarations alone. So that is named also when the list itself was not computed,
 
 from __future__ import annotations
 
+import shutil
 from pathlib import Path
 from typing import Any
 
 import pytest
 import synthetic_http_service as shs
 import synthetic_register_service as srs
+import yaml
 from test_unrealized_declarations import _nothing_open, _run, register, store
 
 from l9_semantic_compiler import cli
@@ -108,5 +110,68 @@ def test_a_product_without_such_a_realization_says_that_none_is_known(
     assert code == 2
     found = report["unrealized_declarations"]["unbound_operations"]
     assert found["none_known"] == NONE_KNOWN
-    code, report = _run(capsys, "implementation-build", root, tmp_path / "other")
-    assert code == 2 and "unrealized_declarations" not in report
+
+
+@pytest.mark.parametrize("command", ["package-build", "implementation-build"])
+def test_they_are_named_also_when_no_product_model_is_ever_made(
+    capsys, tmp_path, register, monkeypatch, command
+):
+    """A composition that is refused itself leaves no model; the realizations need none."""
+
+    def refuses(*args: Any, **kwargs: Any) -> Any:
+        raise UnsatisfiedPrecondition(
+            "a composition is refused", diagnostics={"adapters": []}
+        )
+
+    monkeypatch.setattr(cli, "compile_product", refuses)
+    code, report = _run(capsys, command, register, tmp_path / "out")
+    assert code == 2
+    lists = report["unrealized_declarations"]
+    assert len(lists["not_computed"]) == 5
+    assert [e["port_ref"] for e in lists["unbound_operations"]["known"]] == [
+        srs.AUDIENCE
+    ]
+
+
+@pytest.mark.parametrize("value", ["text", 7, [None], {"documents": "x"}, {}])
+@pytest.mark.parametrize(
+    "path", ["port_realizations", "source_surfaces.authoritative.domain"]
+)
+def test_declarations_no_stage_judged_end_in_no_traceback(
+    capsys, tmp_path, register, monkeypatch, path, value
+):
+    """Without a model nobody has read them, so what cannot be read only leaves the operations unnamed."""
+
+    def refuses(*args: Any, **kwargs: Any) -> Any:
+        raise UnsatisfiedPrecondition("refused", diagnostics={"adapters": []})
+
+    root = shutil.copytree(register, tmp_path / "product")
+    file = root / "repository-spec.yaml"
+    document = yaml.safe_load(file.read_text())
+    *above, last = path.split(".")
+    node = document
+    for name in above:
+        node = node[name]
+    node[last] = value
+    file.write_text(yaml.safe_dump(document, sort_keys=False))
+    monkeypatch.setattr(cli, "compile_product", refuses)
+    code, report = _run(capsys, "package-build", root, tmp_path / "out")
+    assert (code, report["message"]) == (2, "refused")
+    found = report["unrealized_declarations"]["unbound_operations"]
+    assert found["computed"] is False and "known" not in found
+
+
+def test_a_realization_that_is_not_current_is_said_not_to_have_been_read(
+    capsys, tmp_path, register, stopped
+):
+    root = shutil.copytree(register, tmp_path / "product")
+    topology, repository = (
+        yaml.safe_load((root / f"{name}.yaml").read_text())
+        for name in ("product-topology", "repository-spec")
+    )
+    generated = cli.compile_port_realizations(topology, repository, root)[0].files
+    (root / min(generated)).write_text("# edited by hand\n")
+    code, report = _run(capsys, "package-build", root, tmp_path / "out")
+    assert code == 2
+    found = report["unrealized_declarations"]["unbound_operations"]
+    assert found["none_known"] == NOTHING_READ

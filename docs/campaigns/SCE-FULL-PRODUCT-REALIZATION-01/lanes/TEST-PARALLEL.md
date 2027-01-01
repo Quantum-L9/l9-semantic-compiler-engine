@@ -20,15 +20,16 @@ Quality of the tests' own run, no product change: no file under `src/` is touche
 | `make test`, parallel, run 1 | 7,886 | 7,851 | 32 | 1 | 2 | 553 |
 | `make test`, parallel, run 2 | 7,886 | 7,851 | 32 | 1 | 2 | 557 |
 | `make test`, parallel, run 3 | 7,886 | 7,851 | 32 | 1 | 2 | 578 |
-| `make test-fast`, before, one process, at `a9287fe` | stopped at about 80 % | | | | | more than 2,148 |
+| `make test`, one process, shared parse off | 7,886 | 7,851 | 32 | 1 | 2 | 7,509 |
+| the modules of `make test-fast` within that run | 5,460 | 5,453 | 4 | 1 | 2 | 2,719 |
 | `make test-fast`, parallel | 5,460 | 5,453 | 4 | 1 | 2 | 207 |
 
 - The two failures are main's own since #278, serially too: `test_cli_dependency_refusal_shape_is_frozen` and
   `test_product_build_reads_exactly_the_recorded_closure`. #286 repairs both.
 - AC-1: the 7,886 ids of a serial `--collect-only` are the ids of each of the three runs, each once.
 - AC-3: no test differs between the three runs, the skip reasons included.
-- AC-2: open. The serial run on this commit, with the shared parse off, takes about two hours and was running when this was
-  published. Its comparison goes into the pull request.
+- AC-2: the serial run of this commit, with the shared parse off, is how the suite ran before. Each of its 7,886 tests has the
+  same result in each of the three parallel runs, skip reasons included. It ended after #288 was merged, on 2027-01-01.
 - AC-5: the store test ran and passed in each full run. With workers and `L9_STORE_ACCEPTANCE_REQUIRED=1` a missing server is an
   error, without it a skip, as before.
 - AC-6: no existing test changed what it asserts of the compiler. Three tests of the recipe and the lock know the new options and pin.
@@ -70,4 +71,3 @@ one process, or allow a second for what takes milliseconds; none failed under fo
 ## Not in this lane
 
 A compile outside the tests reads the documents with the same parser, so it probably pays the same price. That is not measured here.
-`docs/DEPENDENCY-LOCK.md` lists the Core-owned tools without pytest-xdist; it is outside the write paths.

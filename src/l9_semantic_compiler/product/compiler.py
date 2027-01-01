@@ -885,6 +885,22 @@ def _kind_identity_dimensions_resolved(kind_entry: dict | None, identity: dict) 
     ] in (identity.get("identity_contract_refs") or [])
 
 
+def _collapsed_dimensions(identity: dict) -> list[str]:
+    """The identity dimensions that name one identity together (l9.contract/identity-topology@1).
+
+    The contract is ``invalid`` when dimensions are collapsed. ``Unknown`` names no identity, and a dimension
+    without one is not judged here.
+    """
+    dimensions = identity.get("dimensions") or {}
+    refs = {
+        name: entry["identity_ref"].strip()
+        for name, entry in dimensions.items()
+        if isinstance(entry, dict) and isinstance(entry.get("identity_ref"), str)
+    }
+    known = [ref for ref in refs.values() if ref and ref.lower() != "unknown"]
+    return sorted(str(name) for name, ref in refs.items() if known.count(ref) > 1)
+
+
 def _kind_coherent(
     kind_entry: dict | None, consumption: dict, deployment: dict
 ) -> bool:
@@ -3693,6 +3709,7 @@ def compile_product(
         set(governing_kind_entry["requires"]) if governing_kind_entry else set()
     )
     missing_kind_declarations = _missing_kind_declarations(kind_requires, t)
+    collapsed_dimensions = _collapsed_dimensions(identity)
     pattern_obligations = (
         set(kind_entry["required_patterns"])
         | _archetype_requirements(archetype_closure, "architecture_patterns")
@@ -3764,7 +3781,8 @@ def compile_product(
         "identity_resolution_contract_resolved": bool(
             identity.get("resolution", {}).get("contract_ref")
         ),
-        "identity_topology_resolved": bool(identity_dimensions),
+        "identity_topology_resolved": bool(identity_dimensions)
+        and not collapsed_dimensions,
         "hard_requirements_resolved": bool(
             t.get("requirements", {}).get("hard_constraints")
         ),
@@ -3975,6 +3993,10 @@ def compile_product(
         + list(topology_facts.unresolved)
         + list(stage_profile_unloaded)
         + [f"product_kind:{field}:not_declared" for field in missing_kind_declarations]
+        + [
+            f"identity.dimensions.{name}:shares_its_identity_with_another_dimension"
+            for name in collapsed_dimensions
+        ]
         + [f"product_kind_exception:{name}" for name in exception_failures]
         + [
             f"product_kind_exception:effective_obligation:{name}"

@@ -1518,6 +1518,7 @@ def test_the_commands_report_the_provider_result_only_under_the_gate(
     main(_argv("product-build", args, tmp_path / "plain"))
     plain = yaml.safe_load(capsys.readouterr().out)
     assert set(plain) <= {
+        "compiler_source",
         "resolved",
         "unresolved",
         "unresolved_detail",

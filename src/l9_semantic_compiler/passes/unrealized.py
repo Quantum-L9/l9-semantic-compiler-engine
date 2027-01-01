@@ -37,7 +37,7 @@ LISTS = (
 )
 STOPPED = "the command stopped before every pass ran"
 NONE_KNOWN = "no declared port realization says so of an operation; the others were not looked at"
-NOTHING_READ = "the declared port realizations could not be read either"
+NOTHING_READ = "a declared port realization is refused, not current or not readable, so none was read"
 
 # The top-level blocks some pass of this compiler interprets. Any other declared block is reported, so a
 # block a later Foundation adds is never passed over in silence. tests/test_unrealized_block_lists.py compares

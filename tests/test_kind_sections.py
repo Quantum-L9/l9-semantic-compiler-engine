@@ -123,6 +123,36 @@ def test_a_section_of_another_shape_is_named(products, kind, path, shape, values
         assert f"product-topology: {path} is not a {shape}" in problems
 
 
+GATE = "resolved_manifest_gate:identity_topology_resolved"
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_two_dimensions_with_one_identity_leave_the_manifest_unresolved(products, kind):
+    """l9.contract/identity-topology@1: dimensions remain distinct, and collapsed ones are invalid."""
+    shared = {"identity_ref": " example.shared ", "authority_source": "example/owner"}
+    dimensions = {"product": {**shared, "identity_ref": "example.shared"}}
+    built = _build(
+        products[kind], "identity.dimensions", {**dimensions, "release": shared}
+    )
+    unresolved = built.product_manifest["unresolved"]
+    assert GATE in unresolved
+    for name in ("product", "release"):
+        named = f"identity.dimensions.{name}:shares_its_identity_with_another_dimension"
+        assert named in unresolved
+
+
+@pytest.mark.parametrize("value", ["Unknown", "unknown", " ", "", None])
+def test_dimensions_that_know_no_identity_share_none(products, value):
+    """The topologies of known nodes write Unknown in three dimensions at once."""
+    names = ("product", "release", "runtime", "constellation")
+    dimensions = {n: {"identity_ref": value} for n in names}
+    dimensions["product"] = {"identity_ref": "example.node"}
+    built = _build(products["node"], "identity.dimensions", dimensions)
+    unresolved = built.product_manifest["unresolved"]
+    assert GATE not in unresolved
+    assert not [u for u in unresolved if "shares_its_identity" in u]
+
+
 @pytest.mark.parametrize("value", [None, {}, [], ""])
 def test_an_empty_security_section_declares_nothing_as_before(products, value):
     """For a service that is a missing authentication contract, and no malformed one."""
