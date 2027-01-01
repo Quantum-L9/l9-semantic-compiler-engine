@@ -260,7 +260,7 @@ Such a service has a sign-in port, and for the rest consumes compiled packages o
 | 4 | the proof of a reading port, only if the service has one. A first service can be chosen that has none | 4.4 |
 | 5 | criteria for the kind `service`, each with the exact statement of its law | 3 |
 | 6 | a successor of receipt `@4` in which a port has a verdict, and a gate that reads it | 1, point 3 |
-| 7 | each consumed package born first, with its own receipt. `core@2` is admitted for a dependency since v3.67.1, so this can be had today | |
+| 7 | each consumed package born first, with its own receipt. `core@2` is admitted since v3.67.1, for the archetype `l9.dependency-archetype/semantic-subsystem@1` only. A package of that archetype can have it today, one of another archetype cannot | |
 
 The `canonical` grade needs no step of its own. The closure of the synthetic service already states `admitted`; its grade is
 `candidate_authority_rehearsal` only because it binds no profile.
@@ -390,7 +390,7 @@ R numbers are requests in [FOUNDATION-REQUESTS.md](../FOUNDATION-REQUESTS.md). N
 | Q2 | Where does a consequential effect state its four obligations? | R37 | four of the 53 |
 | Q3 | Which receipt makes a provider `runtime_qualified`, and how does it reach a build? | R29 | whether the proofs of 4.4 and 4.5 can also serve there |
 | Q4 | Within what does an identity count? | R10 | one attempt of 4.5 |
-| Q5 | In which form does an authentication contract say what a valid credential is, and which paths are public on purpose? | R39. It may be the product's or the compiler's to answer, as a product contract has no admitted form | 4.2 for a handwritten sign-in; one of the 53 |
+| Q5 | In which form does an authentication contract say what a valid credential is, and name the paths that are public on purpose? | R39. It may be the product's or the compiler's to answer, as a product contract has no admitted form | 4.2 for a handwritten sign-in; one of the 53 |
 | Q6 | May a case that is code stand in an admitted case document? | R5 | services whose own cases need ports |
 | Q7 | Where does a permission for an action come from? | R21, second half | services whose actions need one |
 | Q8 | May a product leave `final_conformance_required` out, or set it to `false`, when its archetype requires conformance classes? | R40 | how the field is to be read |

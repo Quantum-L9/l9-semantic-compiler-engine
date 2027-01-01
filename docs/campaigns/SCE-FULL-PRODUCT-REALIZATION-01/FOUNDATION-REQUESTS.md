@@ -776,6 +776,11 @@ R1 and R2 help R6: a composition names its product. R3 needs R10 when several pr
     answers every call as unavailable is bound. Nothing says whether that is enough.
   - `technology_capabilities.yaml`, `capability_definitions.rules`: "in_memory_or_fake_store_evidence_never_satisfies_a_runtime_probe". A server
     that a probe started is neither in memory nor fake, and it is not the one that will be deployed.
+  - The same file, D2-EVAL-09, for the provider of a datastore: a receipt is ignored when it "binds a different binding digest or
+    deployment profile", or when its server version is "different from the deployed server version". So the proof has to be of the same
+    version and deployment profile. Nothing says that it has to be the same server.
+  - The same file, for the compatibility of a provider: "runtime_qualification_is_not_an_admission_precondition: true". So a provider is
+    resolved without a proof at run time. Whether a service may be born without one is not said there.
 - **Why the compiler cannot decide it.** It sees that a port has an adapter. What has to be shown before a birth is the readiness of R24,
   and no rule states it.
 - **Smallest answer.** Yes or no for each of the two.
@@ -788,14 +793,17 @@ R1 and R2 help R6: a composition names its product. R3 needs R10 when several pr
 ## R39. What an authentication contract says
 
 - **From:** [lanes/SERVICE-CONFORMANCE-SPEC.md](lanes/SERVICE-CONFORMANCE-SPEC.md), sections 4.2 and 7 (Q5).
-- **The question.** In which form does an authentication contract say what a valid credential is, and which paths are public on purpose?
+- **The question.** In which form does an authentication contract say what a valid credential is, and name the paths that are public on
+  purpose? For the sign-in this binding generates, which paths those are is decided. Only the form is open.
 - **Admitted today.**
   - `product_topology.schema.yaml`, semantic_rules:
     "the_authentication_contract_of_a_product_of_kind_service_names_every_deliberately_public_path".
-  - `binding_catalog.yaml`, `l9.binding/python-http-service@1`, `authentication_boundary.verdict`: "That a true value means an authenticated
+  - `binding_catalog.yaml`, `l9.binding/python-http-service@1`, `authentication_boundary.open_paths`: "The health and the readiness path
+    only. The product's authentication contract names both as public, and until it does they are an unresolved obligation."
+  - The same binding, `authentication_boundary.verdict`: "That a true value means an authenticated
     caller is stated by the authentication contract. The binding cannot judge it, and conformance with that contract stays an obligation of the
     port."
-- **Why the compiler cannot decide it.** Both rules send the reader to the contract. It is a document of the product, no admitted schema gives
+- **Why the compiler cannot decide it.** All three send the reader to the contract. It is a document of the product, no admitted schema gives
   it a form, and so no program can read either statement in it.
 - **Smallest answer.** A form for the two statements, or one sentence that the form is the product's or this compiler's own.
 - **Example, if a form is given.** Valid: a contract that lists `/health` and `/ready` as public. Not valid: one that says in a paragraph that
@@ -815,8 +823,10 @@ R1 and R2 help R6: a composition names its product. R3 needs R10 when several pr
   - `service_archetypes.yaml`, `l9.service-archetype/standalone-service@1`, requires.conformance_classes: "core" and "runtime".
   - `binding_catalog.yaml`, `l9.binding/python-http-service@1` rules:
     "final_conformance_is_required_before_generated_artifacts_count_as_realized".
-- **Why the compiler cannot decide it.** The field is the product's to declare. That the archetype and the binding ask for conformance does not
-  say whether the product has to ask for it too.
+  - `compilation_profiles.yaml`, stage 15 `target_artifacts`, `validation`: "final_conformance_required: true". `vocabulary.yaml` has the
+    same for that stage. It names no exception for a product that says otherwise, and it does not mention the field of the product.
+- **Why the compiler cannot decide it.** The stage, the archetype and the binding all ask for conformance, and the product has a field of
+  the same name that may be `false`. No rule says which of them prevails.
 - **Smallest answer.** Yes or no. If no, whether that holds for every kind whose archetype requires classes.
 - **Waits for it.** How the field is to be read.
 
