@@ -1017,6 +1017,7 @@ def compile_dependency_conformance(
                         committed=committed,
                         commit=revision,
                         consumed=result.package.manifest.get("consumed_packages") or [],
+                        packaging=repository.get("packaging") or {},
                     ),
                 )
             )
