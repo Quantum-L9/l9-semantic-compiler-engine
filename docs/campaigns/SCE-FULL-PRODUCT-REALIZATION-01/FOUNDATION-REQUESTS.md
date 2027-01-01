@@ -54,9 +54,10 @@ schema, then what is only reported. The order is a judgment about work, and no c
 | [R33](#r33-patterns-that-do-not-meet-the-rules-of-their-catalog) | Patterns that do not meet the rules of their catalog | whether a selected pattern applies | the missing fields, one name | no |
 | [R34](#r34-a-form-that-is-catalogued-and-has-no-schema) | A form that is catalogued and has no schema | nothing | a schema, or internal | no |
 | [R35](#r35-the-dialect-that-schemas-of-the-foundation-use) | The dialect that schemas of the Foundation use | nothing | admit, or a sentence | no |
+| [R36](#r36-two-identity-dimensions-with-one-identity) | Two identity dimensions with one identity | nothing | yes or no | no |
 
 R17 to R35 were added after the audit (F290-1, F290-2). They come from older records of this repository and stand in the order in which they
-were found, not by what waits. The largest of them are R17 with R18, and R24.
+were found, not by what waits. The largest of them are R17 with R18, and R24. R36 came on 2027-01-01 from the audit F296.
 
 R1 and R2 help R6: a composition names its product. R3 needs R10 when several processes run one schedule.
 
@@ -717,6 +718,23 @@ R1 and R2 help R6: a composition names its product. R3 needs R10 when several pr
   sources that such a schema is made from.
 - **Example.** Valid: an admitted schema in an admitted dialect. Today's case is the open one.
 - **Until then.** Both are read as they are, and the dialect is called a candidate.
+- **Waits for it.** Nothing.
+
+## R36. Two identity dimensions with one identity
+
+- **From:** `lanes/CORE-TAIL.md`, point 4, and the audit of #296.
+- **The question.** Do two identity dimensions with the same `identity_ref` count as collapsed?
+- **Admitted today.** Both readings have a text.
+  - Yes: `product_topology.schema.yaml`, semantic_rules: "identity_dimensions_must_not_be_collapsed". `contracts.yaml`,
+    `l9.contract/identity-topology@1`, outcomes.invalid: "identity_dimensions_are_collapsed_or_misused".
+  - No: the same contract, forbidden: "string_equality_used_as_identity_equivalence". `invariants.yaml`, L9-IDENTITY-002: "equality of
+    string representation does not make two identity kinds equivalent."
+- **Why the compiler cannot decide it.** Equal references are all it sees. The first texts do not say that this is how a collapse looks, and
+  the second ones forbid to conclude it from equal text.
+- **Smallest answer.** Yes or no. If yes, whether `Unknown` in several dimensions is excepted: topologies of nodes write it in three.
+- **Example.** Open: `product` and `release` both declare `example.orders`.
+- **Until then.** Such a product is built as before. The list of a strict service names it as a missing requirement, and that closure
+  is refused in any case (ADR-0044).
 - **Waits for it.** Nothing.
 
 ## What the compiler already assumes without saying so

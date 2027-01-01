@@ -210,9 +210,11 @@ def _known_unbound(
         *(_open_by_kind(ir)["operation"] if ir is not None else ()),
         *_unavailable_operations(realizations or ()),
     ]
-    if known:
-        return {"complete": False, "known": known}
-    return {"none_known": NOTHING_READ if realizations is None else NONE_KNOWN}
+    if not known:
+        return {"none_known": NOTHING_READ if realizations is None else NONE_KNOWN}
+    # What is known comes from the ImplementationIR alone then, and the list says so.
+    unread = {"realizations_not_read": NOTHING_READ} if realizations is None else {}
+    return {"complete": False, "known": known, **unread}
 
 
 def unrealized_declarations(

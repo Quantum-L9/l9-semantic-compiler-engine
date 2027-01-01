@@ -511,6 +511,18 @@ def test_a_declaration_that_does_not_realize_its_port_is_refused(product, name):
     assert reason in str(refused.value.diagnostics["problems"])
 
 
+@pytest.mark.parametrize("raw", [b"a: [1\n", b"\xff\xfe\x00", b"a: 2026-13-45\n"])
+def test_a_declaration_that_is_no_yaml_is_refused_by_name(product, raw):
+    """The last one is YAML syntax around a date that does not exist."""
+    product.compile()
+    (name,) = product.repository["port_realizations"]["documents"][:1]
+    (product.root / name).write_bytes(raw)
+    with pytest.raises(InvalidSpec) as refused:
+        compile_port_realizations(product.topology, product.repository, product.root)
+    assert refused.value.diagnostics["document"] == name
+    assert "not readable as YAML" in refused.value.diagnostics["problems"][0]
+
+
 def test_what_a_port_cannot_keep_is_refused(product):
     keep = product.behaviors["keep"]["ports"][1]["operations"][0]
     keep["writes"][0]["fields"][1]["nullable"] = True

@@ -18,12 +18,12 @@ Brief-SHA256: 5a342d12f77b7f999ccc918afeedc354bdb5f74ec4d1b3a9d14e21f8863df3dc
 2. **What is known of the unbound operations is named before the ImplementationIR exists.** A declared port realization says which
    operations it answers as unavailable. When `unbound_operations` was not computed, the report now has `known` with
    `complete: false`, or `none_known` with the reason. It never has an empty list.
+   Where `known` comes from the ImplementationIR alone, `realizations_not_read` beside it says why (audit F296-2).
 3. **R24** in FOUNDATION-REQUESTS.md says what `--birth-ready` does for a service since #294 (ADR-0044). The request stays.
-4. **Two identity dimensions with one identity leave the manifest unresolved.** `l9.contract/identity-topology@1` says that dimensions
-   remain distinct and that a topology with collapsed ones is invalid. The gate only asked whether a dimension is declared. Now
-   `identity_topology_resolved` is false and `unresolved` names each dimension. `Unknown` names no identity: the topologies of
-   known nodes write it in three dimensions at once, and they stay as they were. None of the 17 topologies in this repository
-   shares a known identity. A product outside it that does is refused from now on.
+4. **Open question, nothing changed: two identity dimensions with one identity.** Do two identity dimensions with the same `identity_ref`
+   count as collapsed? `l9.contract/identity-topology@1` calls a topology invalid when "identity_dimensions_are_collapsed_or_misused",
+   and forbids "string_equality_used_as_identity_equivalence". An earlier state of this lane refused such a product. The CTO took that
+   out: the admitted text supports both readings, so this compiler does not refuse what it built before. The question is R36.
 5. **Two notes of the #294 audit** in `product/service_readiness.py`, taken along on the CTO's word. A Gate section with an entry that
    names nothing says so. Dimensions keyed `1` and `"1"` count as two.
 
@@ -33,10 +33,13 @@ TRIAL-IDENTITY (#295) already reports what a build leaves open when it is refuse
 known operations to that report. They are named also when a composition is refused itself and no product model is ever made, because a
 port realization needs none. A realization that is refused, not current or not readable leaves `none_known` with that reason.
 
+A realization that is no YAML, or holds a date that does not exist, is refused by name in `compile_port_realizations` (audit F296-1). It ended every command in a
+traceback, and the report could hide the refusal it stood beside.
+
 ## Acceptance
 
-- **AC-1** `tests/test_kind_sections.py`: 17 sections in 9 shapes for each kind. A typed refusal or a manifest. The collapsed identities are
-  there too.
+- **AC-1** `tests/test_kind_sections.py`: 18 sections in 9 shapes for each kind. A typed refusal or a manifest.
+  Not covered: an unquoted date in a topology still ends `product-build` in a traceback. That is a lane of its own.
 - **AC-2** `tests/test_known_unbound_operations.py`: the report alone, and through the three commands.
 - **AC-3** Four synthetic products (dependency, service, a service with an unavailable port, node) went through `product-build`,
   `implementation-build`, `package-build` or `node-build`, and `repo-contracts`, before and after. Exit code and every file are the
