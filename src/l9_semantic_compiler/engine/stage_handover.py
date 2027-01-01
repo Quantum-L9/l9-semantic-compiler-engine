@@ -93,6 +93,8 @@ class StageHandover:
                     },
                 ),
             )
+        except InternalFailure as exc:
+            raise self._damaged(exc) from exc
         except OSError as exc:
             raise self._unusable(exc) from exc
         if checkpoint is None:
@@ -117,17 +119,26 @@ class StageHandover:
             AttributeError,
         ) as exc:
             # The store refuses text it cannot read. The rest is a record without the fields one has.
-            raise RevisionMismatch(
-                "the stage store holds a damaged checkpoint",
-                diagnostics={
-                    "problem": "predecessor_damaged",
-                    "stage_store": str(self.store),
-                    "detail": str(exc),
-                },
-            ) from exc
+            raise self._damaged(exc) from exc
         except OSError as exc:
             raise self._unusable(exc) from exc
         return checkpoint.output_payload, checkpoint.checkpoint_digest
+
+    def _damaged(self, exc: Exception) -> RevisionMismatch:
+        """A file of the store is not what was written there. The store never replaces one, so a person has to."""
+        path = getattr(exc, "diagnostics", {}).get("path")
+        return RevisionMismatch(
+            "the stage store holds a damaged file",
+            diagnostics={
+                "problem": "predecessor_damaged",
+                "stage_store": str(self.store),
+                "detail": str(exc),
+                **({"damaged": path} if path else {}),
+                "remedy": (
+                    f"remove {path or 'the stage store'} and run package-build with --stage-store again"
+                ),
+            },
+        )
 
     def _unusable(self, exc: OSError) -> UnsatisfiedPrecondition:
         return UnsatisfiedPrecondition(
