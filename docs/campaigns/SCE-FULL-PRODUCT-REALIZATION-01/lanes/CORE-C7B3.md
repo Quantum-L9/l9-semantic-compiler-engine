@@ -133,5 +133,9 @@ the product.
 an object whose aliases expand without end. It keeps the fast parser. A whole object without the fields of a checkpoint is
 refused as damaged too. The package in the object was already read through `safe_load_yaml`.
 
+**Two notes of the second audit**, repaired with CORE-RC6. Source in a folder named `__pycache__` was left out of the listing;
+now only bytecode is. Recording over a damaged file ended in an internal failure; now the refusal names the file and says to
+remove it, because the store never replaces one.
+
 Eleven guards of this repair were each taken out once, and a test fails for every one. The measurement was run again with three
 rounds: taking the stages from the record costs 0.03 to 0.07 seconds, as before.

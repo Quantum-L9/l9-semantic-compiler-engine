@@ -7,6 +7,7 @@ record holds what stands in every directory of the product.
 from __future__ import annotations
 
 import os
+import shutil
 from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
@@ -85,6 +86,61 @@ def test_history_bytecode_and_the_text_of_an_unread_file_are_no_input(
     (root / "notes.txt").write_text("other\n")
     code, report = case.close(tmp_path / "out")
     assert code == 0, report
+
+
+def test_source_in_a_folder_named_like_the_bytecode_cache_counts(dependency, tmp_path):
+    """Python imports from it like from any other. Bytecode beside that source still does not count."""
+    root = dependency.product.root
+    _write("__pycache__/a.cpython-312.pyc")(root)
+    case = replace(dependency, store=None).recorded(tmp_path / "again")
+    _write("__pycache__/support.py")(root)
+    told = _refused(case, tmp_path / "out")
+    assert told["differs_in"] == {"directory": ["product", "product/__pycache__"]}
+    case = replace(case, store=None).recorded(tmp_path / "with")
+    _write("__pycache__/b.cpython-312.pyc.140")(root)
+    code, report = case.close(tmp_path / "closed")
+    assert code == 0, report
+    (root / "__pycache__/support.py").rename(root / "__pycache__/other.py")
+    assert _refused(case, tmp_path / "out")["problem"] == "predecessor_stale"
+
+
+def test_an_adapter_based_on_source_in_such_a_folder_is_not_recorded(cases, tmp_path):
+    """Stage 14 reads the base class there, and the record would hold no bytes of it."""
+    held: Case = cases["composed"]
+    root = tmp_path / "product"
+    shutil.copytree(held.product.root, root)
+    (root / "__pycache__").mkdir()
+    (root / "__pycache__/support.py").write_text("class Base:\n    pass\n")
+    (root / "src/layer_beta/adapters.py").write_text(
+        "from __pycache__.support import Base\n\n\nclass AlphaPort(Base):\n"
+        "    async def answer(self, *, units):\n        return units\n"
+    )
+    case = replace(held, product=replace(held.product, root=root))
+    code, report, _ = case.run(
+        "package-build", tmp_path / "out", "--stage-store", tmp_path / "never"
+    )
+    assert code == 2, report
+    assert report["diagnostics"]["problem"] == "stage_input_not_bound"
+    assert not (tmp_path / "never").exists()
+
+
+@pytest.mark.parametrize("part", ["objects", "index"])
+def test_recording_over_a_damaged_file_names_it_and_what_to_do(
+    dependency, tmp_path, part
+):
+    """The store replaces nothing, so the same build is refused until the file is gone."""
+    (path,) = (p for p in (dependency.store / part).rglob("*") if p.is_file())
+    path.write_text("damaged\n")
+    store = ("--stage-store", dependency.store)
+    code, report, _ = dependency.run("package-build", tmp_path / "out", *store)
+    assert code == 2
+    told = report["diagnostics"]
+    assert told["problem"] == "predecessor_damaged"
+    assert told["damaged"] == str(path)
+    assert str(path) in told["remedy"]
+    path.unlink()
+    assert dependency.run("package-build", tmp_path / "out", *store)[0] == 0
+    assert dependency.close(tmp_path / "closed")[0] == 0
 
 
 def test_a_link_to_a_file_outside_counts_with_its_bytes(dependency, tmp_path):
@@ -184,8 +240,8 @@ def test_both_stages_look_only_where_a_listing_or_the_lock_answers(
     assert case.run("package-build", tmp_path / "out")[0] == 0
     assert missed
     assert [p for p in missed if not p.is_relative_to(root)] == []
-    assert not {part for p in missed for part in p.relative_to(root).parts} & set(
-        pc._NOT_LISTED
+    assert not any(
+        {".git", "__pycache__"} & set(p.relative_to(root).parts) for p in missed
     )
 
 

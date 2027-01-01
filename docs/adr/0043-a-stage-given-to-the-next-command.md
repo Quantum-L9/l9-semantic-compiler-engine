@@ -29,7 +29,8 @@ No semantics change: the rule of reuse is the admitted `l9.contract/semantic-com
    file or directory counts, because it can shadow a generated module.
    **What was not found is an input too.** A stage that looks for a file and finds none decides from that, and no record can
    name the file. So every directory of the product is a coordinate as well: the name and the sort of each entry, and for a
-   link where it leads. Only `.git` and `__pycache__` are left out. A directory that is linked in from outside under a name an
+   link where it leads. Only `.git` and the interpreter's own
+   bytecode are left out; source in a folder named `__pycache__` counts. A directory that is linked in from outside under a name an
    import can have holds what no listing sees, so then nothing is recorded (`stage_input_not_bound`).
 3. **That list is checked against what was read.** While Stages 14 and 15 run for a recording, the files they open are
    observed (`engine/source_reads.py`). When one of them is a product file the coordinates leave out, nothing is
@@ -43,7 +44,7 @@ No semantics change: the rule of reuse is the admitted `l9.contract/semantic-com
    | `predecessor_absent` | the store holds no package build |
    | `predecessor_of_another_product` | only of other products, which are named |
    | `predecessor_stale` | of this product and other inputs; `differs_in` names each file, directory, package, declaration or revision |
-   | `predecessor_damaged` | the object cannot be read, or it, its receipt or the package in it does not match its digest |
+   | `predecessor_damaged` | the object cannot be read, or it, its receipt or the package in it does not match its digest; also when a build is recorded over it. `damaged` names the file, and `remedy` says to remove it |
    | `build_is_partial` | the folder is, or holds, the partial output of a refused build (ADR-0040) |
    | `stage_store_unusable` | the folder cannot be read or written |
 

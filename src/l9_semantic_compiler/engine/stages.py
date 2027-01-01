@@ -178,7 +178,10 @@ class StageCheckpointStore:
         except FileExistsError as exc:
             raise InternalFailure(
                 "immutable stage index marker collision",
-                diagnostics={"checkpoint_digest": checkpoint.checkpoint_digest},
+                diagnostics={
+                    "checkpoint_digest": checkpoint.checkpoint_digest,
+                    "path": str(marker_dir / path.stem),
+                },
             ) from exc
         return path
 
