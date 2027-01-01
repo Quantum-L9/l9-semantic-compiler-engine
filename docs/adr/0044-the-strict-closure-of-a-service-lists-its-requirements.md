@@ -22,7 +22,9 @@ the item on `--birth-ready` under "Not here" in ADR-0037.
 3. **A stage that made nothing drops no requirement.** What it would have shown is `missing`, and the entry names the
    artifact.
 4. **The closure stays refused**, also when nothing is missing. The last refusal is always
-   `birth_ready_not_defined_for_product_kind`, and its text is that no admitted rule defines readiness.
+   `birth_ready_not_defined_for_product_kind`, and its text is that no admitted rule defines readiness. It names the
+   question behind it: request R24 in `docs/campaigns/SCE-FULL-PRODUCT-REALIZATION-01/FOUNDATION-REQUESTS.md`, what a
+   repository of each kind is born with.
 5. **What this repository itself asks of a birth package stands apart.** Repo.mk, the validation command, the mission
    summary and the deployment files come from its own decisions (ADR-0010, ADR-0014, ADR-0037), not from an admitted rule.
 6. **A rule this compiler does not know is listed as not decidable.** The rules of the kind are read from the locked
@@ -30,7 +32,7 @@ the item on `--birth-ready` under "Not here" in ADR-0037.
 
 ## Not here
 
-- A definition of readiness. If the Foundation admits one, point 4 is what it changes.
+- A definition of readiness. If the Foundation answers R24 and admits one, point 4 is what it changes.
 - A dependency or a node. Both modes answer as before, and so does a service without `--birth-ready`.
 
 ## Consequences

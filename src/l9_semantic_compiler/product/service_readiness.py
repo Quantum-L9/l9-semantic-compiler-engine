@@ -32,7 +32,16 @@ FOUNDATION, CONFORMANCE = "Quantum-L9/.github", "Quantum-L9/l9-conformance"
 HTTP_SERVICE_BINDING = "l9.binding/python-http-service@1"
 GATE_REGISTRATION_FILE = ".l9/gate-registration.json"
 NOT_DEFINED = "birth_ready_not_defined_for_product_kind"
-NO_READINESS_RULE = "no admitted rule says when a service is ready, or that the requirements listed here are all of them"
+# The question that would have to be answered first: what a repository of this kind is born with.
+OPEN_REQUEST = "R24"
+OPEN_REQUESTS_FILE = (
+    "docs/campaigns/SCE-FULL-PRODUCT-REALIZATION-01/FOUNDATION-REQUESTS.md"
+)
+NO_READINESS_RULE = (
+    "no admitted rule says when a service is ready, or that the requirements listed here are all of them; "
+    f"what a repository of each kind is born with is open request {OPEN_REQUEST} to {FOUNDATION} "
+    f"({OPEN_REQUESTS_FILE})"
+)
 
 _KIND = "product_kinds.yaml#kinds.service"
 _ARCHETYPE = "service_archetypes.yaml#l9.service-archetype/standalone-service@1"
@@ -725,6 +734,7 @@ def judge_service(seen: ServiceEvidence) -> dict[str, Any]:
         "ready": False,
         "status": "refused",
         "reason": NO_READINESS_RULE,
+        "open_request": OPEN_REQUEST,
         "counts": {
             verdict: sum(e["verdict"] == verdict for e in judged)
             for verdict in (FULFILLED, MISSING, NOT_DECIDABLE)

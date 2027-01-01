@@ -165,6 +165,15 @@ def test_a_service_that_fulfils_all_that_can_be_judged_is_still_not_ready():
     last = sr.service_refusals(report)[-1]
     assert last["code"] == "birth_ready_not_defined_for_product_kind"
     assert last["detail"] == sr.NO_READINESS_RULE
+    assert report["open_request"] in last["detail"]
+
+
+def test_the_open_request_it_names_is_the_one_on_what_a_repository_is_born_with():
+    text = (ADMITTED.parents[2] / sr.OPEN_REQUESTS_FILE).read_text()
+    (heading,) = (
+        line for line in text.splitlines() if line.startswith(f"## {sr.OPEN_REQUEST}.")
+    )
+    assert "born with" in heading
 
 
 MISSING: list[tuple[str, Callable[[Evidence], None], str]] = [
