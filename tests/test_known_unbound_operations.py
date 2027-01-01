@@ -59,6 +59,16 @@ def test_what_the_ir_leaves_open_is_named_without_the_realizations():
     assert found["known"] == [{"operation": "ask", "reason": "no_adapter"}]
 
 
+def test_known_operations_do_not_hide_that_no_realization_was_read():
+    """Audit F296-2. What the realizations leave unavailable is missing from the list, and nothing says why."""
+    ir = {
+        "interfaces": {"actions": [{"action_ref": "ask"}]},
+        "unresolved": [{"obligation_ref": "ask", "reason": "no_adapter"}],
+    }
+    assert NOTHING_READ in _unbound(ir=ir, realizations=None).values()
+    assert NOTHING_READ not in _unbound(ir=None, realizations=[RECORD]).values()
+
+
 @pytest.mark.parametrize(
     ("realizations", "said"), [([], NONE_KNOWN), (None, NOTHING_READ)]
 )
