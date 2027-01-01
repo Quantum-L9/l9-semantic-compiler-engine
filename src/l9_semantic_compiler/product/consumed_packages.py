@@ -27,7 +27,7 @@ every generated file, so a provider that changes in any byte changes its consume
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -469,30 +469,42 @@ def _provided(
     ]
 
 
+def _kind(binding: Mapping[str, Any] | None) -> str | None:
+    """The one product kind the catalog entry *binding* applies to; None for no entry, no kind or several."""
+    applies = (binding or {}).get("applies_to")
+    kinds = applies.get("product_kind") if isinstance(applies, Mapping) else None
+    kinds = kinds if isinstance(kinds, list) else [kinds]
+    return kinds[0] if len(kinds) == 1 and isinstance(kinds[0], str) else None
+
+
 def consumed_products(
     topology: Mapping[str, Any],
     consumed: Sequence[Mapping[str, Any]],
     packages: Iterable[Any],
+    binding: Callable[[Any], Mapping[str, Any] | None],
 ) -> list[dict[str, Any]]:
     """What each consumed product is to this one, for the reader of a command's output; never written to a file.
 
-    *consumed* are the records of an accepted build of *topology* and *packages* the directories they are of. What
-    neither the topology nor the package states is said to be not stated.
+    *consumed* are the records of an accepted build of *topology* and *packages* the directories they are of. A
+    package names its target binding and not its kind, so the kind is the one *binding*, the entry of the pinned
+    catalog, applies to. ``kind_from`` says so. What nothing states is said to be not stated.
     """
     manifests = {digest(m): m for m in _manifests(packages)}
-    return [
-        {
-            "product_ref": record["product_ref"],
-            "relations": [
-                _NOT_STATED if relation is None else relation
-                for relation in _relations(topology, record["product_ref"])
-            ],
-            "target_binding": manifests.get(record["manifest_digest"], {}).get(
-                "target_binding", _NOT_STATED
-            ),
-        }
-        for record in consumed
-    ]
+    told = []
+    for record in consumed:
+        target = manifests.get(record["manifest_digest"], {}).get("target_binding")
+        kind = None if target is None else _kind(binding(target))
+        relations = _relations(topology, record["product_ref"])
+        told.append(
+            {
+                "product_ref": record["product_ref"],
+                "relations": [_NOT_STATED if r is None else r for r in relations],
+                "target_binding": target or _NOT_STATED,
+                "kind": kind or _NOT_STATED,
+                "kind_from": "target_binding" if kind else _NOT_STATED,
+            }
+        )
+    return told
 
 
 def _manifests(packages: Iterable[Any]) -> list[Any]:

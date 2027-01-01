@@ -10,17 +10,28 @@ from __future__ import annotations
 import contextlib
 import io
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 import pytest
+import synthetic_behavior_node as sbn
 import synthetic_dependency_product as sdp
 import synthetic_http_service as shs
-from test_recursive_composition import ALPHA, BETA, Graph, _files
+import synthetic_layers as sl
+from test_consumed_package_commands import _locked
+from test_recursive_composition import ALPHA, BETA, Graph, _files, _run
 
 from l9_semantic_compiler.cli import main
 from l9_semantic_compiler.product.consumed_packages import consumed_products
 
-COMMANDS = ("product-build", "package-build", "birth-closure")
+# Every command that consumes a package; repo-contracts takes the argument only to refuse it.
+COMMANDS = (
+    "product-build",
+    "package-build",
+    "birth-closure",
+    "implementation-build",
+    "node-build",
+)
 DEPENDENCY = "l9.binding/python-dependency-package@2"
 SERVICE = "l9.binding/python-http-service@1"
 
@@ -42,28 +53,67 @@ def _related(*relations: str | None) -> Callable[[dict[str, Any]], None]:
     return edit
 
 
+def _product(
+    graph: Graph, command: str, relations: tuple[str | None, ...]
+) -> sdp.Product:
+    """A product that needs alpha and names it with *relations*, of a kind *command* builds."""
+    related = _related(*relations)
+    if command != "node-build":
+        return graph.write(BETA, topology=related)
+
+    def needs(topology: dict[str, Any]) -> None:
+        related(topology)
+        topology["capabilities"]["requires"] = [
+            {"capability_ref": ALPHA.capability, "contract_refs": [ALPHA.contract]}
+        ]
+
+    def pins(repository: dict[str, Any]) -> None:
+        repository["packaging"]["runtime_dependencies"].append(sl.pin(ALPHA))
+
+    root = graph.fresh("node")
+    with contextlib.redirect_stdout(io.StringIO()):
+        paths = sbn.write_product(root, "orders", topology=needs, repository=pins)
+        _locked(paths, root, graph.authority)
+    return sdp.Product(root, "", "example/orders", None)
+
+
+def _command(
+    graph: Graph, command: str, product: sdp.Product, *given: Path
+) -> tuple[int, dict[str, Any], Path]:
+    if command != "node-build":
+        return graph.command(command, product, list(given))
+    out = graph.fresh(command)
+    argv = [command, "--source-root", str(product.root), "--output-dir", str(out)]
+    # The catalog holds more than one binding for a node.
+    argv += ["--target-binding", sbn.BINDING]
+    for package in given:
+        argv += ["--consumed-package", str(package)]
+    return (*_run(argv), out)
+
+
+@pytest.mark.parametrize("command", COMMANDS)
 @pytest.mark.parametrize(
     "relations",
     [("invoke",), ("provide_to",), ("invoke", "provide_to")],
     ids="+".join,
 )
-def test_a_product_named_for_no_local_use_gives_no_package(graph, relations):
-    product = graph.write(BETA, topology=_related(*relations))
-    for command in COMMANDS:
-        code, report, out = graph.command(command, product, [graph.package(ALPHA)])
-        assert code == 2, report
-        assert report["typed_failure"].endswith("/UNSATISFIED_PRECONDITION")
-        assert report["diagnostics"] == {
-            "problem": "relation_is_no_local_use_of_the_product",
-            "product_ref": ALPHA.product,
-            "relations": list(relations),
-        }
-        assert not out.exists() or _files(out) == {}
-        # The relation itself is sound: without the package the product builds.
-        code, report, _ = graph.command(command, product, [])
-        assert code == 0, report
+def test_a_product_named_for_no_local_use_gives_no_package(graph, relations, command):
+    product = _product(graph, command, relations)
+    code, report, out = _command(graph, command, product, graph.package(ALPHA))
+    assert code == 2, report
+    assert report["typed_failure"].endswith("/UNSATISFIED_PRECONDITION")
+    assert report["diagnostics"] == {
+        "problem": "relation_is_no_local_use_of_the_product",
+        "product_ref": ALPHA.product,
+        "relations": list(relations),
+    }
+    assert not out.exists() or _files(out) == {}
+    # The relation itself is sound: without the package the product builds.
+    code, report, _ = _command(graph, command, product)
+    assert code == 0, report
 
 
+@pytest.mark.parametrize("command", COMMANDS)
 @pytest.mark.parametrize(
     ("relations", "told"),
     [
@@ -76,27 +126,31 @@ def test_a_product_named_for_no_local_use_gives_no_package(graph, relations):
     ],
     ids=lambda value: "+".join(map(str, value)),
 )
-def test_every_other_relation_builds_and_the_output_names_it(graph, relations, told):
-    product = graph.write(BETA, topology=_related(*relations))
-    for command in COMMANDS:
-        code, report, out = graph.command(command, product, [graph.package(ALPHA)])
-        assert code == 0, report
-        assert report["consumed_products"] == [
-            {
-                "product_ref": ALPHA.product,
-                "relations": told,
-                "target_binding": DEPENDENCY,
-            }
-        ]
-        # It stands in the output alone.
-        assert not [n for n, raw in _files(out).items() if b"consumed_products" in raw]
+def test_every_other_relation_builds_and_the_output_names_it(
+    graph, relations, told, command
+):
+    product = _product(graph, command, relations)
+    code, report, out = _command(graph, command, product, graph.package(ALPHA))
+    assert code == 0, report
+    assert report["consumed_products"] == [
+        {
+            "product_ref": ALPHA.product,
+            "relations": told,
+            "target_binding": DEPENDENCY,
+            "kind": "dependency",
+            "kind_from": "target_binding",
+        }
+    ]
+    # It stands in the output alone.
+    assert not [n for n, raw in _files(out).items() if b"kind_from" in raw]
 
 
-def test_an_output_without_a_consumed_package_has_its_old_shape(graph):
-    for command in COMMANDS:
-        code, report, _ = graph.command(command, graph.product(BETA), [])
-        assert code == 0, report
-        assert not {"consumed_products", "consumed_packages"} & set(report)
+@pytest.mark.parametrize("command", COMMANDS)
+def test_an_output_without_a_consumed_package_has_its_old_shape(graph, command):
+    product = _product(graph, command, ("compose",))
+    code, report, _ = _command(graph, command, product)
+    assert code == 0, report
+    assert not {"consumed_products", "consumed_packages"} & set(report)
 
 
 def test_the_package_of_a_service_is_told_apart(graph):
@@ -128,19 +182,60 @@ def test_the_package_of_a_service_is_told_apart(graph):
         code, report, _ = graph.command("package-build", product, order)
         assert code == 0, report
         assert {
-            e["product_ref"]: e["target_binding"] for e in report["consumed_products"]
-        } == {ALPHA.product: DEPENDENCY, shs.PRODUCT: SERVICE}
+            e["product_ref"]: (e["kind"], e["target_binding"])
+            for e in report["consumed_products"]
+        } == {
+            ALPHA.product: ("dependency", DEPENDENCY),
+            shs.PRODUCT: ("service", SERVICE),
+        }
+
+
+@pytest.mark.parametrize(
+    ("entry", "kind"),
+    [
+        ({"applies_to": {"product_kind": "website"}}, "website"),
+        ({"applies_to": {"product_kind": ["website"]}}, "website"),
+        ({"applies_to": {"product_kind": ["website", "service"]}}, None),
+        ({"applies_to": {"product_kind": []}}, None),
+        ({"applies_to": {}}, None),
+        ({"applies_to": "website"}, None),
+        ({}, None),
+        # Not in the catalog. The name of the binding says "dependency" and decides nothing.
+        (None, None),
+    ],
+)
+def test_the_kind_is_the_one_the_catalog_states_and_never_the_name(graph, entry, kind):
+    package = graph.package(ALPHA)
+    record = {"product_ref": ALPHA.product, "manifest_digest": graph.digest(ALPHA)}
+    asked = []
+
+    def binding(ref: Any) -> dict[str, Any] | None:
+        asked.append(ref)
+        return entry
+
+    (told,) = consumed_products({}, [record], [package], binding)
+    assert asked == [DEPENDENCY]
+    assert told["target_binding"] == DEPENDENCY
+    assert (told["kind"], told["kind_from"]) == (
+        (kind, "target_binding") if kind else ("not_stated", "not_stated")
+    )
+
+
+def _any_kind(_: Any) -> dict[str, Any]:
+    return {"applies_to": {"product_kind": "dependency"}}
 
 
 def test_what_no_package_states_is_said_and_not_guessed(graph, tmp_path):
     record = {"product_ref": ALPHA.product, "manifest_digest": "sha256:" + "0" * 64}
     topology = {"relationships": {"products": [{"product_ref": ALPHA.product}]}}
     for packages in ([], [tmp_path], [graph.package(ALPHA)]):
-        assert consumed_products(topology, [record], packages) == [
+        assert consumed_products(topology, [record], packages, _any_kind) == [
             {
                 "product_ref": ALPHA.product,
                 "relations": ["not_stated"],
                 "target_binding": "not_stated",
+                "kind": "not_stated",
+                "kind_from": "not_stated",
             }
         ]
 

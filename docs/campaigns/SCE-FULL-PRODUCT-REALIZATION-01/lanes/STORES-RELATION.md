@@ -21,10 +21,27 @@ coordinates, and authority separation."
 
 A product may be named more than once. One entry that is not `invoke` or `provide_to` is enough.
 
+## Where the kind comes from (SCEF-M130)
+
+No package states its kind. Every package names its target binding, and the binding catalog of the pinned authority says which kind that
+binding applies to (`applies_to.product_kind`). The package was compiled at the same revision, or it is refused. So the output has the kind
+of that entry and `kind_from: target_binding`. An entry with no kind, with several, or none at all gives `not_stated` twice. The name of a
+binding decides nothing.
+
+```yaml
+consumed_products:
+- product_ref: example.order-service
+  relations: [compose]
+  target_binding: l9.binding/python-http-service@1
+  kind: service
+  kind_from: target_binding
+```
+
 ## Spec (acceptance)
 
 - AC-1: a package of a product named only with `invoke`, or only with `provide_to`, is refused by name with nothing written, in every command
-  that takes `--consumed-package`.
+  that takes `--consumed-package`: `product-build`, `package-build`, `implementation-build`, `node-build` and `birth-closure`, each tested by
+  itself. `repo-contracts` refuses every package already.
 - AC-2: `compose`, `integrate`, no relation, and a product named twice of which one entry allows a local use build as before.
 - AC-3: the files a build writes keep their bytes for every product that is still accepted. The relation and the kind stand in the command
   output and not in a manifest or receipt.
@@ -34,3 +51,26 @@ A product may be named more than once. One entry that is not `invoke` or `provid
 - AC-6: each new check fails its test when it is taken out. Existing tests pass, slow modules that this change touches included, and no
   refusal or assertion is weakened.
 - AC-7: the table of D1 to D3 in FOUNDATION-REQUESTS.md says what is repaired, once #290 is on main.
+
+## Evidence
+
+Run on 2026-12-31 and 2027-01-01, on main `c0f6413f`. Tests are in `tests/test_consumed_relation.py`. Synthetic products only.
+
+| AC | Shown by |
+| --- | --- |
+| The defect | On main, before the change: `product-build`, `package-build` and `birth-closure` of a product that names the provider with `invoke` alone, and with `provide_to` alone, end with exit 0 |
+| AC-1 | `test_a_product_named_for_no_local_use_gives_no_package`: three sets of relations in five commands. Without the package the same product builds |
+| AC-2 | `test_every_other_relation_builds_and_the_output_names_it`: six sets of relations in five commands |
+| AC-3 | Packages and closures of a chain of three, a chain of six and a shared dependency: 145 files, the same bytes from the compiler of main and from this one. No file of a build holds the new key |
+| AC-4 | The same test; `test_the_package_of_a_service_is_told_apart`; `test_the_kind_is_the_one_the_catalog_states_and_never_the_name`; `test_an_output_without_a_consumed_package_has_its_old_shape` |
+| AC-5 | `test_the_help_says_what_is_checked_and_what_is_not` |
+| AC-6 | 17 changes, each one taking a check out or turning it round, one of them for each command that could leave the kind out: every one fails a test. 385 tests of 13 modules that this touches pass, and the composed case of `test_dependency_closure_runner` with l9-conformance. The full suite was not run here |
+| AC-7 | Open until #290 is on main |
+
+## To know
+
+- **No fixture was changed.** The one that names `invoke` (`tests/fixtures/http-service/adapter-composition.yaml`) expects a refusal already.
+- **Lines in `cli.py`** outside the two functions of the brief: the authority lock as one more argument in the five calls of `_composition`
+  (SCEF-M130).
+- **A lock without the catalogs of Stage 14** can still build a product. Then the kind is `not_stated`, and the build is not refused.
+- **ADR-0023 has a table of what is resolved against what.** It does not name the relation yet. It is not in the write paths of this lane.
