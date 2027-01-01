@@ -276,3 +276,20 @@ def test_only_the_printed_report_names_the_compiler(
     assert theirs == said
     sources = (compiler_source_digest().encode(), b"compiler_source")
     assert not [n for n, data in written.items() if any(s in data for s in sources)]
+
+
+def test_a_node_build_that_stays_unresolved_names_the_compiler(tmp_path, capsys):
+    """Audit F295-1. ADR-0045, point 2: every report with unrealized declarations names it. This one does not."""
+
+    def open_adapter(t: dict[str, Any]) -> None:
+        del t["adapters"]["integration"][0]["implementation_ref"]
+
+    root = tmp_path / "node"
+    sbn.write_product(root, "orders", topology=open_adapter)
+    argv = ["node-build", "--source-root", str(root)]
+    argv += ["--output-dir", str(tmp_path / "out"), "--target-binding", sbn.BINDING]
+    assert main(argv) == 2
+    report = yaml.safe_load(capsys.readouterr().out)
+    assert report["status"] == "unresolved"
+    assert "unrealized_declarations" in report
+    assert report.get("compiler_source") == compiler_source_digest()
