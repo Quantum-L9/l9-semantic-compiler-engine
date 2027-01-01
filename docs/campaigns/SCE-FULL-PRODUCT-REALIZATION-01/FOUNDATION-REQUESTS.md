@@ -554,9 +554,9 @@ R1 and R2 help R6: a composition names its product. R3 needs R10 when several pr
   belongs to the compiler or to l9-ci-core.
 - **Example.** Valid: the binding for a dependency names `Repo.mk` and `.l9/ci.json`. Not valid: it names a Dockerfile, because a dependency
   runs nowhere by itself.
-- **Until then.** The files of a dependency cite `unresolved` in place of a binding. `--birth-ready` is not defined for a service. Those of a
-  node cite `l9.binding/node-birth-package@1`, a name of this compiler that the catalog does not have,
-  and so is `l9.binding/python-gate-node-image@1`, which its Dockerfile cites.
+- **Until then.** The files of a dependency cite `unresolved` in place of a binding. `--birth-ready` lists what the admitted rules ask of a
+  service and refuses, because none says when it is ready (ADR-0044). Those of a node cite `l9.binding/node-birth-package@1`, a name of
+  this compiler that the catalog does not have, and so is `l9.binding/python-gate-node-image@1`, which its Dockerfile cites.
 - **Waits for it.** Strict acceptance of a service, and a citation that resolves.
 
 ## R25. The law kind of a profile obligation

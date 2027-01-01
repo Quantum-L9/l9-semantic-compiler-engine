@@ -3104,6 +3104,7 @@ _TOPOLOGY_SECTIONS = (
         "admission",
         "communication",
         "identity.dimensions",
+        "security",
     ),
 )
 _REPOSITORY_SECTIONS = (
@@ -3123,6 +3124,7 @@ _LISTS = {
         *_TOPOLOGY_REFERENCE_LISTS,
         "contracts.public",
         "contracts.produced",
+        "capabilities.requires",
         "consumption.forbidden_consumption_modes",
         "identity.identity_contract_refs",
         "unknowns.material",

@@ -1324,6 +1324,7 @@ def _main(argv, reads):
         candidate = None
         topology_inputs = None
         partial_inputs = None
+        product = built = None
         try:
             if args.pending_admission_gate == TOPOLOGY_INPUTS_PENDING_ADMISSION_GATE:
                 topology_inputs = _topology_inputs(args)
@@ -1398,6 +1399,12 @@ def _main(argv, reads):
             paths = write_implementation_build(built, args.output_dir)
         except SemanticCompilerError as exc:
             refused = _refusal(exc)
+            if product is not None:
+                # This refusal has a fixed form (tests/test_sce_gdr_e1_missing_input.py), so it gets the report
+                # only when that names an operation.
+                known = _unrealized(args, product, built, None, args.repository_spec)
+                if "known" in known["unbound_operations"]:
+                    refused["unrealized_declarations"] = known
             refused |= _partial(args, Path(args.output_dir), refused, partial_inputs)
             print(yaml.safe_dump(refused, sort_keys=True))
             return 2
@@ -1602,6 +1609,10 @@ def _main(argv, reads):
                 message=str(exc),
                 diagnostics=exc.diagnostics,
             )
+            if product is not None and built is None:
+                report["unrealized_declarations"] = _unrealized(
+                    args, product, None, None, inputs["repository_spec"]
+                )
             report |= _partial(args, out, report, partial_inputs, product, built)
             print(yaml.safe_dump(report, sort_keys=True))
             return 2
@@ -1953,13 +1964,14 @@ def _product_inputs(inputs: Mapping[str, Path], args) -> dict:
 def _unrealized(
     args,
     product: ProductBuild,
-    built: ImplementationBuild,
+    built: ImplementationBuild | None,
     reads: SourceReads | None,
     repository_spec: str | Path,
 ) -> dict:
     """Everything declared that this command does not realize (docs/adr/0040).
 
     *reads* is None when the command stopped early: a source nobody read yet is then not an unread one.
+    *built* is None when it stopped before the ImplementationIR.
     """
     topology = product.product_topology_ir["payload"]
     repository = product.repository_ir["payload"]
@@ -1979,8 +1991,8 @@ def _unrealized(
         reads=reads,
         digest_bound=product.target_contract_index,
         workflow_lowering=product.workflow_lowering,
-        ir=built.implementation_ir,
-        residuals=built.residuals,
+        ir=built.implementation_ir if built is not None else None,
+        residuals=built.residuals if built is not None else None,
         realizations=realizations,
         capabilities=required_capabilities(
             topology,
@@ -2168,7 +2180,7 @@ def _package_build_command(args, reads: SourceReads) -> int:
             message=str(exc),
             diagnostics=exc.diagnostics,
         )
-        if product is not None and built is not None:
+        if product is not None:
             report["unrealized_declarations"] = _unrealized(
                 args, product, built, None, inputs["repository_spec"]
             )

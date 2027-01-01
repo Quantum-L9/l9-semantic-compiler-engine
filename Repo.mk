@@ -131,8 +131,12 @@ REPO_TEST_SLOW += tests/test_service_deploy.py
 REPO_TEST_SLOW += tests/test_composed_service.py
 # Expense, 2.7 s: the closure of that service through the CLI; two cases also need l9-conformance (L9_CONFORMANCE_PYTHON).
 REPO_TEST_SLOW += tests/test_service_closure.py
+# Expense, 40 s: about 500 product builds, one for each shape of each section the kind check reads.
+REPO_TEST_SLOW += tests/test_kind_sections.py
 # Expense, 14 s: package-build, node-build and implementation-build of synthetic products through the CLI.
 REPO_TEST_SLOW += tests/test_unrealized_declarations.py
+# Expense, 4 s: builds of two synthetic services through the CLI, stopped before the ImplementationIR.
+REPO_TEST_SLOW += tests/test_known_unbound_operations.py
 # Expense, 21 s: a refused service, dependency and node through the CLI, and every reader of a finished output given the partial one.
 REPO_TEST_SLOW += tests/test_partial_build.py
 # Expense, 28 s: every build command, sound and refused, with something else in the place of its partial output.
