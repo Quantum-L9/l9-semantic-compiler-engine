@@ -320,6 +320,7 @@ def test_the_committed_compiled_evidence_matches_a_fresh_compile(
     assert raw != overlaid
     assert committed["provenance"]["workflow_spec_digest"] == overlaid
     for name in (
+        "conformance-stages.yaml",
         "product-manifest.yaml",
         "product-topology.ir.yaml",
         "repository-spec.ir.yaml",

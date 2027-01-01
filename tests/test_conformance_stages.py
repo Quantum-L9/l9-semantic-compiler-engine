@@ -50,7 +50,8 @@ def _pin_test_lock(args, *, tamper=False):
 
 
 def _stages(build):
-    return build.product_manifest["conformance"]["compilation"]
+    assert "compilation" not in build.product_manifest["conformance"]
+    return build.conformance_stages
 
 
 def test_production_lock_records_schema_unbound_without_gate_effect():
@@ -58,7 +59,9 @@ def test_production_lock_records_schema_unbound_without_gate_effect():
     stages = _stages(build)
     assert stages["fixtures"]["status"] == SCHEMA_UNBOUND
     assert stages["conformance"]["status"] == STAGE_12_NOT_COMPILED
-    assert stages["fixtures"]["fixture_ir_digest"] is None
+    # A null is no digest: a stage that compiled nothing has no key for one.
+    assert "fixture_ir_digest" not in stages["fixtures"]
+    assert "conformance_ir_digest" not in stages["conformance"]
     assert stages["conformance"]["cases"] == {"required": 0, "unresolved": 0}
     gate = build.product_manifest["resolved_manifest_gate"]
     assert FIXTURE_IR_VALID not in gate and CONFORMANCE_IR_VALID not in gate

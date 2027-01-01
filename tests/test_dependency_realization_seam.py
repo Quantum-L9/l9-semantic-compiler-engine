@@ -160,9 +160,13 @@ BASE_NODE_SELECTION = {
 # NODE-C2B (docs/adr/0039, addendum 7): the node carries py.typed. Compared field by field, the manifest gains
 # that one entry and the new digest of pyproject.toml, and closure.json the new digest of the manifest; every other
 # file is byte for byte the same. Previous values: closure.json a405f0ee…, BASE_NODE_MANIFEST sha256:88fdc80c….
+# CORE-COMPILATION: the manifest has no conformance.compilation while nothing is compiled. With that record put
+# back, every pin here holds unchanged (docs/campaigns/SCE-FULL-PRODUCT-REALIZATION-01/lanes/CORE-COMPILATION.md).
+# Previous values: closure.json c8ca50ee…, BASE_NODE_MANIFEST sha256:96f40a06….
+# Every other file is byte for byte the same.
 BASE_NODE_CLOSURE_FILES = {
     "closure.json": (
-        "c8ca50ee8f8b4e03b350d87162edfc84628de0565dccd9af07b5257cd62b21ad"
+        "102182a93cdeb882da764da8cabbc1a78cb8965564f71ab201506a0f3be30c4a"
     ),
     "conformance-ir.json": (
         "a3e0133b7236984deb4d1312c1ce513eb4ec3337f942e0da9121d3f775687504"
@@ -187,7 +191,7 @@ BASE_NODE_REQUIREMENTS = (
     "d08e566ce47c6f19993b7f8a033a13435fdf49e25456ba2eb198c80122b3d72f"
 )
 BASE_NODE_MANIFEST = (
-    "sha256:96f40a067b345e0adb181eb8123f5ba13ec6482e3ec8d3100a768e6b9ee225e0"
+    "sha256:54246d9f6f78ca3b24e56dd879b6b8f3ea769c17540ee6b069e14c6a23b236d7"
 )
 
 

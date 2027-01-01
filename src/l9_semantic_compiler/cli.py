@@ -1315,6 +1315,7 @@ def _main(argv, reads):
             # Resolved is not qualified: the mandatory stages that did not pass, and whether the lock
             # gave a stage profile at all (docs/adr/0015).
             "stage_qualification": dict(b.stage_qualification),
+            "conformance_stages": dict(b.conformance_stages),
             **_composition(
                 b.product_manifest["provenance"],
                 b.product_topology_ir["payload"],
@@ -1449,6 +1450,7 @@ def _main(argv, reads):
             "status": "realizable" if built.realizable else "unresolved",
             "realization_blockers": [b["obligation_ref"] for b in built.blockers],
             "files": [str(p) for p in paths],
+            "conformance_stages": dict(product.conformance_stages),
         }
         if args.consumed_package:
             # Only with a package, so every other report is unchanged.
@@ -1555,6 +1557,7 @@ def _main(argv, reads):
                 "consumed_packages": args.consumed_package
             }
             product = compile_product(**partial_inputs)
+            report["conformance_stages"] = dict(product.conformance_stages)
             if args.consumed_package:
                 # Only with a package, so every other report is unchanged.
                 report |= _composition(
@@ -2223,6 +2226,7 @@ def _package_build_command(args, reads: SourceReads) -> int:
             "consumed_packages": args.consumed_package
         }
         product = compile_product(**partial_inputs)
+        report["conformance_stages"] = dict(product.conformance_stages)
         report.update(
             _composition(
                 product.product_manifest["provenance"],

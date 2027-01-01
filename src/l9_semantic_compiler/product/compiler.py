@@ -63,7 +63,12 @@ from ..passes.behavior_contract import (
     IMPLEMENTED_RULES,
     resolve_behavior_contracts,
 )
-from ..passes.conformance import COMPILED, compile_conformance_stages
+from ..passes.closure import record_compilation
+from ..passes.conformance import (
+    COMPILED,
+    compile_conformance_stages,
+    stage_12_status,
+)
 from ..passes.decided_guard import (
     attested_behaviors,
     behavior_index,
@@ -1711,6 +1716,11 @@ class ProductBuild:
     # ProductManifest content; excluded from equality. ``resolved`` already reflects the blocking
     # stages.
     stage_qualification: Mapping[str, Any] = dataclass_field(
+        default_factory=dict, compare=False
+    )
+    # Stages 8 and 12: the status of each and every reason of a refusal. Evidence beside the manifest, which
+    # names a compilation only when there is one; excluded from equality.
+    conformance_stages: Mapping[str, Any] = dataclass_field(
         default_factory=dict, compare=False
     )
     # adapter_ref -> how the composition it declares was judged against the compiled packages given to this
@@ -4075,7 +4085,6 @@ def compile_product(
                 if conformance_applicable and profile_bindings is None
                 else None
             ),
-            "compilation": conformance_compilation.record,
             **(
                 {"resolved_profile_bindings": profile_bindings.resolved}
                 if profile_bindings is not None
@@ -4153,6 +4162,7 @@ def compile_product(
         # the original fail-closed rule.
         **({"unresolved_unknowns": unresolved_records} if unresolved_records else {}),
     }
+    record_compilation(manifest, conformance_compilation.record)
     manifest["manifest_digest"] = digest(manifest)
     workflow_ir: dict[str, Any] = {
         "schema": "l9.workflow-ir/v1",
@@ -4180,6 +4190,7 @@ def compile_product(
         target_contract_index_known=True,
         stage_verdicts=stage_verdicts,
         stage_qualification=stage_resolution.record(),
+        conformance_stages=conformance_compilation.record,
         pattern_obligations=topology_facts.pattern_obligations,
         provider_compatibility=topology_facts.provider_compatibility,
         topology_inputs_label=topology_inputs_label,
@@ -5365,10 +5376,7 @@ def compile_node(
     )
     # python-gate-node@1 final_conformance_is_required_before_generated_artifacts_count_as_realized:
     # without compiled Stage 12 conformance the package is built but never realized.
-    stage_12 = (
-        (product.product_manifest.get("conformance") or {}).get("compilation") or {}
-    ).get("conformance") or {}
-    conformance_status = str(stage_12.get("status"))
+    conformance_status = stage_12_status(product.conformance_stages)
     conformance_compiled = conformance_status == COMPILED
     inbound = payload["inbound"]
     sources, source_unknowns = authority_sources(
@@ -6953,6 +6961,11 @@ def write_pattern_obligations(build: ProductBuild, path) -> Path:
     return target
 
 
+# What Stages 8 and 12 came to, beside the manifest they belong to. Compiler-owned evidence, no canonical schema.
+CONFORMANCE_STAGES_FILE = "conformance-stages.yaml"
+_CONFORMANCE_STAGES_SCHEMA = "l9.semantic-compiler.conformance-stages/v1"
+
+
 def write_product_build(build: ProductBuild, output_dir="build/product"):
     out = Path(output_dir)
     out.mkdir(parents=True, exist_ok=True)
@@ -6961,6 +6974,12 @@ def write_product_build(build: ProductBuild, output_dir="build/product"):
         "repository-spec.ir.yaml": build.repository_ir,
         "workflow-spec.ir.yaml": build.workflow_ir,
         "product-manifest.yaml": build.product_manifest,
+        CONFORMANCE_STAGES_FILE: {
+            "schema": _CONFORMANCE_STAGES_SCHEMA,
+            "product_ref": build.product_manifest["product"]["id"],
+            "manifest_digest": build.product_manifest["manifest_digest"],
+            **build.conformance_stages,
+        },
     }
     paths = []
     for name, doc in files.items():

@@ -1524,6 +1524,7 @@ def test_the_commands_report_the_provider_result_only_under_the_gate(
         "unresolved_detail",
         "files",
         "stage_qualification",
+        "conformance_stages",
     }
     written = sorted(p.name for p in (tmp_path / "plain").iterdir())
     record = tmp_path / "pattern-obligations.yaml"

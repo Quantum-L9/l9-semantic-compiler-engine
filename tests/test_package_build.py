@@ -402,6 +402,7 @@ def test_the_lowered_workflow_is_held_beside_the_build_and_never_written(
     assert code == 0
     written = _tree(tmp_path / "build")
     assert sorted(p for p in written if p.startswith("product/")) == [
+        "product/conformance-stages.yaml",
         "product/product-manifest.yaml",
         "product/product-topology.ir.yaml",
         "product/repository-spec.ir.yaml",

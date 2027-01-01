@@ -1,0 +1,13 @@
+conformance:
+  cases:
+    required: 0
+    unresolved: 0
+  status: stage_12_not_compiled
+  unknowns: []
+fixtures:
+  case_count: 0
+  refusals: []
+  status: schema_unbound
+manifest_digest: sha256:1a637e786fee7f61062007c5fe48dac1e13a19212b41462389d4bacf972b9867
+product_ref: l9.content-to-record
+schema: l9.semantic-compiler.conformance-stages/v1
