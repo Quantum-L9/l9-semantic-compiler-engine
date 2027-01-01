@@ -167,6 +167,9 @@ own list are missing, among them Repo.mk, the validation command, the mission su
 
 Not in this lane: the gate of the ProductManifest does not see a collapsed identity either.
 
+The other side of this entry: the same contract forbids `string_equality_used_as_identity_equivalence`, so the entry is one reading and
+refuses nothing by itself (R36 in FOUNDATION-REQUESTS.md).
+
 ## Found on the way
 
 A `security` block that is a text ends in a traceback in `_missing_kind_declarations` (`product/compiler.py`), with and without

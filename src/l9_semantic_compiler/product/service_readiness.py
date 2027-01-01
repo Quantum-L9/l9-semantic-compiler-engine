@@ -157,12 +157,12 @@ def _equals(seen: ServiceEvidence, path: str, wanted: Any) -> dict[str, str]:
     )
 
 
-def _identities(seen: ServiceEvidence) -> dict[str, str | None]:
+def _identities(seen: ServiceEvidence) -> dict[Any, str | None]:
     """The identity each declared dimension names; None for one that names none anybody can read."""
-    found: dict[str, str | None] = {}
+    found: dict[Any, str | None] = {}
     for name, entry in _mapping(_at(seen.topology, "identity.dimensions")).items():
         named = _strings([_mapping(entry).get("identity_ref")])
-        found[str(name)] = named[0].strip() if named else None
+        found[name] = named[0].strip() if named else None
     return found
 
 
@@ -175,7 +175,9 @@ def _dimension(seen: ServiceEvidence, name: str) -> dict[str, str]:
         return _no(path, f"the product declares no {name} identity")
     if name == "product":
         return _yes(f"{path}: {ref}")
-    shared = sorted(n for n, other in identities.items() if n != name and other == ref)
+    shared = sorted(
+        str(n) for n, other in identities.items() if n != name and other == ref
+    )
     if shared:
         return _no(
             path,
@@ -199,18 +201,22 @@ def _not_collapsed(seen: ServiceEvidence) -> dict[str, str]:
         return _no(path, "the product declares no identity dimension")
     named = [ref for ref in identities.values() if ref is not None]
     same = [
-        n for n, ref in identities.items() if ref is not None and named.count(ref) > 1
+        str(n)
+        for n, ref in identities.items()
+        if ref is not None and named.count(ref) > 1
     ]
     if same:
         return _no(path, f"not each has an identity of its own: {', '.join(same)}")
-    nameless = [n for n, ref in identities.items() if ref is None]
+    nameless = [str(n) for n, ref in identities.items() if ref is None]
     if nameless:
         return _open(
             f"whether {', '.join(nameless)} has an identity of its own; the declaration names none "
             "that can be read",
             PRODUCT,
         )
-    return _yes(f"{path}: {', '.join(identities)}, each with an identity of its own")
+    return _yes(
+        f"{path}: {', '.join(map(str, identities))}, each with an identity of its own"
+    )
 
 
 def _identity_contract(seen: ServiceEvidence) -> dict[str, str]:
@@ -289,7 +295,7 @@ def _no_gate(seen: ServiceEvidence) -> dict[str, str]:
         ):
             return _no(
                 path,
-                "is not a list of texts, so it does not show that Gate is not in it",
+                "is not a list in which every entry names something, so it does not show that Gate is not in it",
             )
     return _yes("no Gate transport contract and no gate_action entry mode is declared")
 

@@ -11,7 +11,8 @@ keeps five lists apart, each with the coordinates of its entries:
 ``provider_gaps``       a port or adapter without a provider, or a required capability nobody provides
 
 A list that could not be computed says why and has no count. Then there is no total either, so ``0`` is
-only written when every list was looked at. One fact can stand in two lists: a port without a provider is
+only written when every list was looked at. ``unbound_operations`` then names what is known already, or says
+that nothing is, and is complete in neither case. One fact can stand in two lists: a port without a provider is
 a gap, and each of its operations is unbound.
 
 It is a report. It decides nothing, and it changes no file, status or exit code.
@@ -35,6 +36,8 @@ LISTS = (
     "provider_gaps",
 )
 STOPPED = "the command stopped before every pass ran"
+NONE_KNOWN = "no declared port realization says so of an operation; the others were not looked at"
+NOTHING_READ = "a declared port realization is refused, not current or not readable, so none was read"
 
 # The top-level blocks some pass of this compiler interprets. Any other declared block is reported, so a
 # block a later Foundation adds is never passed over in silence. tests/test_unrealized_block_lists.py compares
@@ -183,6 +186,37 @@ def _unavailable(realizations: Sequence[Mapping[str, Any]]) -> list[Mapping[str,
     return [r for r in realizations if r.get("unbound_operations")]
 
 
+def _unavailable_operations(
+    realizations: Sequence[Mapping[str, Any]],
+) -> list[dict[str, Any]]:
+    """Every operation a declared port realization answers as unavailable."""
+    return [
+        {
+            "operation": operation,
+            "port_ref": record["port_ref"],
+            "declared_at": _mapping(record.get("document")).get("path"),
+            "reason": record.get("reason"),
+        }
+        for record in _unavailable(realizations)
+        for operation in record["unbound_operations"]
+    ]
+
+
+def _known_unbound(
+    ir: Mapping[str, Any] | None, realizations: Sequence[Mapping[str, Any]] | None
+) -> dict[str, Any]:
+    """What is known of the unbound operations although the list is not computed."""
+    known = [
+        *(_open_by_kind(ir)["operation"] if ir is not None else ()),
+        *_unavailable_operations(realizations or ()),
+    ]
+    if not known:
+        return {"none_known": NOTHING_READ if realizations is None else NONE_KNOWN}
+    # What is known comes from the ImplementationIR alone then, and the list says so.
+    unread = {"realizations_not_read": NOTHING_READ} if realizations is None else {}
+    return {"complete": False, "known": known, **unread}
+
+
 def unrealized_declarations(
     *,
     command: str,
@@ -225,16 +259,7 @@ def unrealized_declarations(
             unavailable = _unavailable(realizations)
             lists["unbound_operations"] = [
                 *opened["operation"],
-                *(
-                    {
-                        "operation": operation,
-                        "port_ref": record["port_ref"],
-                        "declared_at": _mapping(record.get("document")).get("path"),
-                        "reason": record.get("reason"),
-                    }
-                    for record in unavailable
-                    for operation in record["unbound_operations"]
-                ),
+                *_unavailable_operations(realizations),
             ]
             lists["provider_gaps"] = [
                 *opened["provider"],
@@ -261,7 +286,15 @@ def unrealized_declarations(
         "schema": SCHEMA,
         "command": command,
         **{
-            name: {"computed": False, "reason": STOPPED}
+            name: {
+                "computed": False,
+                "reason": STOPPED,
+                **(
+                    _known_unbound(ir, realizations)
+                    if name == "unbound_operations"
+                    else {}
+                ),
+            }
             if entries is None
             else {"computed": True, "count": len(entries), "entries": entries}
             for name, entries in lists.items()

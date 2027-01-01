@@ -1560,7 +1560,12 @@ def compile_port_realizations(
     built: list[Realization] = []
     for name in declared["documents"]:
         raw = _inside(repo_root, name).read_bytes()
-        document = yaml.safe_load(raw)
+        try:
+            document = yaml.safe_load(raw)
+        except (yaml.YAMLError, ValueError) as exc:
+            # A date that does not exist is a ValueError.
+            problem = f"not readable as YAML: {' '.join(str(exc).split())}"
+            raise _refuse(str(name), [problem]) from exc
         digest = "sha256:" + hashlib.sha256(raw).hexdigest()
         try:
             form = (
