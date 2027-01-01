@@ -56,10 +56,14 @@ schema, then what is only reported. The order is a judgment about work, and no c
 | [R35](#r35-the-dialect-that-schemas-of-the-foundation-use) | The dialect that schemas of the Foundation use | nothing | admit, or a sentence | no |
 | [R36](#r36-two-identity-dimensions-with-one-identity) | Two identity dimensions with one identity | nothing | yes or no | no |
 | [R37](#r37-where-a-consequential-effect-states-its-four-obligations) | Where a consequential effect states its four obligations | four entries in the strict closure of every service with such an effect | one sentence for each | no |
+| [R38](#r38-a-service-with-a-port-that-is-not-proved-in-full) | A service with a port that is not proved in full | the birth of such a service | yes or no, twice | no |
+| [R39](#r39-what-an-authentication-contract-says) | What an authentication contract says | a proof of a handwritten sign-in, and one entry in the strict closure of every service | a form, or whose it is | no |
+| [R40](#r40-whether-a-product-may-leave-final-conformance-out) | Whether a product may leave final conformance out | how the field is to be read | yes or no | no |
 
 R17 to R35 were added after the audit (F290-1, F290-2). They come from older records of this repository and stand in the order in which they
 were found, not by what waits. The largest of them are R17 with R18, and R24. R36 came on 2027-01-01 from the audit F296,
-and R37 on the same day from the requirement list of #294.
+and R37 on the same day from the requirement list of #294. R38 to R40 came that day from the specification of what l9-conformance has to
+check before a service can be born.
 
 R1 and R2 help R6: a composition names its product. R3 needs R10 when several processes run one schedule.
 
@@ -761,6 +765,70 @@ R1 and R2 help R6: a composition names its product. R3 needs R10 when several pr
 - **Until then.** `--birth-ready` of a service lists the four as not decidable, with `Quantum-L9/.github` as the one who answers.
   For a service that declares no consequential operation they are listed as not applicable.
 - **Waits for it.** Those four entries.
+
+## R38. A service with a port that is not proved in full
+
+- **From:** [lanes/SERVICE-CONFORMANCE-SPEC.md](lanes/SERVICE-CONFORMANCE-SPEC.md), sections 4 and 7 (Q1, second part). R24 asks when a service is ready; this asks about its ports.
+- **The question.** May a service be born with a port nobody provides yet, or with a port proved only on a server the probe started?
+- **Admitted today.**
+  - `binding_catalog.yaml`, `l9.binding/python-http-service@1` rules:
+    "every_outbound_port_that_generated_behavior_calls_is_bound_or_generated_and_otherwise_the_surface_is_unresolved". An adapter that
+    answers every call as unavailable is bound. Nothing says whether that is enough.
+  - `technology_capabilities.yaml`, `capability_definitions.rules`: "in_memory_or_fake_store_evidence_never_satisfies_a_runtime_probe". A server
+    that a probe started is neither in memory nor fake, and it is not the one that will be deployed.
+  - The same file, D2-EVAL-09, for the provider of a datastore: a receipt is ignored when it "binds a different binding digest or
+    deployment profile", or when its server version is "different from the deployed server version". So the proof has to be of the same
+    version and deployment profile. Nothing says that it has to be the same server.
+  - The same file, for the compatibility of a provider: "runtime_qualification_is_not_an_admission_precondition: true". So a provider is
+    resolved without a proof at run time. Whether a service may be born without one is not said there.
+- **Why the compiler cannot decide it.** It sees that a port has an adapter. What has to be shown before a birth is the readiness of R24,
+  and no rule states it.
+- **Smallest answer.** Yes or no for each of the two.
+- **Example.** Open: a service whose mail port is declared with `l9.unbound-port/v1`. Open: a service whose store was proved on a PostgreSQL
+  server that ran for the proof alone.
+- **Until then.** A service with an unprovided port is built, and its package manifest names the port. l9-conformance lets no service pass,
+  because it has no evidence for any port.
+- **Waits for it.** The birth of such a service.
+
+## R39. What an authentication contract says
+
+- **From:** [lanes/SERVICE-CONFORMANCE-SPEC.md](lanes/SERVICE-CONFORMANCE-SPEC.md), sections 4.2 and 7 (Q5).
+- **The question.** In which form does an authentication contract say what a valid credential is, and name the paths that are public on
+  purpose? For the sign-in this binding generates, which paths those are is decided. Only the form is open.
+- **Admitted today.**
+  - `product_topology.schema.yaml`, semantic_rules:
+    "the_authentication_contract_of_a_product_of_kind_service_names_every_deliberately_public_path".
+  - `binding_catalog.yaml`, `l9.binding/python-http-service@1`, `authentication_boundary.open_paths`: "The health and the readiness path
+    only. The product's authentication contract names both as public, and until it does they are an unresolved obligation."
+  - The same binding, `authentication_boundary.verdict`: "That a true value means an authenticated
+    caller is stated by the authentication contract. The binding cannot judge it, and conformance with that contract stays an obligation of the
+    port."
+- **Why the compiler cannot decide it.** All three send the reader to the contract. It is a document of the product, no admitted schema gives
+  it a form, and so no program can read either statement in it.
+- **Smallest answer.** A form for the two statements, or one sentence that the form is the product's or this compiler's own.
+- **Example, if a form is given.** Valid: a contract that lists `/health` and `/ready` as public. Not valid: one that says in a paragraph that
+  "the usual paths are open".
+- **Until then.** `--birth-ready` of a service lists the public paths as not decidable, with the product as the one who answers. For a sign-in
+  that this compiler generates, its own declaration says what is valid. For a handwritten one nothing does.
+- **Waits for it.** An independent proof of a handwritten sign-in, and that entry.
+
+## R40. Whether a product may leave final conformance out
+
+- **From:** [lanes/SERVICE-CONFORMANCE-SPEC.md](lanes/SERVICE-CONFORMANCE-SPEC.md), section 7 (Q8).
+- **The question.** May a product leave `final_conformance_required` out, or set it to `false`, when its archetype requires conformance
+  classes?
+- **Admitted today.**
+  - `product_topology.schema.yaml`, `conformance.fields`: "final_conformance_required: boolean". It is not among the required fields, and no rule
+    gives its absence a meaning.
+  - `service_archetypes.yaml`, `l9.service-archetype/standalone-service@1`, requires.conformance_classes: "core" and "runtime".
+  - `binding_catalog.yaml`, `l9.binding/python-http-service@1` rules:
+    "final_conformance_is_required_before_generated_artifacts_count_as_realized".
+  - `compilation_profiles.yaml`, stage 15 `target_artifacts`, `validation`: "final_conformance_required: true". `vocabulary.yaml` has the
+    same for that stage. It names no exception for a product that says otherwise, and it does not mention the field of the product.
+- **Why the compiler cannot decide it.** The stage, the archetype and the binding all ask for conformance, and the product has a field of
+  the same name that may be `false`. No rule says which of them prevails.
+- **Smallest answer.** Yes or no. If no, whether that holds for every kind whose archetype requires classes.
+- **Waits for it.** How the field is to be read.
 
 ## What the compiler already assumes without saying so
 

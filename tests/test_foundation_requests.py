@@ -66,3 +66,35 @@ def test_a_row_that_names_its_owner_before_its_last_cell_is_accounted_for(record
     name = "-".join(Path(record).name.split("-")[:2])
     listed = LISTED.read_text()
     assert name in listed and row.strip("`*") in listed, found
+
+
+@pytest.mark.parametrize(
+    ("request_id", "rule"),
+    [
+        # A receipt of a server with another version or deployment profile than the deployed one is ignored.
+        ("R38", "D2-EVAL-09"),
+        # The binding says which two paths the authentication contract has to name.
+        ("R39", "open_paths"),
+        # Stage 15 of the compilation says final_conformance_required: true.
+        ("R40", "compilation_profiles.yaml"),
+    ],
+)
+def test_a_request_names_the_admitted_rule_nearest_to_its_question(request_id, rule):
+    """Audit F299-1. Without it the Foundation is asked as if it had said nothing."""
+    (entry,) = [
+        part
+        for part in LISTED.read_text().split("\n## ")
+        if part.startswith(f"{request_id}. ")
+    ]
+    assert rule in entry
+
+
+def test_the_profile_of_a_consumed_package_is_not_said_to_cover_every_dependency():
+    """Audit F299-2. core@2 covers one of the five admitted archetypes of a dependency."""
+    spec = LISTED.parent / "lanes/SERVICE-CONFORMANCE-SPEC.md"
+    (row,) = [
+        line
+        for line in spec.read_text().splitlines()
+        if "each consumed package born first" in line
+    ]
+    assert "semantic-subsystem@1" in row
