@@ -21,6 +21,7 @@ from test_product import _canonical_authority_store
 from l9_semantic_compiler.cli import main
 from l9_semantic_compiler.engine import partial_output
 from l9_semantic_compiler.engine.partial_output import (
+    PARTIAL_SCHEMA,
     clear_partial_output,
     write_partial_output,
 )
@@ -131,6 +132,24 @@ def _a_link(out: Path) -> None:
     (out / "partial").symlink_to(elsewhere / "partial", target_is_directory=True)
 
 
+def _a_link_to_a_listing(out: Path) -> None:
+    """The listing of another partial output, and a file here with a name it lists."""
+    elsewhere = out.parent / "elsewhere"
+    write_partial_output(elsewhere, document={}, model={}, modules={"m.partial": b"x"})
+    (out / "partial").mkdir()
+    (out / "partial/m.partial").write_text("mine")
+    (out / "partial/partial-build.yaml").symlink_to(
+        elsewhere / "partial/partial-build.yaml"
+    )
+
+
+def _a_listing_whose_paths_are_no_text(out: Path) -> None:
+    (out / "partial").mkdir()
+    (out / "partial/partial-build.yaml").write_text(
+        yaml.safe_dump({"schema": PARTIAL_SCHEMA, "files": [{"path": 3}]})
+    )
+
+
 def _a_folder_with_the_name_of_the_model(out: Path) -> None:
     (out / "partial/product-model.partial.yaml").mkdir(parents=True)
 
@@ -148,12 +167,25 @@ def _a_link_within(out: Path) -> None:
     )
 
 
-ALWAYS_NAMED = (_a_file, _a_listing_cut_short, _someone_elses_listing, _a_link)
+def _a_file_named_behavior(out: Path) -> None:
+    (out / "partial").mkdir()
+    (out / "partial/behavior").write_text("mine")
+
+
+ALWAYS_NAMED = (
+    _a_file,
+    _a_listing_cut_short,
+    _a_listing_whose_paths_are_no_text,
+    _someone_elses_listing,
+    _a_link,
+    _a_link_to_a_listing,
+)
 # Only in the way of a partial output, so a sound build has nothing to say of it.
 NAMED_WHEN_REFUSED = (
     _a_folder_with_the_name_of_the_model,
     _someone_elses_model,
     _a_link_within,
+    _a_file_named_behavior,
 )
 every_obstacle = pytest.mark.parametrize(
     "obstacle",
@@ -242,6 +274,32 @@ def test_what_lies_beside_an_own_partial_output_stays_when_it_is_cleared(tmp_pat
     (tmp_path / "partial/notes.txt").write_text("mine")
     clear_partial_output(tmp_path)
     assert _tree(tmp_path) == {"partial": None, "partial/notes.txt": b"mine"}
+
+
+def test_a_partial_output_that_cannot_be_removed_does_not_end_the_build(
+    tmp_path, monkeypatch
+):
+    write_partial_output(tmp_path, document={}, model={}, modules={"a": b"x"})
+    held = _tree(tmp_path)
+
+    def denied(self: Path, missing_ok: bool = False) -> None:
+        raise PermissionError(13, "Permission denied", str(self))
+
+    monkeypatch.setattr(Path, "unlink", denied)
+    clear_partial_output(tmp_path)
+    assert _tree(tmp_path) == held
+
+
+def test_a_file_in_the_place_of_a_folder_is_seen_before_anything_is_written(
+    tmp_path, monkeypatch
+):
+    _a_file_named_behavior(tmp_path)
+    monkeypatch.setattr(partial_output, "atomic_write_if_changed_text", pytest.fail)
+    modules = {"behavior/a.py.partial": b"x"}
+    with pytest.raises(partial_output.PartialOutputObstructed) as caught:
+        write_partial_output(tmp_path, document={}, model={}, modules=modules)
+    place = tmp_path / "partial/behavior/a.py.partial"
+    assert caught.value.diagnostics["path"] == str(place)
 
 
 def test_a_write_that_fails_half_way_leaves_nothing_and_says_so(tmp_path, monkeypatch):
