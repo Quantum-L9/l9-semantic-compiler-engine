@@ -35,8 +35,8 @@ Consumer-visible changes:
   `main` before is stale until `port-realize` writes it again.
 - **Refused:** a generated Node action whose request contract is not stated by exactly one complete structure document among
   the declared sources (#280, ADR-0039). The handler now checks each request against that contract before the behavior runs.
-- **Refused:** an adapter or the implementation of an inbound port whose every method only raises (#285, ADR-0039). A port
-  without a provider is declared with `l9.unbound-port/v1`.
+- **Refused:** an adapter or the implementation of an inbound port whose every method only raises (#285, ADR-0039). An
+  outbound port that nobody provides yet can be declared with `l9.unbound-port/v1`; an inbound one cannot.
 - **Refused:** consumed packages that do not fit together (#287, ADR-0042): one import or distribution name twice, one package in
   two builds, and two providers of one required contract when no declaration says which is meant.
 - **Refused:** the package of a product that is named only with `invoke` or only with `provide_to` (#292).

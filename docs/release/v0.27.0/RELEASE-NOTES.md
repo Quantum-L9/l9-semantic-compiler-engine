@@ -58,12 +58,30 @@ This concerns every kind of product. No other case is known.
 
 | Who | Refused | What to do |
 |---|---|---|
-| A node with generated behavior (#280) | `node-build` refuses a generated action when no declared source, or more than one, states its request contract, or when that document is invalid or leaves something unresolved | state each request contract in one complete `l9.structural-requirements-ir/v1` document, declare the file under `source_surfaces.authoritative` of the RepositorySpec, and run `product-lock` again |
-| Any product with an adapter or an inbound port whose every method only raises (#285) | it counts as unresolved, and the build that needs it is refused. Code that can answer in any way this check cannot rule out is accepted as before | write the implementation, or declare that the port has no provider yet with `l9.unbound-port/v1` |
-| A product that consumes packages (#287) | two packages with one import name or one distribution name; one package in two builds; two packages that provide one required contract, when no declaration says which is meant | name one of the packages differently; compile both consumers against one build; let the `composition` of the adapter name the product, or require the two under two capabilities |
+| A node with generated behavior (#280) | `node-build` refuses a generated action when no declared source, or more than one, states its request contract, or when that document is invalid or leaves something unresolved | state each request contract in one complete `l9.structural-requirements-ir/v1` document, declare the file under `source_surfaces.authoritative` of the RepositorySpec, and run `product-lock` again: the lock that 0.26.0 derived does not pin the schema of that document |
+| Any product with an adapter or an inbound port whose every method only raises (#285) | it counts as unresolved, and the build that needs it is refused. Code that can answer in any way this check cannot rule out is accepted as before | write the implementation. For an outbound port, and only for one, the product can declare that nobody provides it yet: see below |
+| A product that consumes packages (#287) | two packages with one import name or one distribution name; one package in two builds; two packages that provide one required contract, when no declaration says which is meant | one name twice: the owner of one package renames it. Two builds: compile every consumer of the shared package against the same build of it. Two providers: consume one of the two products only, or see below |
 | A product that consumes packages (#292) | the package of a product it names only with `invoke` or only with `provide_to` | do not pass that package: an `invoke` is a remote call, and `provide_to` says who may use this product. When the package does run inside the product, declare `compose` |
 | A RepositorySpec with `projection_compilation: {status: declared}` and no output (#278) | `repo-contracts`, with and without `--check`, exits 2. It still writes or compares the documents | name the outputs, or state that none is declared |
 | A service with a `uv.lock` or a `deployment` block (#273) | `birth-closure` refuses what it cannot use | see below |
+
+**An outbound port that nobody provides yet (#285).** `port-realize` writes a whole file and never replaces one it did not
+generate. So the placeholder has to go first:
+
+1. Give the adapter a file of its own. Bind it as `implementation_ref` of the port and of its adapter, which stands under
+   `adapters.outbound`, and as `call` of its object in `node_runtime`, when the product has one. Update the digest of the
+   topology in the RepositorySpec.
+2. Delete the placeholder. No file may stand at the new path.
+3. Write a document with `schema: l9.unbound-port/v1`, `port_ref`, `implementation_ref` and `reason`, and list its path under
+   `port_realizations.documents` of the RepositorySpec, beside `schema: l9.port-realizations/v1`.
+4. Run `port-realize`, commit what it writes, and build. A call of the port is then answered as unavailable.
+
+For an inbound port `port-realize` refuses such a document. It needs an implementation.
+
+**Two providers of one contract (#287).** A service whose adapter is generated names the product it means in the `composition`
+of that adapter. A product that writes its adapters itself has no field for it. It can consume both packages only when each
+provides the contract under a capability of its own, and the product requires both capabilities. That is a change of one of the
+two packages, not only of the product that consumes them.
 
 A consumed package whose evidence is missing or cannot be read is refused by name (#289). 0.26.0 ended there with a traceback.
 
