@@ -63,6 +63,13 @@ Everything above is in a released version. What follows belongs to the section o
   the value that was meant.
 - A date without quotes that ended a build in a traceback is refused by name (`INVALID_SPEC`), with its place and what
   to write. Where a date was accepted in another declaration, such as `ownership.decided`, it still is.
+- **Refused: a `uv.lock` that holds a declared dependency outside its range**, for a node and for a service. Names alone were
+  compared, so an old lock went into the image unnoticed. The refusal names the requirement and the locked version.
+  - To repair it, lock again and commit the lock. If `override-dependencies` of `uv` locks that version on purpose, declare the
+    range the product runs with.
+  - A lock that was made without a declared extra is refused too, and a requirement whose marker depends on the machine when no
+    version in the lock fits it.
+  - With a lock that fits, nothing changes.
 - **Every product gets a new manifest digest.** The product manifest no longer has `conformance.compilation` while no
   conformance was compiled. It held null digests in a form that the admitted schema does not have.
   - The status and the reasons of both stages are in `conformance-stages.yaml` beside the manifest, and in the output of
