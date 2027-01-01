@@ -49,6 +49,9 @@ Consumer-visible changes:
 - `package-build --stage-store` records the package, and `birth-closure --stage-store` uses it in place of building it again
   (#291, ADR-0043). A record that is stale, damaged, partial or of another product is refused,
   and so is one that another working copy of the compiler made or that has no digest of it (#295).
+- `birth-closure --birth-ready` of a service lists every requirement the admitted rules state for it as fulfilled, missing or not
+  decidable (#294, ADR-0044). It still exits 2 and writes no closure, because no admitted rule says when a service is ready.
+- A recorded stage counts source in a folder named `__pycache__`, and a damaged store is refused with the file to remove (#294).
 - `--version` prints the version and a digest over the code and packaged data of the compiler, and the five build commands print
   the digest as `compiler_source` (#295, ADR-0045). No file of a build names it.
 - The five build commands refuse a damaged installation of the compiler before they write or clear anything, so the output of

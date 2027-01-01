@@ -4,12 +4,12 @@ v0.27.0 is a minor release (SCE-FULL-PRODUCT-REALIZATION-01; see `RELEASE-NOTES.
 three places: `pyproject.toml`, `uv.lock` and `SemanticCompiler.version` (`src/l9_semantic_compiler/engine/compiler.py`).
 
 Every artifact embeds the compiler version, so every digest pinned over such an artifact moves. The authority pin is
-unchanged. Base: `444ef7c7` (#295), at `0.26.0`. The first restamp was made on `4828e6a3` (#274). Since then only #285 moved a
+unchanged. Base: `23b97dfa` (#294), at `0.26.0`. The first restamp was made on `4828e6a3` (#274). Since then only #285 moved a
 pinned digest: a generated Node carries `py.typed`, so `closure.json` and the Node manifest were recorded again.
 
 ## 1. Proof
 
-- **Every leaf of the Node birth closure compared**, base `444ef7c7` against the restamp. Only the version fields and digests
+- **Every leaf of the Node birth closure compared**, base `23b97dfa` against the restamp. Only the version fields and digests
   derived from them differ: closure.json 6 of 44, conformance-ir.json 5 of 610, fixture-ir.json 3 of 7109, suite cases 1 of
   6813, the Node receipt 6 of 29, birth requirements 1 of 47. The other suite files are identical.
 - **The State specimen** was compared leaf by leaf on the first base, `4828e6a3`, and not again: ImplementationIR 3 of 186,

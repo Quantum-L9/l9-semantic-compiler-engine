@@ -42,6 +42,7 @@ refuses products that 0.26.0 built. Section 3 names the cases.
 | #289 | `implementation-build` and `node-build` take `--consumed-package`. |
 | #291 | `birth-closure` takes the package that `package-build` recorded, with `--stage-store` (ADR-0043). |
 | #292, #293 | A package is judged by the relation the product declares, and the output says what was consumed. |
+| #294 | `birth-closure --birth-ready` of a service lists what it still has to fulfil, and still refuses it (ADR-0044). |
 | #295 | The output names the source of the compiler, so two working copies of one version are told apart (ADR-0045). |
 
 #275 runs the acceptance on PostgreSQL in the nightly suite. #281 and #288 change tests only. #271, #279, #282 and #290 are
@@ -99,10 +100,19 @@ checking it. Now a request that the contract refuses is answered as `invalid_req
   package prints `consumed_products`: the relations, the target binding and the kind of each (#292). A kind reads `not_stated`
   when the catalog states no single one, and `not_readable` when the catalog cannot be read (#293).
 - The five build commands print `compiler_source`, a digest over the code and the packaged data of the installed compiler, and
-  `--version` prints version and digest (#295). These do not print it: a refusal from before the product model, every refusal
-  of `product-build` and `birth-closure`, and `node-build --birth-ready`. No file of a build names the digest.
+  `--version` prints version and digest (#295). These do not print it: a refusal from before the product model, every
+  typed refusal of `product-build`, every refusal of `birth-closure`, and `node-build --birth-ready`. An unresolved product also
+  ends `product-build` with exit 2, and that report has the digest. No file of a build names the digest.
 - `birth-closure --stage-store` takes a recorded package only from the same source of the compiler (#295). A record of another
   one, or a record without this digest, is refused as `predecessor_stale`. Run `package-build --stage-store` again.
+- `birth-closure --birth-ready` of a service still exits 2 and writes no closure, as in 0.26.0, but it now says what is open
+  (#294). `diagnostics.birth_ready` lists every requirement the admitted rules state for a service: `fulfilled` with its
+  evidence, `missing` with the field or artifact, or `not_decidable` with the question and who answers it. What this compiler
+  itself asks of a birth package is a list of its own. A service is refused even when nothing is missing, because no admitted
+  rule says when one is ready. The last refusal says so, with the code 0.26.0 used. Who reads only the exit code or that code
+  sees no difference; who reads `diagnostics.refusals` gets more entries.
+- A recorded stage also counts source in a folder named `__pycache__`; only bytecode is left out. Recording over a damaged
+  store is refused and names the file to remove (#294).
 - More refused builds print `unrealized_declarations` than before #295: those with a refused composition, a target binding that
   does not apply, or an unknown that blocks the stage. A list that nobody computed says so.
 - On a damaged installation, where a file of the compiler cannot be read, these five commands exit 2 and name the file before
@@ -162,7 +172,8 @@ Who generated a store from `main` before #283 runs `port-realize --check` again:
 
 - Changing the schema of a store that holds data.
 - A provider besides PostgreSQL, and any adapter to a provider of something else than storage and sign-in.
-- `--birth-ready` for a service.
+- A service that `--birth-ready` accepts. It says what is open and refuses, because no admitted rule says when a service is
+  ready (ADR-0044).
 - A consumed package in the contracts of `repo-contracts` or in the closure of a node. Both commands refuse
   `--consumed-package` by name instead of ignoring it (#289).
 - A way for a dependency to say which of two providers of one contract it means. The Foundation has no field for it (ADR-0042).
