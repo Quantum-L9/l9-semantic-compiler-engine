@@ -22,6 +22,7 @@ Proposed. Source: campaign SCE-FULL-PRODUCT-REALIZATION-01, 2026-12-29. Closes S
    `gate_action` entry mode is exposure for every kind but a Node.
 5. **The documents name the entrypoint**, or say that it is open.
 6. **`--birth-ready` stays undefined for a service.** Its image, deployment files and runtime evidence have no writer here.
+   Superseded by ADR-0044: the mode lists what the admitted rules ask of a service, and stays refused.
 
 ## Not here
 
