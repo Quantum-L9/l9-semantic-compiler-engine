@@ -141,7 +141,6 @@ from .rehearsal import (
 )
 from .service_lock import (
     LOCK_FIELD,
-    generated_artifacts,
     generated_emission,
     lock_refusals,
 )
@@ -502,7 +501,7 @@ def _subject(
 ) -> tuple[DependencySubject | None, list[dict[str, str]]]:
     """The subject, refused unless its product files are exactly those of *revision*."""
     emission = package.manifest["emission"]
-    planned = {str(a["path"]) for a in generated_artifacts(emission)}
+    planned = {str(a["path"]) for a in emission["artifacts"]}
     provenanced = (
         product_authored_records(
             repository,
@@ -1278,10 +1277,7 @@ def compile_dependency_conformance(
     }
     if strict:
         result.birth_ready = verify_package_birth_ready(
-            package_manifest={
-                **result.package.manifest,
-                "emission": generated_emission(result.package.manifest["emission"]),
-            },
+            package_manifest=result.package.manifest,
             birth_files=birth_files,
             birth_unknowns=birth_unknowns,
             topology=topology,
