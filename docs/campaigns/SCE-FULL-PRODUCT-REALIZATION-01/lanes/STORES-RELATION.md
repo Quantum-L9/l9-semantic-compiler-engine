@@ -58,7 +58,7 @@ Run on 2026-12-31 and 2027-01-01, on main `c0f6413f`. Tests are in `tests/test_c
 
 | AC | Shown by |
 | --- | --- |
-| The defect | On main, before the change: `product-build`, `package-build` and `birth-closure` of a product that names the provider with `invoke` alone, and with `provide_to` alone, end with exit 0 |
+| The defect | On main `8306225a`, before the change: `product-build`, `package-build` and `birth-closure` of a product that names the provider with `invoke` alone, and with `provide_to` alone, end with exit 0 |
 | AC-1 | `test_a_product_named_for_no_local_use_gives_no_package`: three sets of relations in five commands. Without the package the same product builds |
 | AC-2 | `test_every_other_relation_builds_and_the_output_names_it`: six sets of relations in five commands |
 | AC-3 | Packages and closures of a chain of three, a chain of six and a shared dependency: 145 files, the same bytes from the compiler of main and from this one. No file of a build holds the new key |
