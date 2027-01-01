@@ -56,6 +56,7 @@ def test_a_text_that_is_no_version_is_equal_to_nothing_else(text):
     assert same_version(text, text)
     assert not same_version(text, "1.0")
     assert not same_version(text, "1")
+    assert not same_version(text, f"{text}?")
 
 
 def test_a_number_python_does_not_convert_is_compared():
