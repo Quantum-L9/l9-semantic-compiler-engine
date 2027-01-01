@@ -43,6 +43,7 @@ from .implementation import (
     realization_blockers,
 )
 from .node_birth import ASGI_FACTORY, resolve_node_runtime, runtime_seeds
+from .port_realization import Realization
 from .python_dependency import PackageHost, layout_module, package_directory
 from .python_node import (
     _assign,
@@ -57,6 +58,7 @@ from .python_node import (
     binding_text_digest,
     object_construction,
 )
+from .sign_in_ports import SIGN_IN_PORTS, sign_in_ports
 
 HTTP_SERVICE_BINDING = "l9.binding/python-http-service@1"
 HTTP_SERVICE_TARGET = "python-http-service"
@@ -261,6 +263,7 @@ def http_service_host(
     repository: Mapping[str, Any],
     repo_root: Path,
     compositions: Mapping[str, Composed] | None = None,
+    realizations: Sequence[Realization] = (),
 ) -> PackageHost:
     """The HTTP side of the product *ir* was lowered from, for the shared package emission."""
 
@@ -300,6 +303,14 @@ def http_service_host(
             payload["import_package"], payload["layout"]["package_dir"]
         )
         owner = (manifest.get("identity") or {}).get("semantic_owner")
+        asked, undetermined = sign_in_ports(
+            authentication=authentication,
+            contracts=contracts,
+            behaviors=[b["contract"] for b in behaviors],
+            realizations=realizations,
+            composed=list(generated),
+            runtime=runtime,
+        )
         declared = manifest.get("runtime") or {}
         packaging = repository.get("packaging") or {}
         unresolved = [
@@ -347,6 +358,10 @@ def http_service_host(
                 if packaging.get("runtime_dependencies")
                 else [_open("asgi_server", "no_runtime_dependency_is_declared", owner)]
             ),
+            *(
+                _open(SIGN_IN_PORTS, item.pop("reason"), owner, **item)
+                for item in undetermined
+            ),
         ]
         for behavior in behaviors:
             # A route, not an export of the package.
@@ -368,6 +383,7 @@ def http_service_host(
             "runtime": runtime,
             "entrypoint_seeds": runtime_seeds(runtime),
             "host_unresolved": unresolved,
+            SIGN_IN_PORTS: asked,
             "generated_adapters": [
                 {**a, "path": f"{directory}/{a['module']}.py"}
                 for a in generated.values()
