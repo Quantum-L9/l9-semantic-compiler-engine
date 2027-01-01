@@ -27,8 +27,10 @@ No product build reaches `compiled` today. There never was a compilation to reco
 - `passes/closure.py`, `record_compilation`: the only place that writes `conformance.compilation`, and only for two compiled stages.
 - `product/compiler.py`: `ProductBuild.conformance_stages` holds both stages. `write_product_build` writes them to
   **`conformance-stages.yaml`**, with the product and the digest of the manifest they belong to.
-- `cli.py`: `product-build`, `implementation-build`, `node-build` and `package-build` print `conformance_stages`, also in a refusal
-  from the moment there is a product model.
+- `cli.py`: `product-build`, `implementation-build`, `node-build` and `package-build` print `conformance_stages`. A refusal prints it
+  too, **once there is a product model**. A refused behavior contract still has one, made over the refused contracts. A refusal before that names
+  no stage in any of the four commands: a lock outside the source root, a missing input file, a refused composition or consumed package, or a
+  refused contract under a candidate authority.
 - `product/partial_build.py`, `engine/partial_output.py`: a partial output holds the manifest too. It gets the same record as
   **`partial/conformance-stages.partial.yaml`**, listed with its digest in `partial-build.yaml` (audit finding F300-1).
 
@@ -61,6 +63,10 @@ its closure digest is the same. `manifest_closure_violations` names both things 
 - **Refused builds:** the record and the report are checked for a service and a dependency with one refused behavior contract through all four
   build commands, and the report for a refusal without a partial output. Each of the three places that say it was taken out once and a test
   failed.
+- **Every refusal (audit finding F300-2):** 746 refusals of the four commands were recorded, from 104 test modules and at every place where one
+  of them refuses. Each with a product model names both stages. One has a model and names none: a missing lock, which leaves an empty model.
+  Compared with the head before (`af45965`), exit codes and everything else a refusal prints are the same. Both stages are new in `product-build`,
+  and in `node-build --birth-ready` with a refused contract.
 - **Older manifest:** a build that is handed the nested form lowers it, and the rules name what it lacks.
 
 ## Changelog

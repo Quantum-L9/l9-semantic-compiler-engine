@@ -1285,6 +1285,7 @@ def _main(argv, reads):
     if args.cmd == "product-build":
         clear_partial_output(Path(args.output_dir))
         partial_inputs: dict | None = None
+        b = None
         try:
             topology_inputs = _topology_inputs(args)
             _rebase_on_source_root(args)
@@ -1304,7 +1305,9 @@ def _main(argv, reads):
                 write_pattern_obligations(b, args.pattern_obligations_out)
         except SemanticCompilerError as exc:
             refused = _refusal(exc)
-            refused |= _partial(args, Path(args.output_dir), refused, partial_inputs)
+            refused |= _left_open(
+                args, Path(args.output_dir), refused, partial_inputs, b
+            )
             print(yaml.safe_dump(refused, sort_keys=True))
             return 2
         report = {
@@ -2107,10 +2110,12 @@ def _left_open(
     input file, which implementation-build only notices beside the empty model it got without the file.
 
     Beside the declarations stands which compiler refused, as in the report of a build that succeeds.
+
+    Whenever there is a model, both conformance stages are named. Two commands say nothing else of it:
+    product-build never reported the declarations, and what a refused claim of birth readiness prints is
+    judged by its own reader.
     """
-    if getattr(args, "birth_ready", False):
-        # What a refused claim of birth readiness prints is judged by its own reader.
-        return _partial(args, out, refusal, inputs, product, built)
+    stages_only = args.cmd == "product-build" or getattr(args, "birth_ready", False)
     model = product
     diagnostics = refusal["diagnostics"]
     if (
@@ -2122,6 +2127,8 @@ def _left_open(
         try:
             model = compile_product(**inputs, over_refused_behavior=True)
         except SemanticCompilerError:
+            if stages_only:
+                return {}
             return {
                 "compiler_source": compiler_source_digest(),
                 "unrealized_declarations": _nothing_computed(args.cmd, inputs),
@@ -2133,8 +2140,9 @@ def _left_open(
         and not {"missing", "inputs"} <= diagnostics.keys()
     ):
         left["conformance_stages"] = dict(model.conformance_stages)
-        left["compiler_source"] = compiler_source_digest()
-        if "unrealized_declarations" not in refusal:
+        if not stages_only:
+            left["compiler_source"] = compiler_source_digest()
+        if not stages_only and "unrealized_declarations" not in refusal:
             left["unrealized_declarations"] = _unrealized(
                 args, model, built, None, inputs["repository_path"]
             )

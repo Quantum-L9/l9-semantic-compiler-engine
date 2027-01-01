@@ -354,6 +354,46 @@ def test_a_refusal_after_the_product_was_compiled_says_both_stages(
     assert report["conformance_stages"]["fixtures"]["status"] == SCHEMA_UNBOUND
 
 
+@pytest.mark.parametrize("command", ["product-build", "node-build"])
+def test_nothing_but_both_stages_is_added_where_a_partial_output_is_obstructed(
+    half_refused, tmp_path, capsys, command
+):
+    """product-build, and node-build that claims birth readiness, never reported the open declarations."""
+    (tmp_path / "out").mkdir()
+    (tmp_path / "out/partial").write_text("not a partial output")
+    argv = [command, *half_refused["service"], "--output-dir", str(tmp_path / "out")]
+    if command == "node-build":
+        # A birth-ready claim takes no consumed package.
+        at = argv.index("--consumed-package")
+        argv[at : at + 2] = ["--birth-ready", "--source-revision", "a" * 40]
+    capsys.readouterr()
+    assert main(argv) == 2
+    report = yaml.safe_load(capsys.readouterr().out)
+    assert "behavior_contracts" in report["diagnostics"]
+    assert set(report) == {
+        "status",
+        "typed_failure",
+        "message",
+        "diagnostics",
+        "partial_obstacle",
+        "conformance_stages",
+    }
+    assert report["conformance_stages"]["fixtures"]["status"] == SCHEMA_UNBOUND
+
+
+@pytest.mark.parametrize("command", ["product-build", "package-build"])
+def test_a_refusal_before_there_is_a_model_names_no_stage(
+    roots, tmp_path, capsys, command
+):
+    lock = tmp_path / "elsewhere.yaml"
+    lock.write_bytes((roots["dependency"] / "semantics.lock.yaml").read_bytes())
+    argv = [command, "--source-root", str(roots["dependency"])]
+    argv += ["--output-dir", str(tmp_path / "out"), "--authority-lock", str(lock)]
+    capsys.readouterr()
+    assert main(argv) == 2
+    assert "conformance_stages" not in yaml.safe_load(capsys.readouterr().out)
+
+
 # ── an older manifest ────────────────────────────────────────────────────────
 
 
