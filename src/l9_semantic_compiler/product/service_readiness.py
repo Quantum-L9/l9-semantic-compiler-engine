@@ -14,6 +14,7 @@ state that says ready, whatever the verdicts are.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
@@ -23,6 +24,8 @@ from ..passes.birth_ready import (
     is_externally_owned,
     verify_package_birth_ready,
 )
+from ..passes.declared_shapes import says_nothing
+from ..passes.node_deploy import ASGI_SERVER_MODULE
 from ..passes.python_dependency import SURFACE_MAP
 
 SERVICE_REQUIREMENTS_SCHEMA = "l9.semantic-compiler.service-requirements/v1"
@@ -48,6 +51,8 @@ _ARCHETYPE = "service_archetypes.yaml#l9.service-archetype/standalone-service@1"
 _KIND_RULE = "architecture_rules.yaml#l9.arch-rule/product-kind-service@1"
 _EFFECT_RULE = "architecture_rules.yaml#l9.arch-rule/consequential-capability@1"
 _TOPOLOGY = "product_topology.schema.yaml#semantic_rules"
+_CONTRACT = "contracts.yaml#l9.contract/product-kind@1.guarantees"
+_VOCABULARY = "vocabulary.yaml#direct_service_invocation.rules"
 _BINDING = f"binding_catalog.yaml#{HTTP_SERVICE_BINDING}"
 _GATE = "product_manifest.schema.yaml#resolved_manifest_gate"
 GATE_PREDICATES = (
@@ -91,6 +96,8 @@ class ServiceEvidence:
     closure: Mapping[str, Any] | None = None
     birth_files: Mapping[str, bytes] | None = None
     birth_unknowns: Sequence[Mapping[str, Any]] = ()
+    # The declared runtime dependencies when none of them is a server this compiler knows.
+    no_known_server_in: Sequence[str] = ()
     # Rules of the kind the authority lock states: one this table does not name is listed as undecided.
     admitted_rules: Iterable[str] = field(default_factory=tuple)
 
@@ -108,6 +115,20 @@ def _at(document: Any, path: str) -> Any:
     for step in path.split("."):
         document = _mapping(document).get(step)
     return document
+
+
+def _unreadable(seen: ServiceEvidence, *paths: str) -> dict[str, str] | None:
+    """Missing, with the first section of *paths* that says something nobody can read; None when all can be."""
+    for path in paths:
+        steps = path.split(".")
+        for depth in range(1, len(steps) + 1):
+            name = ".".join(steps[:depth])
+            value = _at(seen.topology, name)
+            if not says_nothing(value) and not isinstance(value, Mapping):
+                return _no(
+                    name, "is not a mapping, so it does not show what it leaves out"
+                )
+    return None
 
 
 def _yes(evidence: str) -> dict[str, str]:
@@ -131,12 +152,40 @@ def _equals(seen: ServiceEvidence, path: str, wanted: Any) -> dict[str, str]:
     )
 
 
+def _sharing(seen: ServiceEvidence, name: str) -> list[str]:
+    """The other dimensions that name the identity of dimension *name*."""
+    dimensions = _mapping(_at(seen.topology, "identity.dimensions"))
+    refs = {n: _mapping(d).get("identity_ref") for n, d in dimensions.items()}
+    return sorted(str(n) for n in refs if n != name and refs[n] == refs.get(name))
+
+
 def _dimension(seen: ServiceEvidence, name: str) -> dict[str, str]:
+    """The declared identity of one dimension. But for the product's own, one that another has is none."""
     path = f"identity.dimensions.{name}.identity_ref"
     ref = _at(seen.topology, path)
-    if isinstance(ref, str) and ref.strip():
-        return _yes(f"{path}: {ref}")
-    return _no(path, f"the product declares no {name} identity")
+    if not isinstance(ref, str) or not ref.strip():
+        return _no(path, f"the product declares no {name} identity")
+    shared = _sharing(seen, name) if name != "product" else []
+    if shared:
+        return _no(
+            path,
+            f"{ref} is the {', '.join(shared)} identity too, and no one of its own",
+        )
+    return _yes(f"{path}: {ref}")
+
+
+def _not_collapsed(seen: ServiceEvidence) -> dict[str, str]:
+    path = "identity.dimensions"
+    unreadable = _unreadable(seen, path)
+    if unreadable:
+        return unreadable
+    names = [str(n) for n in _mapping(_at(seen.topology, path))]
+    same = [n for n in names if _sharing(seen, n)]
+    if same:
+        return _no(path, f"not each has an identity of its own: {', '.join(same)}")
+    if not names:
+        return _no(path, "the product declares no identity dimension")
+    return _yes(f"{path}: {', '.join(names)}, each with an identity of its own")
 
 
 def _identity_contract(seen: ServiceEvidence) -> dict[str, str]:
@@ -179,6 +228,9 @@ def _authentication(seen: ServiceEvidence) -> dict[str, str]:
 
 def _no_constellation(seen: ServiceEvidence) -> dict[str, str]:
     path = "identity.dimensions.constellation"
+    unreadable = _unreadable(seen, "identity.dimensions")
+    if unreadable:
+        return unreadable
     if "constellation" in _mapping(_at(seen.topology, "identity.dimensions")):
         return _no(path, "is declared, and is forbidden for a service")
     return _yes(f"{path} is not declared")
@@ -192,6 +244,15 @@ def _no_gate(seen: ServiceEvidence) -> dict[str, str]:
         )
     if GATE_REGISTRATION_FILE in (seen.birth_files or {}):
         return _no(GATE_REGISTRATION_FILE, "the birth package registers it with Gate")
+    unreadable = _unreadable(seen, "communication", "consumption")
+    if unreadable:
+        return unreadable
+    modes = _at(seen.topology, "consumption.public_entry_modes")
+    if not says_nothing(modes) and not isinstance(modes, list):
+        return _no(
+            "consumption.public_entry_modes",
+            "is not a list, so it does not show that gate_action is not among them",
+        )
     return _yes("no Gate transport contract and no gate_action entry mode is declared")
 
 
@@ -248,6 +309,7 @@ _NO_PACKAGE = (
     "package-build",
     "no package was built or taken from a store, and it is what shows this; the other refusals say why",
 )
+_DISTRIBUTION = re.compile(r"\s*([A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?)")
 _CONTRACT_ITEMS = ("health", "readiness")
 # Each has a requirement above; an item of any other name is listed as this compiler's own.
 _JUDGED_ITEMS = (
@@ -323,7 +385,37 @@ def _asgi_server(seen: ServiceEvidence) -> dict[str, str]:
             "packaging.runtime_dependencies",
             "the repository spec declares no runtime dependency, so no ASGI server",
         )
-    return _yes("packaging.runtime_dependencies is declared")
+    if seen.no_known_server_in:
+        return _open(
+            f"whether one of {', '.join(seen.no_known_server_in)} is an ASGI server; this compiler knows "
+            f"only {ASGI_SERVER_MODULE}",
+            PRODUCT,
+        )
+    return _yes(f"packaging.runtime_dependencies declares {ASGI_SERVER_MODULE}")
+
+
+def no_known_server_in(repository: Any) -> list[str]:
+    """The declared runtime dependencies when none installs, in every environment, the server this compiler knows."""
+    declared = _at(repository, "packaging.runtime_dependencies")
+    dependencies = [str(d) for d in declared] if isinstance(declared, list) else []
+    for text in dependencies:
+        name = _DISTRIBUTION.match(text)
+        if (
+            name
+            # A marker leaves the dependency out somewhere.
+            and ";" not in text
+            and re.sub(r"[-_.]+", "-", name[1]).lower() == ASGI_SERVER_MODULE
+        ):
+            return []
+    return dependencies
+
+
+def _package_built(seen: ServiceEvidence) -> dict[str, str]:
+    if seen.package_manifest is None:
+        return _no(*_NO_PACKAGE)
+    return _yes(
+        "the package build refuses a product against each of these, and made one"
+    )
 
 
 def _cases(seen: ServiceEvidence) -> dict[str, str]:
@@ -375,7 +467,12 @@ def _asks(question: str, owner: str) -> Any:
 REQUIREMENTS: tuple[Requirement, ...] = (
     Requirement(
         "direct_service_invocation",
-        (*_of_kind("consumption_model"), f"{_KIND_RULE}.direct_service_invocation"),
+        (
+            *_of_kind("consumption_model"),
+            f"{_KIND_RULE}.direct_service_invocation",
+            f"{_CONTRACT}.service_means_direct_service_invocation_plus_independent_runtime_outside_the_constellation",
+            f"{_VOCABULARY}.product_kind_service_declares_this_value_and_never_remote_invocation",
+        ),
         lambda s: _equals(s, "consumption.model", "direct_service_invocation"),
     ),
     Requirement(
@@ -407,6 +504,11 @@ REQUIREMENTS: tuple[Requirement, ...] = (
             f"{_ARCHETYPE}.properties.independent_runtime_identity",
         ),
         lambda s: _dimension(s, "runtime"),
+    ),
+    Requirement(
+        "identity_dimensions_are_not_collapsed",
+        (f"{_TOPOLOGY}.identity_dimensions_must_not_be_collapsed",),
+        _not_collapsed,
     ),
     Requirement(
         "identity_contract", _of_kind("identity_contract_ref"), _identity_contract
@@ -576,11 +678,29 @@ REQUIREMENTS: tuple[Requirement, ...] = (
         ),
     ),
 )
+# Of the 28 rules of the binding: these eight refuse a product, the six below leave something open that the product
+# or another repository closes, and the other fourteen bind what the compiler generates and ask nothing of a product.
+_BINDING_REFUSALS = (
+    "consumes_only_l9_implementation_ir_v4_lowered_from_a_manifest_satisfying_the_resolved_manifest_gate",
+    "applies_only_to_a_resolved_manifest_of_product_kind_service_and_every_other_kind_is_refused",
+    "a_surface_id_that_is_not_one_rfc_3986_path_segment_of_unreserved_characters_or_equals_health_or_ready_is_refused_and_never_renamed",
+    "an_implementation_ir_without_authentication_contract_refs_or_runtime_identity_ref_is_refused",
+    "a_behavior_with_an_input_from_context_is_refused_because_this_binding_has_no_verified_context",
+    "every_other_outbound_port_and_adapter_implementation_is_bound_by_manifest_implementation_ref_and_verified_not_regenerated",
+    "unresolved_contract_port_adapter_or_implementation_ref_fails_closed",
+    "is_selected_only_when_named_explicitly_and_is_never_the_implied_choice_of_a_product_that_names_no_target_binding",
+)
 _BINDING_REQUIREMENTS: tuple[Requirement, ...] = (
+    Requirement(
+        "the_binding_refuses_nothing",
+        tuple(f"{_BINDING}.{rule}" for rule in _BINDING_REFUSALS),
+        _package_built,
+    ),
     Requirement(
         "every_public_surface_is_realized",
         (
             f"{_BINDING}.a_public_programmatic_surface_without_generable_behavior_is_an_unresolved_realization_and_is_never_routed",
+            f"{_BINDING}.every_outbound_port_that_generated_behavior_calls_is_bound_or_generated_and_otherwise_the_surface_is_unresolved",
         ),
         _surfaces,
     ),
@@ -606,11 +726,34 @@ _BINDING_REQUIREMENTS: tuple[Requirement, ...] = (
         _asks("whether the closure passes when it is executed", CONFORMANCE),
     ),
 )
+
+
+def _has_consequential_effect(seen: ServiceEvidence) -> bool | None:
+    """Whether the topology declares one; None when its effects say something nobody can read."""
+    if _unreadable(seen, "effects"):
+        return None
+    operations = _at(seen.topology, "effects.consequential_operations")
+    if says_nothing(operations):
+        return False
+    return True if isinstance(operations, list) else None
+
+
+def _effect_obligation(seen: ServiceEvidence) -> dict[str, str]:
+    if _has_consequential_effect(seen) is None:
+        return _open(
+            "whether the product has a consequential effect; its effects cannot be read",
+            PRODUCT,
+        )
+    return _open(
+        "how a product states it; no admitted rule names the field", FOUNDATION
+    )
+
+
 _EFFECT_REQUIREMENTS: tuple[Requirement, ...] = tuple(
     Requirement(
         name,
         (f"{_EFFECT_RULE}.{name}",),
-        _asks("how a product states it; no admitted rule names the field", FOUNDATION),
+        _effect_obligation,
     )
     for name in EFFECT_OBLIGATIONS
 )
@@ -620,8 +763,28 @@ def all_requirements() -> tuple[Requirement, ...]:
     return (*REQUIREMENTS, *_BINDING_REQUIREMENTS, *_EFFECT_REQUIREMENTS)
 
 
+def _not_applicable(seen: ServiceEvidence) -> list[dict[str, Any]]:
+    """What was considered and asks nothing of this product, and why."""
+    groups = (
+        (
+            _BINDING_REQUIREMENTS,
+            seen.target_binding in (None, HTTP_SERVICE_BINDING),
+            f"they are rules of {HTTP_SERVICE_BINDING}, and the target binding is {seen.target_binding}",
+        ),
+        (
+            _EFFECT_REQUIREMENTS,
+            _has_consequential_effect(seen) is not False,
+            "the product declares no consequential operation (effects.consequential_operations)",
+        ),
+    )
+    return [
+        {"requirements": [r.name for r in group], "reason": reason}
+        for group, applies, reason in groups
+        if not applies
+    ]
+
+
 def _applicable(seen: ServiceEvidence) -> list[Requirement]:
-    effects = _mapping(seen.topology.get("effects")).get("consequential_operations")
     return [
         *REQUIREMENTS,
         *(
@@ -629,7 +792,7 @@ def _applicable(seen: ServiceEvidence) -> list[Requirement]:
             if seen.target_binding in (None, HTTP_SERVICE_BINDING)
             else ()
         ),
-        *(_EFFECT_REQUIREMENTS if effects else ()),
+        *(_EFFECT_REQUIREMENTS if _has_consequential_effect(seen) is not False else ()),
     ]
 
 
@@ -740,6 +903,7 @@ def judge_service(seen: ServiceEvidence) -> dict[str, Any]:
             for verdict in (FULFILLED, MISSING, NOT_DECIDABLE)
         },
         "requirements": judged,
+        "not_applicable": _not_applicable(seen),
         "birth_requirements_of_this_compiler": birth,
         "grants_authority": False,
     }

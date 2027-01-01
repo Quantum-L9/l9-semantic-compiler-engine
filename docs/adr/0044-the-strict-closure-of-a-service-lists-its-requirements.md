@@ -19,8 +19,9 @@ the item on `--birth-ready` under "Not here" in ADR-0037.
    files is one entry.
 2. **There are three verdicts.** `fulfilled` names its evidence. `missing` names the field or the artifact.
    `not_decidable` names the question and who answers it. Only the first counts as fulfilled.
+   A declaration nobody can read shows neither that something is there nor that it is absent.
 3. **A stage that made nothing drops no requirement.** What it would have shown is `missing`, and the entry names the
-   artifact.
+   artifact. Requirements that do not apply to the product are named with the reason.
 4. **The closure stays refused**, also when nothing is missing. The last refusal is always
    `birth_ready_not_defined_for_product_kind`, and its text is that no admitted rule defines readiness. It names the
    question behind it: request R24 in `docs/campaigns/SCE-FULL-PRODUCT-REALIZATION-01/FOUNDATION-REQUESTS.md`, what a

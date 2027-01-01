@@ -131,6 +131,7 @@ from .service_readiness import (
     ServiceEvidence,
     admitted_kind_rules,
     judge_service,
+    no_known_server_in,
     service_refusals,
 )
 
@@ -636,6 +637,7 @@ def _note_service(
         return
     seen.package_manifest = built.package.manifest
     repository = yaml.safe_load(paths["repository_path"].read_text())
+    seen.no_known_server_in = no_known_server_in(repository)
     try:
         files, unknowns = _birth_package(product, built.package, repository, paths)
     except SemanticCompilerError as exc:

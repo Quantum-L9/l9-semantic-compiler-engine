@@ -12,8 +12,16 @@ and refuses. It never says that a service is ready.
 
 Read at `Quantum-L9/.github@d00784301547a2e3fd97ff2fbb36b22093d7deff` (v3.67.1), directory `semantics/`. A script looked
 up each quotation at that revision and found all of them. It also compared the table with the complete lists of the kind
-(requires, forbidden, identity dimensions) and with the topology rules that name the kind: none is left out. No pattern is
-required of a service. "Every entry" stands for the 18 predicates of the gate and the 4 obligations of the effect rule.
+(requires, forbidden, identity dimensions), and read every line of `semantics/` that names a service. What the table leaves out of
+those lines states no requirement: names of files and stages, definitions, examples, the exception of the hosted Memory product,
+which is a dependency, and rules about the catalogs themselves. No pattern is required of a service.
+
+**The binding has 28 rules.** Six leave something open that the product or another repository closes, and eight refuse a product.
+These fourteen are in the table. The other fourteen bind what the compiler generates, such as
+`rendering_is_deterministic_and_semantically_noncreative`, and ask nothing of a product. A test holds both halves against the
+admitted catalog.
+
+"Every entry" stands for the 18 predicates of the gate and the 4 obligations of the effect rule.
 
 **No file of `semantics/` or `policies/` says when a service is ready for birth**, or that these requirements are all of
 them. The words "birth ready", "strict closure" and "birth closure" occur in none of them.
@@ -21,12 +29,14 @@ them. The words "birth ready", "strict closure" and "birth closure" occur in non
 | Applies to | File, path | Quotation | Judged here | From what, or why not | Who supplies or answers it |
 |---|---|---|---|---|---|
 | service | `product_kinds.yaml`, `kinds.service.consumption_model` | `direct_service_invocation` | yes | `consumption.model` | the product |
+| service | `contracts.yaml`, `contracts[l9.contract/product-kind@1].guarantees` | `service_means_direct_service_invocation_plus_independent_runtime_outside_the_constellation` | yes | as the kind's consumption model; its other halves are the deployment model and the non-participation | the product |
+| service | `vocabulary.yaml`, `terms.direct_service_invocation.rules` | `product_kind_service_declares_this_value_and_never_remote_invocation` | yes | as the kind's consumption model | the product |
 | service | `product_kinds.yaml`, `kinds.service.deployment_model` | `independent_runtime` | yes | `deployment.model` | the product |
 | service | `product_kinds.yaml`, `kinds.service.identity_dimensions` | `product_identity` | yes | `identity.dimensions.product` | the product |
-| service | `product_kinds.yaml`, `kinds.service.identity_dimensions` | `release_identity` | yes | `identity.dimensions.release` | the product |
+| service | `product_kinds.yaml`, `kinds.service.identity_dimensions` | `release_identity` | yes | `identity.dimensions.release`, and no other dimension has that identity | the product |
 | service | `product_kinds.yaml`, `kinds.service.identity_dimensions` | `runtime_identity` | yes | `identity.dimensions.runtime` | the product |
 | service | `product_kinds.yaml`, `kinds.service.identity_contract_ref` | `l9.contract/identity-topology@1` | yes | `identity.identity_contract_refs` | the product |
-| service | `product_kinds.yaml`, `kinds.service.requires` | `independent_runtime_identity` | yes | `identity.dimensions.runtime.identity_ref` | the product |
+| service | `product_kinds.yaml`, `kinds.service.requires` | `independent_runtime_identity` | yes | `identity.dimensions.runtime.identity_ref`, and no other dimension has that identity | the product |
 | service | `product_kinds.yaml`, `kinds.service.requires` | `independent_health_and_readiness` | partly | the package answers `/health` and `/ready`; that a declared contract asks for no more is in the contract's text | the product |
 | service | `product_kinds.yaml`, `kinds.service.requires` | `declared_operated_endpoint` | yes | `consumption.public_entry_modes` | the product |
 | service | `product_kinds.yaml`, `kinds.service.requires` | `declared_authentication_contract` | yes | `security.authentication_contract_refs`, each under `contracts` | the product |
@@ -46,6 +56,7 @@ them. The words "birth ready", "strict closure" and "birth closure" occur in non
 | service | `architecture_rules.yaml`, `rules[l9.arch-rule/product-kind-service@1].derive.architecture_obligations` | `independent_health_and_readiness` | partly | as the kind's requirement | the product |
 | service | `architecture_rules.yaml`, `rules[l9.arch-rule/product-kind-service@1].derive.architecture_obligations` | `declared_authentication_contract` | yes | as the kind's requirement | the product |
 | service | `architecture_rules.yaml`, `rules[l9.arch-rule/product-kind-service@1].derive.architecture_obligations` | `no_independent_constellation_identity` | yes | as the kind's requirement | the product |
+| every kind | `product_topology.schema.yaml`, `semantic_rules` | `identity_dimensions_must_not_be_collapsed` | yes | no two of `identity.dimensions` name one identity | the product |
 | service | `product_topology.schema.yaml`, `semantic_rules` | `a_product_of_kind_service_declares_communication_constellation_boundary_required_as_false_and_an_absent_value_is_invalid_never_read_as_false` | yes | as `explicit_constellation_non_participation` | the product |
 | service | `product_topology.schema.yaml`, `semantic_rules` | `a_product_of_kind_service_declares_at_least_one_consumption_public_entry_mode` | yes | as `declared_operated_endpoint` | the product |
 | service | `product_topology.schema.yaml`, `semantic_rules` | `a_product_of_kind_service_declares_at_least_one_security_authentication_contract_ref_and_each_names_a_contract_the_topology_declares_under_contracts` | yes | as `declared_authentication_contract` | the product |
@@ -60,10 +71,19 @@ them. The words "birth ready", "strict closure" and "birth closure" occur in non
 | service | `service_archetypes.yaml`, `archetypes[l9.service-archetype/standalone-service@1].forbidden` | `implicit_gate_registration` | yes | as the kind's prohibition | the product |
 | service | `service_archetypes.yaml`, `archetypes[l9.service-archetype/standalone-service@1].forbidden` | `provider_becomes_semantic_owner` | partly | `providers.provider_independence_required`; ownership itself is no field | the product |
 | service under this binding | `binding_catalog.yaml`, `bindings[l9.binding/python-http-service@1]` | `a_public_programmatic_surface_without_generable_behavior_is_an_unresolved_realization_and_is_never_routed` | yes | the package's `unresolved_realizations` | the product |
+| service under this binding | `binding_catalog.yaml`, `bindings[l9.binding/python-http-service@1]` | `every_outbound_port_that_generated_behavior_calls_is_bound_or_generated_and_otherwise_the_surface_is_unresolved` | yes | as the rule above | the product |
 | service under this binding | `binding_catalog.yaml`, `bindings[l9.binding/python-http-service@1]` | `a_surface_whose_behavior_does_not_meet_the_authentication_boundary_is_refused` | yes | the package build refuses it | the product |
 | service under this binding | `binding_catalog.yaml`, `bindings[l9.binding/python-http-service@1]` | `a_declared_health_or_readiness_contract_that_asks_for_more_than_the_mapped_answer_is_an_unresolved_realization` | no | it is in the contract's text; the package lists it as open | the product |
-| service under this binding | `binding_catalog.yaml`, `bindings[l9.binding/python-http-service@1]` | `the_asgi_server_is_a_runtime_dependency_the_product_declares_and_is_never_added_by_this_binding` | yes | the package's `unresolved_realizations` (`asgi_server`) | the product |
+| service under this binding | `binding_catalog.yaml`, `bindings[l9.binding/python-http-service@1]` | `the_asgi_server_is_a_runtime_dependency_the_product_declares_and_is_never_added_by_this_binding` | yes | `packaging.runtime_dependencies` names `uvicorn`, the server the compiler knows; any other leaves it open | the product |
 | service under this binding | `binding_catalog.yaml`, `bindings[l9.binding/python-http-service@1]` | `final_conformance_is_required_before_generated_artifacts_count_as_realized` | no | the closure is what the runner judges next | Quantum-L9/l9-conformance |
+| service under this binding | `binding_catalog.yaml`, `bindings[l9.binding/python-http-service@1]` | `consumes_only_l9_implementation_ir_v4_lowered_from_a_manifest_satisfying_the_resolved_manifest_gate` | yes | a package was built; the build refuses against it | the product |
+| service under this binding | `binding_catalog.yaml`, `bindings[l9.binding/python-http-service@1]` | `applies_only_to_a_resolved_manifest_of_product_kind_service_and_every_other_kind_is_refused` | yes | a package was built; the build refuses against it | the product |
+| service under this binding | `binding_catalog.yaml`, `bindings[l9.binding/python-http-service@1]` | `a_surface_id_that_is_not_one_rfc_3986_path_segment_of_unreserved_characters_or_equals_health_or_ready_is_refused_and_never_renamed` | yes | a package was built; the build refuses against it | the product |
+| service under this binding | `binding_catalog.yaml`, `bindings[l9.binding/python-http-service@1]` | `an_implementation_ir_without_authentication_contract_refs_or_runtime_identity_ref_is_refused` | yes | a package was built; the build refuses against it | the product |
+| service under this binding | `binding_catalog.yaml`, `bindings[l9.binding/python-http-service@1]` | `a_behavior_with_an_input_from_context_is_refused_because_this_binding_has_no_verified_context` | yes | a package was built; the build refuses against it | the product |
+| service under this binding | `binding_catalog.yaml`, `bindings[l9.binding/python-http-service@1]` | `every_other_outbound_port_and_adapter_implementation_is_bound_by_manifest_implementation_ref_and_verified_not_regenerated` | yes | a package was built; the build refuses against it | the product |
+| service under this binding | `binding_catalog.yaml`, `bindings[l9.binding/python-http-service@1]` | `unresolved_contract_port_adapter_or_implementation_ref_fails_closed` | yes | a package was built; the build refuses against it | the product |
+| service under this binding | `binding_catalog.yaml`, `bindings[l9.binding/python-http-service@1]` | `is_selected_only_when_named_explicitly_and_is_never_the_implied_choice_of_a_product_that_names_no_target_binding` | yes | a package was built; the build refuses against it | the product |
 | every kind | `product_manifest.schema.yaml`, `resolved_manifest_gate.all_of` | every entry | yes | the gate of the ProductManifest, one verdict per predicate | the product |
 | every kind, consequential effect | `architecture_rules.yaml`, `rules[l9.arch-rule/consequential-capability@1].derive.architecture_obligations` | every entry | no | no admitted rule names the field that states it | Quantum-L9/.github |
 | every kind | `conformance_model.yaml`, `global_rules` | `unresolved_semantics_do_not_compile_to_false_conformance` | yes | the closure is refused when a case is unresolved | the product |
@@ -92,10 +112,12 @@ The nine rows of a node and of a dependency are here to show that they were read
 
 ## Acceptance
 
-Tests: `tests/test_service_requirements.py` for each verdict, `tests/test_service_strict_closure.py` for the command.
+Tests: `tests/test_service_requirements.py` for each verdict, `tests/test_service_strict_closure.py` for the command, and
+`tests/test_service_requirement_proof.py` for what must not read as fulfilled.
 
 - **AC-1** The census above. The tests compare the table in `product/service_readiness.py` with the admitted catalogs in
-  `authority/admitted/`, so a pin that brings a new rule of the kind, the archetype or the topology fails them.
+  `authority/admitted/`, so a pin that brings a new rule of the kind, the archetype, the topology or the binding fails them. The product
+  contract, the vocabulary and the effect rule are not in that folder, so only the census covers them.
 - **AC-2** `test_no_requirement_is_dropped_wherever_the_closure_stops` and
   `test_an_empty_store_refuses_and_the_requirements_are_listed`: the same list, whether the closure stops at the binding, the
   declarations, the product, the package, the cases or not at all. What the earlier stages refused stays and comes first.
@@ -109,7 +131,7 @@ Tests: `tests/test_service_requirements.py` for each verdict, `tests/test_servic
   closures of a service. A node never enters the changed code and was not compared; its own tests pass unchanged.
 - **AC-6** `test_a_birth_ready_claim_is_not_defined_for_a_service` needed no change: the closure is still refused, and with the same
   code. No other existing assertion changed.
-- **AC-7** Each of the 51 checks was made to say fulfilled once, and each of the 11 places that hand evidence over or print the
+- **AC-7** Each of the 53 checks was made to say fulfilled once, and each of the 12 places that hand evidence over or print the
   result was taken out once. A test fails every time.
 
 ## What the synthetic service is told
@@ -117,6 +139,23 @@ Tests: `tests/test_service_requirements.py` for each verdict, `tests/test_servic
 It compiles and its closure is complete. Nothing admitted is missing. 17 questions are open: 8 for the product, 3 for a reviewer,
 5 for `Quantum-L9/.github` and 1 for l9-conformance. Seven values or files of this repository's
 own list are missing, among them Repo.mk, the validation command, the mission summary and the deployment.
+
+## From the audit of #294
+
+- **F294-1. The server.** Any dependency counted as one. Now only `uvicorn` does, the server this compiler starts an image with
+  (`passes/node_deploy.py`), by its distribution name and without an environment marker. Any other dependency leaves the question
+  open and is named in it.
+- **F294-2. Effects nobody can read.** They dropped four requirements. The four are now listed as not decidable. When a product
+  declares no consequential operation, `not_applicable` says that they were considered. It says the same of the rules of a binding
+  the product does not use.
+- **F294-3. Two rules.** Both are in the census and the table, in the entry on the consumption model. Every line that names a
+  service was read again for more, and the 28 rules of the binding were sorted; nine of them are new in the table.
+- **F294-4. One identity for several dimensions.** An identity that another dimension has is not one of its own. This holds for
+  the release, the runtime, the actor and the surface. `identity_dimensions_are_not_collapsed` is a new entry.
+- **Found while looking for more of the same.** A section nobody can read does not show that something is absent: the
+  constellation identity, a Gate transport contract, a `gate_action` entry mode.
+
+Not in this lane: the gate of the ProductManifest does not see a collapsed identity either.
 
 ## Found on the way
 
