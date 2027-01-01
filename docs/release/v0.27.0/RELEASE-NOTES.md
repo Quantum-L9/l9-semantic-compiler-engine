@@ -44,6 +44,7 @@ refuses products that 0.26.0 built. Section 3 names the cases.
 | #292, #293 | A package is judged by the relation the product declares, and the output says what was consumed. |
 | #294 | `birth-closure --birth-ready` of a service lists what it still has to fulfil, and still refuses it (ADR-0044). |
 | #295 | The output names the source of the compiler, so two working copies of one version are told apart (ADR-0045). |
+| #296 | Damaged declarations are refused by name, and a refused build names the unavailable operations it knows. |
 
 #275 runs the acceptance on PostgreSQL in the nightly suite. #281 and #288 change tests only. #271, #279, #282 and #290 are
 documents.
@@ -115,6 +116,14 @@ checking it. Now a request that the contract refuses is answered as `invalid_req
   store is refused and names the file to remove (#294).
 - More refused builds print `unrealized_declarations` than before #295: those with a refused composition, a target binding that
   does not apply, or an unknown that blocks the stage. A list that nobody computed says so.
+- A list `unbound_operations` that was not computed says what is known (#296): `known` with `complete: false`, or
+  `none_known` with the reason. `realizations_not_read` beside `known` says why the declared port realizations are not in it.
+  Neither is a full list.
+- `diagnostics.birth_ready.not_applicable` of a service names the requirements that do not apply to it, with the reason (#294).
+- Two damaged sections are refused with their path instead of a traceback (#296): a `security` block of a service that is no
+  mapping, and a number or a flag as `capabilities.requires`. A dependency or a node with such a `security` block was
+  refused before too, without the path. A port realization that is no YAML, or holds a date that does not exist, is refused
+  by name.
 - On a damaged installation, where a file of the compiler cannot be read, these five commands exit 2 and name the file before
   they write or clear anything (#295). So the output of an earlier run is still there after such a refusal. Who reads the
   output folder looks at the exit code first.
@@ -176,6 +185,8 @@ Who generated a store from `main` before #283 runs `port-realize --check` again:
   ready (ADR-0044).
 - A consumed package in the contracts of `repo-contracts` or in the closure of a node. Both commands refuse
   `--consumed-package` by name instead of ignoring it (#289).
+- A refusal of two identity dimensions with one identity. The admitted text can be read both ways, so such a product is
+  built as before, and the Foundation is asked (#296, R36 in FOUNDATION-REQUESTS.md).
 - A way for a dependency to say which of two providers of one contract it means. The Foundation has no field for it (ADR-0042).
 - Who made a consumed package. What is checked is that it is unchanged, and the help of `--consumed-package` says so (#292).
 - The image binding `l9.binding/python-http-service-image@1` is recorded `candidate_not_admitted`. The declarations of

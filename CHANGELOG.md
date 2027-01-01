@@ -61,6 +61,10 @@ Consumer-visible changes:
 - A refused build leaves what is sound in `partial/`, and `package-build`, `implementation-build` and `node-build` print
   `unrealized_declarations` (#286, ADR-0040), also in a refusal from after the product model (#295).
   Nothing in `partial/` is accepted as a finished output.
+- `unbound_operations`, when it was not computed, names the operations known to be unavailable, or says that none is known and
+  why (#296).
+- A `security` block that is no mapping, and a number or a flag as `capabilities.requires`, are refused with their path. In a
+  service the first, and in every kind the second, ended in a traceback (#296).
 - A refused behavior contract names every rule it breaks, with document, line, step and values (#278).
 - Every generated node, package and service carries `py.typed` (#285).
 - The residual document lists provided capabilities that no operation reaches, as `capabilities_without_operation` (#285).
