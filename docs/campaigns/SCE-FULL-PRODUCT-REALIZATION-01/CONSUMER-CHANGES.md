@@ -77,6 +77,8 @@ Everything above is in a released version. What follows belongs to the section o
   `product_supplied` (`docs/adr/0046`). A service with a lock gets a new package digest, and another one with every new lock.
   - **Refused by `birth-closure`:** a lock that is not the one of the named commit, one that cannot be read, and one that does
     not hold each consumed package at the version the service was compiled against. Lock again and commit the lock.
+  - **Accepted now:** a RepositorySpec that pins a consumed package with another spelling of its version, such as
+    `==2027.1.1` for `2027.01.01` or `==1.2` for `1.2.0`. It was refused.
   - Without a lock the closure is written as before. The open item `packaging.dependency_lock` now says that the product
     supplies the file.
   - A dependency and a node get the same bytes as before.

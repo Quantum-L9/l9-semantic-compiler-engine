@@ -133,6 +133,8 @@ REPO_TEST_SLOW += tests/test_composed_service.py
 REPO_TEST_SLOW += tests/test_service_closure.py
 # Expense, 18 s: that service with a lock through the CLI, installed from its closure and started; one case also needs l9-conformance (L9_CONFORMANCE_PYTHON).
 REPO_TEST_SLOW += tests/test_service_lock.py
+# Expense, 5 s: some 400,000 pairs of version spellings against the library packaging, and one synthetic package that is consumed.
+REPO_TEST_SLOW += tests/test_distribution_version.py
 # Expense, 6 s: the strict closure of the same service through the CLI, stopped at every stage.
 REPO_TEST_SLOW += tests/test_service_strict_closure.py
 # Expense, 17 s with its products: what must not read as fulfilled; three cases are strict closures through the CLI.

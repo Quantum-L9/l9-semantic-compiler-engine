@@ -24,15 +24,12 @@ from ..engine.models import ArtifactSpec
 from ..passes.fixture_lowering import Refusal
 from ..passes.node_deploy import DEPENDENCY_LOCK
 from ..passes.source_revision import CommittedSource, revision_differences
+from .distribution_version import same_version
 
 PRODUCT_SUPPLIED = "product_supplied"
 LOCK_TARGET = "product_file"
 # The open item of the birth requirements that a service without a lock gets.
 LOCK_FIELD = "packaging.dependency_lock"
-
-_SPELLED = {"alpha": "a", "beta": "b", "c": "rc", "pre": "rc", "preview": "rc"}
-_PRERELEASE = re.compile(r"[-_.]?(alpha|beta|preview|pre|rc|a|b|c)[-_.]?(\d+)")
-_LATER = re.compile(r"[-_.]?(post|dev)[-_.]?(\d+)")
 
 
 def generated_artifacts(emission: Mapping[str, Any]) -> list[Mapping[str, Any]]:
@@ -87,15 +84,6 @@ def _name(distribution: str) -> str:
     return re.sub(r"[-_.]+", "-", distribution).lower()
 
 
-def _version(version: str) -> str:
-    """*version* as a build backend writes it: a lock holds ``1.0rc1`` for a declared ``1.0-rc.1``."""
-    text = version.strip().lower().removeprefix("v")
-    text = _PRERELEASE.sub(
-        lambda m: f"{_SPELLED.get(m[1], m[1])}{int(m[2])}", text, count=1
-    )
-    return _LATER.sub(lambda m: f".{m[1]}{int(m[2])}", text)
-
-
 def _locked_versions(raw: bytes) -> dict[str, set[str]]:
     """Every version the lock holds of each distribution; raises ValueError when it cannot be read."""
     packages = tomllib.loads(raw.decode("utf-8")).get("package", [])
@@ -105,7 +93,7 @@ def _locked_versions(raw: bytes) -> dict[str, set[str]]:
     for package in packages:
         if isinstance(package, Mapping) and isinstance(package.get("name"), str):
             found.setdefault(_name(package["name"]), set()).add(
-                _version(str(package.get("version", "")))
+                str(package.get("version", ""))
             )
     return found
 
@@ -157,7 +145,7 @@ def lock_refusals(
             record["distribution"]["version"],
         )
         held = locked.get(_name(name), set())
-        if held != {_version(version)}:
+        if not held or not all(same_version(version, h) for h in held):
             refusals.append(
                 Refusal(
                     "dependency_lock_holds_another_version",

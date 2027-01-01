@@ -20,6 +20,9 @@ It extends [ADR-0032](0032-the-conformance-closure-of-a-service.md) and [ADR-003
 both must have the same bytes, and one that has not is refused. Nothing else belongs to the tree: not the package manifest and not the
 compilation receipt. Every file must have its listed digest before the tree is used.
 
+**Every path stays inside.** A file path is relative to the joined tree and a directory is relative to the closure. One that is absolute,
+has a `..` segment or goes through a symbolic link is refused, and nothing is read or written there.
+
 These are the fields a program reads, all from the closure directory:
 
 | What | Field |
@@ -67,7 +70,7 @@ closure.
 - A dependency and a node keep their bytes. The lock of a dependency is not what its consumers install. That of a node is bound by its
   Dockerfile.
 - Step 1 of the service run in `SERVICE-CONFORMANCE-SPEC.md` asks for a digest of the joined tree. Its evidence states the two above.
-- A version is compared as a build backend writes it, so `1.0-rc.1` is the `1.0rc1` of a lock. An epoch or a local version is compared as
-  text.
+- Two versions are compared as PEP 440 defines equality, with epoch and local version, and not as text. A lock holds `2027.1.1` for a
+  package that declares `2027.01.01`. The exact pin of a consumed package in the RepositorySpec is compared the same way.
 - The test that installs and starts the joined tree uses a stand-in for the server, so that it needs no network. It shows that the
   closure is complete. It is no proof of conformance.

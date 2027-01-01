@@ -28,6 +28,8 @@ Tests are in `tests/test_service_lock.py`.
 | AC-2 | `test_a_service_without_a_lock_is_told_who_supplies_it` |
 | AC-3 | `test_the_package_of_a_dependency_does_not_hold_its_lock`. By hand: a dependency closure, a dependency package and a node with a lock, and a node without one, built by this compiler and by `0baa4bb9`, had no different byte |
 | AC-4 | `test_the_joined_tree_installs_from_its_lock_and_starts`, with a stand-in for the server so that no network is needed. By hand with the real lock: uvicorn 0.58.0 from the index by hash, and `/health` answered |
+| F301-1 | `tests/test_distribution_version.py` compares some 400,000 pairs of spellings with the library `packaging` |
+| AC-5 | the two cases in `tests/test_audit_300.py`, as the auditor wrote them |
 | AC-6 | each check was taken out once, and a test failed each time |
 
 ## What else reads the files of a package (SCEF-M297)
@@ -42,6 +44,18 @@ Tests are in `tests/test_service_lock.py`.
 | strict closure of a service, `service_readiness.py` | asks only whether the distribution file is there |
 | package of a dependency, website, node | never hold one |
 | l9-conformance | takes every listed file and looks for modules under the import root only |
+
+## Where a version is compared (audit finding F301-1, SCEF-M312)
+
+| Place | Compared | Now |
+| --- | --- | --- |
+| `product/service_lock.py`, the lock against a consumed package | as text, after a few spellings | PEP 440 |
+| `product/consumed_packages.py`, the exact pin against a consumed package | as text. `1.2` and `1.2.0` were two versions, and the refusal said what to write | PEP 440 |
+| `passes/adapter_composition.py`, the package against its record | as text, and both sides come from one record | unchanged, cannot differ |
+| `passes/realization_closure.py`, the written `pyproject.toml` against its declaration | as text, and both sides are the declared text | unchanged, cannot differ |
+| `passes/node_deploy.py`, the lock of a node or a service for the Dockerfile | compares names only. A direct dependency that the lock holds outside its declared range is not noticed | unchanged, outside this lane |
+| `passes/provider_compatibility.py`, the version of a database server | as numbers, no distribution version | unchanged |
+| repository contracts | read no lock and compare no version | |
 
 ## Seen and not changed
 
