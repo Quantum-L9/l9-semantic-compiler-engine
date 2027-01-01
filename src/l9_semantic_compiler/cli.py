@@ -1914,16 +1914,13 @@ def _composition(
 
     *manifest* records the consumed packages: a ProductManifest's provenance, or a package manifest. *packages* are
     their directories. What each consumed product is to this one stands only here and in no file. Its kind is read
-    from the binding catalog *authority_lock* pins: a consumed package is admitted at that revision, or refused.
+    from the binding catalog *authority_lock* pins. A lock that does not resolve refuses every consumed package before
+    this is asked, so the catalog is not readable here only when it changed since.
     """
     consumed = manifest.get("consumed_packages") or []
 
     def binding(ref: Any) -> dict | None:
-        try:
-            return _binding_authority(authority_lock, None)().binding(ref)
-        except SemanticCompilerError:
-            # A lock without the catalogs of Stage 14 is no refusal of a product build.
-            return None
+        return _binding_authority(authority_lock, None)().binding(ref)
 
     needs = required_capabilities(topology, consumed, packages)
     return {

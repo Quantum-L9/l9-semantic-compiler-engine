@@ -25,7 +25,8 @@ A product may be named more than once. One entry that is not `invoke` or `provid
 
 No package states its kind. Every package names its target binding, and the binding catalog of the pinned authority says which kind that
 binding applies to (`applies_to.product_kind`). The package was compiled at the same revision, or it is refused. So the output has the kind
-of that entry and `kind_from: target_binding`. An entry with no kind, with several, or none at all gives `not_stated` twice. The name of a
+of that entry and `kind_from: target_binding`. An entry with no kind, with several, or none at all gives `not_stated` twice. A catalog
+that cannot be read gives `not_readable` twice. The name of a
 binding decides nothing.
 
 ```yaml
@@ -72,5 +73,12 @@ Run on 2026-12-31 and 2027-01-01, on main `c0f6413f`. Tests are in `tests/test_c
 - **No fixture was changed.** The one that names `invoke` (`tests/fixtures/http-service/adapter-composition.yaml`) expects a refusal already.
 - **Lines in `cli.py`** outside the two functions of the brief: the authority lock as one more argument in the five calls of `_composition`
   (SCEF-M130).
-- **A lock without the catalogs of Stage 14** can still build a product. Then the kind is `not_stated`, and the build is not refused.
+- **The catalog is not readable only when it changed after the build.** This record first said that a lock without the catalogs of Stage 14
+  can still build a product. No such build was found. Without a consumed package the product stays unresolved (exit 2). With one, the package
+  is refused: a lock that lacks a catalog has no revision that the package could match (tried for each of its 15 catalogs), and so has one
+  with a damaged catalog (tried for the three of Stage 14). So `not_readable` is for a file that changed between the build and its report.
+  It refuses nothing, because the files are written by then
+  (`test_a_catalog_that_changed_since_the_build_is_told_and_refuses_nothing`).
+- **A relation that is no text**, such as a list with `invoke` in it, is accepted like an unknown word, and the output shows it as it stands.
+  The topology schema gives an entry no shape, so no rule says that it is wrong (R11).
 - **ADR-0023 has a table of what is resolved against what.** It does not name the relation yet. It is not in the write paths of this lane.
