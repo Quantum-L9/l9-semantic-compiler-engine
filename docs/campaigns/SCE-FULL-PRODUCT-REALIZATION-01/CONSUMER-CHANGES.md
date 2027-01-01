@@ -59,7 +59,8 @@ Everything above is in a released version. What follows belongs to the section o
 
 - **Refused:** a store document (`port_realizations`) with a date without quotes, such as `2020-01-01`, at any place. In
   `in_shared_scope`, `shared`, `optional`, `exclusive` and `with` it was accepted, and the date was read as false, as
-  true or as a text. In `reason` only `port-realize` and `implementation-build` accepted it. Write the date in quotes, or the value that was meant.
+  true or as a text. In `reason` only `port-realize` and `implementation-build` accepted it. Write the date in quotes, or
+  the value that was meant.
 - A date without quotes that ended a build in a traceback is refused by name (`INVALID_SPEC`), with its place and what
   to write. Where a date was accepted in another declaration, such as `ownership.decided`, it still is.
 - **Every product gets a new manifest digest.** The product manifest no longer has `conformance.compilation` while no
