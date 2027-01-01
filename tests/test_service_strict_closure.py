@@ -145,6 +145,18 @@ def test_no_requirement_is_dropped_wherever_the_closure_stops(
     assert missing <= found
 
 
+@pytest.mark.parametrize("value", ["text", ["order"]])
+def test_effects_nobody_can_read_drop_no_requirement(built, strict, tmp_path, value):
+    """Audit F294-2. The declarations are refused, and the four obligations of an effect are gone from the list."""
+    root = _copy(built, tmp_path)
+    path = root / "product-topology.yaml"
+    document = yaml.safe_load(path.read_text())
+    document["effects"] = value
+    path.write_text(yaml.safe_dump(document, sort_keys=False))
+    _, judged = _strict(built, root, tmp_path / "out")
+    assert set(strict[1]) - set(judged) == set()
+
+
 def test_what_the_earlier_stages_refused_stays_and_comes_first(built, tmp_path):
     root = _service(built, tmp_path, edit_topology=_no_cases)
     again = shutil.copytree(root, tmp_path / "again")
