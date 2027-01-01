@@ -62,7 +62,9 @@ predecessor can have the new entry `compiler_source`.
 ## To know
 
 - **The record of a stage has one more field**, `compiler_source`. The receipt inside it has the shape it had.
-- **No existing assertion was changed.** In `tests/test_consumed_relation.py` the damage of a catalog became a function that two tests use.
+- **One existing assertion was extended by the new key.** `test_the_commands_report_the_provider_result_only_under_the_gate` in
+  `tests/test_topology_inputs_build.py` lists every key that `product-build` may print without a gate. The list got `compiler_source` and is
+  as strict as before. The full suite found it. No other existing assertion was changed: in `tests/test_consumed_relation.py` the damage of a catalog became a function that two tests use.
 - **Also here**, by the coordinator's word: the serial comparison in [TEST-PARALLEL](TEST-PARALLEL.md), `pytest-xdist` in
   `docs/DEPENDENCY-LOCK.md`, the exception of `node-build` in [STORES-RELATION](STORES-RELATION.md) with its test, and the row of the relation
   in [ADR-0023](../../../adr/0023-compiled-packages-as-inputs.md).
