@@ -6,7 +6,7 @@ For `Quantum-L9/.github`. Collected on 2026-12-31. Nothing here is filed, and no
 | --- | --- |
 | Quoted revision | `Quantum-L9/.github@d00784301547a2e3fd97ff2fbb36b22093d7deff` (v3.67.1), the one this compiler pins |
 | Foundation `main` that day | `5d390a219ad8abec7e9824e110fc28b5094cc183` (v3.68.2). Every file quoted here has the same bytes there, except `projection_profiles.yaml` (R30), which has further profiles and the same quoted rule |
-| This compiler | `c0f6413f569b36ef803f43d55cffce9f4f9b9481` |
+| This compiler | `2339ae13b9cd8e57006a09b231c5cccb508d20ea` |
 
 **How to read a quotation.** `file`, place: "text". The file is under `semantics/` unless a path is given. Line breaks are not kept.
 
@@ -49,8 +49,13 @@ schema, then what is only reported. The order is a judgment about work, and no c
 | [R28](#r28-the-rest-of-this-compilers-own-bundle) | The rest of this compiler's own bundle | the mode of this compiler's lock | admit, refuse or internal | no |
 | [R29](#r29-a-runtime-receipt-that-a-compiler-can-check) | A runtime receipt that a compiler can check | the result `runtime_qualified` | one sentence, one input | no |
 | [R30](#r30-which-side-decides-what-a-projection-holds) | Which side decides what a projection holds | nothing | one rule | no |
+| [R31](#r31-what-a-workflow-says-about-its-recovery) | What a workflow says about its recovery | workflows that continue after an interruption | a form | no |
+| [R32](#r32-the-foundations-own-words-as-code) | The Foundation's own words as code | products that use the words of the Foundation | one binding, or a sentence | no |
+| [R33](#r33-patterns-that-do-not-meet-the-rules-of-their-catalog) | Patterns that do not meet the rules of their catalog | whether a selected pattern applies | the missing fields, one name | no |
+| [R34](#r34-a-form-that-is-catalogued-and-has-no-schema) | A form that is catalogued and has no schema | nothing | a schema, or internal | no |
+| [R35](#r35-the-dialect-that-schemas-of-the-foundation-use) | The dialect that schemas of the Foundation use | nothing | admit, or a sentence | no |
 
-R17 to R30 were added after the first audit (F290-1). They come from older records of this repository and stand in the order in which they
+R17 to R35 were added after the audit (F290-1, F290-2). They come from older records of this repository and stand in the order in which they
 were found, not by what waits. The largest of them are R17 with R18, and R24.
 
 R1 and R2 help R6: a composition names its product. R3 needs R10 when several processes run one schedule.
@@ -331,8 +336,8 @@ R1 and R2 help R6: a composition names its product. R3 needs R10 when several pr
   refused, because the topology schema gives an entry no shape.
 - **Example, if `integrate` is no local use.** Valid: `{product_ref: example/pricing, relation: compose}` with the package of
   `example/pricing`. Not valid: `{product_ref: example/pricing, relation: integrate}` with it.
-- **Until then.** The compiler accepts a package of every product that is named, whatever the relation is. Only a composition refuses
-  `invoke`. See D3.
+- **Until then.** The compiler refuses a package of a product that is named only with `invoke` or `provide_to`, because neither is a local
+  use (D3, repaired). `integrate`, no relation and any other word are accepted, and the output names what was declared.
 - **Waits for it.** A rule that says when a missing package is a gap, and whoever writes a topology.
 
 ## R12. The package of a service inside another product
@@ -349,7 +354,7 @@ R1 and R2 help R6: a composition names its product. R3 needs R10 when several pr
 - **Smallest answer.** Yes or no: may a product consume the compiled package of a `service` by local composition?
 - **Example, if the answer is no.** Valid: relation `compose` to a product of kind `dependency`. Not valid: relation `compose` to one of kind
   `service`.
-- **Until then.** It is accepted, and no report says so. See D1.
+- **Until then.** It is accepted, and the output names the kind of each consumed product (D1, repaired).
 - **Waits for it.** Nothing.
 
 ## R13. Where a consumed package comes from
@@ -371,7 +376,8 @@ R1 and R2 help R6: a composition names its product. R3 needs R10 when several pr
 - **Example.** Valid: the record for `example/pricing` 1.2.0 names the digest of the package that was given. Not valid: it names another
   digest, or there is no record.
 - **Until then.** Every byte is checked against the package's own evidence, and the digest is recorded in the consumer. A forged package has
-  another digest, so what was already built on the true one refuses it. See D2.
+  another digest, so what was already built on the true one refuses it. The help of `--consumed-package` says that the origin is not checked
+  (D2, repaired).
 - **Waits for it.** Nothing is blocked. The first consumer of a package from outside its own build needs it.
 
 ## R14. The body of a workflow pass
@@ -535,7 +541,7 @@ R1 and R2 help R6: a composition names its product. R3 needs R10 when several pr
 
 ## R24. What a repository is born with, for every kind
 
-- **From:** ADR-0014, "Not decided here": the **birth binding** of the kind; ADR-0037, "Not here";
+- **From:** ADR-0014, "Not decided here": the **birth binding** of the kind; ADR-0004; ADR-0037, "Not here";
   [SERVICE-PLAN.md](SERVICE-PLAN.md), "Missing semantics", point 3.
 - **Admitted today.**
   - `repository_classes.yaml`, does_not_own: "repository_birth_profile", and global_rules: "birth_profile_is_orthogonal_to_repository_class:
@@ -549,7 +555,8 @@ R1 and R2 help R6: a composition names its product. R3 needs R10 when several pr
 - **Example.** Valid: the binding for a dependency names `Repo.mk` and `.l9/ci.json`. Not valid: it names a Dockerfile, because a dependency
   runs nowhere by itself.
 - **Until then.** The files of a dependency cite `unresolved` in place of a binding. `--birth-ready` is not defined for a service. Those of a
-  node cite `l9.binding/node-birth-package@1`, a name of this compiler that the catalog does not have.
+  node cite `l9.binding/node-birth-package@1`, a name of this compiler that the catalog does not have,
+  and so is `l9.binding/python-gate-node-image@1`, which its Dockerfile cites.
 - **Waits for it.** Strict acceptance of a service, and a citation that resolves.
 
 ## R25. The law kind of a profile obligation
@@ -568,7 +575,8 @@ R1 and R2 help R6: a composition names its product. R3 needs R10 when several pr
 
 ## R26. Which callable a public surface is
 
-- **From:** ADR-0014, decision 4 and "Not decided here": the **surface-to-callable link**; ADR-0013, "Not decided here", exported callables.
+- **From:** ADR-0014, decision 4 and "Not decided here": the **surface-to-callable link**; ADR-0013, "Not decided here", exported callables;
+  `docs/campaigns/scu-2026-12/IMPL-IR-V2.spec.md`, G1 (which members such an entry may have).
 - **Admitted today.**
   - `implementation_ir_v3.schema.yaml`, `witness.item_shape`: "No implementation_ref and no surface-to-port field is added."
   - `product_topology.schema.yaml`, `interface_behavior.absent`: "An entry without the key says nothing about its behavior and is realized as
@@ -629,8 +637,9 @@ R1 and R2 help R6: a composition names its product. R3 needs R10 when several pr
 
 - **From:** `docs/campaigns/scu-2026-12/P1-membership-dependency-census.md`, section 8, Q3 to Q5.
 - **Admitted today.**
-  - `selector_model_v2.yaml`, rules: "reference_closure_admits_only_contracts_source_invariants_into_invariants_by_id: true". Two profiles use
-    it.
+  - `selector_model_v2.yaml`, rules: "reference_closure_admits_only_contracts_source_invariants_into_invariants_by_id: true". It governs the selector
+    form `reference_closure`. At the quoted revision two profiles have a selector of that form, and neither names the rule:
+    `l9.projection/auditor-execution@2` and `l9.projection/strategic-planner-value@2`.
   - `projection_profiles.yaml`, global_rules: "projections_must_preserve_relevant_source_semantics: true". No rule there says whether the
     selector of a profile or the list in its schema decides the members.
 - **Why the compiler cannot decide it.** For the profiles in that census the schema repeats the members the selector picks, so a new member
@@ -641,15 +650,85 @@ R1 and R2 help R6: a composition names its product. R3 needs R10 when several pr
 - **Until then.** Both are applied, and a difference is refused.
 - **Waits for it.** Nothing.
 
+## R31. What a workflow says about its recovery
+
+- **From:** `docs/campaigns/CONSTELLATION-ADVANCE/evidence/SCE-A2-workflow-continuation.md`, L2, the block `recovery`.
+- **Admitted today.**
+  - `workflow_spec.schema.yaml`, `properties`: "recovery: type: object". Nothing below it has a shape.
+  - `workflow_calculus.yaml`, `recovery.generic_rules`:
+    "continuation_requires_current_predecessor_evidence_when_the_workflow_contract_requires_it".
+- **Why the compiler cannot decide it.** The rule asks what the workflow requires, and the workflow has no field to say it in.
+- **Smallest answer.** A shape for the block: where a run may continue, which evidence of an earlier step it needs there, and what makes that
+  evidence old.
+- **Example.** Valid: `recovery: {continue_at: [price], requires: {price: [received]}}`, with two passes of the workflow. Not valid: a pass that
+  the workflow does not declare.
+- **Until then.** The block is required and may hold anything. It is copied and never read.
+- **Waits for it.** Workflows that continue after an interruption.
+
+## R32. The Foundation's own words as code
+
+- **From:** `docs/campaigns/scu-2026-12/W2-2-realization-census.md`, RG-09.
+- **Admitted today.**
+  - `resolution_model.yaml`, global_rules: "all_resolvers_share_one_result_algebra: true", with the five results under `result_domain`.
+  - No binding of `binding_catalog.yaml` maps a vocabulary of the Foundation to a module.
+- **Why the compiler cannot decide it.** A product that reports one of the five results has to write them down again. A generated module would
+  be a new target, and only a binding says what a target is.
+- **Smallest answer.** A binding that renders a named list of an admitted file as a module of constants, with the revision and digest in it.
+  Or one sentence that products copy such words by hand.
+- **Example.** Valid: the module for `result_domain`, which says the revision it was read at. Not valid: a module with a sixth result.
+- **Until then.** Nothing is generated. This compiler holds the five as constants of its own.
+- **Waits for it.** Products that use the results or the requirement classes.
+
+## R33. Patterns that do not meet the rules of their catalog
+
+- **From:** `docs/campaigns/scu-2026-12/A0-pattern-realization-census.md`, question 1; `A5-comparative-witness-census.md` there, Q3 and Q4;
+  `A4-obligation-binding-satisfaction.spec.md` there, "Out of scope"; `docs/evidence/authority-pin-v3.62.0/PIN-MOVE.md`.
+- **Admitted today.**
+  - `architecture_patterns.yaml`, validation_rules: "every_pattern_declares_preconditions" and "every_pattern_declares_forbidden_uses". Of its 24
+    patterns 15 declare no precondition and 13 nothing forbidden (counted at the quoted revision).
+  - `architecture_patterns.yaml` names a role "gate_sdk". The technology has another name since v3.57.1: `technology_capabilities.yaml` has
+    "gate-sdk-transport".
+- **Why the compiler cannot decide it.** What is missing may mean that nothing applies or that nobody wrote it. And no record connects a role of
+  a pattern with what a binding maps, so only equal words can be compared.
+- **Smallest answer.** The missing fields, each with an empty list where nothing applies. The new name for the role. And whether meaning in
+  fields that only one pattern has, such as `atomic_unit`, is an obligation.
+- **Example.** Valid: `preconditions: []`. Not valid: a pattern without the key.
+- **Until then.** A missing field is listed as unresolved. An obligation nobody placed stays open, and fields of their own are not read.
+- **Waits for it.** Whether a selected pattern applies to a product at all.
+
+## R34. A form that is catalogued and has no schema
+
+- **From:** `src/l9_semantic_compiler/passes/repository_operations.py`, its first lines.
+- **Admitted today.** `ir_catalog.yaml`, `l9.repository-operations-ir/v1`: "Derived, authority-resolved repository operations representation". The
+  tree has no schema for it, and both bindings for files of a repository consume it.
+- **Why the compiler cannot decide it.** The fields of an admitted form are the owner's.
+- **Smallest answer.** The schema, or one sentence that the form is internal to a compiler.
+- **Example.** Valid: a document that names each operation with its command. Not valid, if it is internal: a second reader of it.
+- **Until then.** The renderers take values that their caller has resolved and refuse a key the binding does not map. No document is written.
+- **Waits for it.** Nothing.
+
+## R35. The dialect that schemas of the Foundation use
+
+- **From:** `docs/evidence/schema-synthesis-correctness/REPORT.md`, "Unresolved canonical inputs", 1 to 3.
+- **Admitted today.** `vocabulary.yaml`, `strict_descriptor_dialect`: "It remains a candidate document in each grammar pack until separately
+  admitted." Admitted schemas name it: `domain_architecture_projection.schema.yaml` has "descriptor_dialect: l9.schema-dialect/candidate-v2@1".
+- **Why the compiler cannot decide it.** It wrote the dialect, and it does not admit what it wrote.
+- **Smallest answer.** Admit the dialect, or say that a schema may be admitted in a dialect that is not. And who reviews the grammars of the
+  sources that such a schema is made from.
+- **Example.** Valid: an admitted schema in an admitted dialect. Today's case is the open one.
+- **Until then.** Both are read as they are, and the dialect is called a candidate.
+- **Waits for it.** Nothing.
+
 ## What the compiler already assumes without saying so
 
-A request must not hide such a case. These are defects of this repository, whatever the Foundation answers.
+A request must not hide such a case. These were defects of this repository, whatever the Foundation answers. All three are
+repaired since #292 ([STORES-RELATION](lanes/STORES-RELATION.md)).
 
-| | Defect | Owner |
+| | Defect | Repaired |
 | --- | --- | --- |
-| D1 | The package of a service is consumed in process like any other, and no report names the kind of what was consumed (R12, OBS-5) | this repository, `product/consumed_packages.py` |
-| D2 | The help of `--consumed-package` says that a package "is verified". It does not say that this shows integrity and not origin (R13, OBS-6) | this repository, `cli.py` |
-| D3 | `resolve_consumed_packages` looks for the product in `relationships.products` and does not read the `relation`. So a package of a product that is named with `invoke` or `provide_to` is consumed as well (R11) | this repository, `product/consumed_packages.py` |
+| D1 | The package of a service was consumed in process like any other, and no report named the kind of what was consumed (R12, OBS-5) | The output of every command that takes a package names the kind, read from the pinned binding catalog, and says so. A service is still accepted (R12) |
+| D2 | The help of `--consumed-package` said that a package "is verified". It did not say that this shows integrity and not origin (R13, OBS-6) | The help says that every byte is checked against the package's own evidence, and that its origin is not checked (R13) |
+| D3 | `resolve_consumed_packages` looked for the product in `relationships.products` and did not read the `relation`. So a package of a product that is named with `invoke` or `provide_to` was consumed as well (R11) | A package of a product that is named with nothing but `invoke` or `provide_to` is refused by name. The other words stay open (R11) |
 
 Another was repaired on this day by #286: until then no report said that `observability` and `configuration` are declared and nothing
 realizes them (R4, R7).
@@ -666,6 +745,17 @@ ADR-0012).
 | ADR-0036, whether the declared store needs an admission | Answered: it needs none (`Quantum-L9/.github#514`, closed). It goes back with a second reader, provider or real product |
 | SHARED-FORMS-CENSUS.md, CG-6, an interface that is JSON over HTTPS | No admitted form is needed to begin; it would be this compiler's own form |
 | SHARED-FORMS-CENSUS.md, CG-7, the module for plain calls | Every fact exists. The convention is l9-conformance's |
+| `scu-2026-12/W2-2-realization-census.md`, RG-06, and `W2-RG06.spec.md`: the calculus of `projection_compilation`. ADR-0005, prose of a product in a compiled document. ADR-0011, operating rules. ADR-0034, `conformance_driver` | Ours to answer. `repository_spec.schema.yaml` leaves everything below its six keys open and says whose it is: "the l9.repository-semantics/v1 semantic owner, Quantum-L9/l9-semantic-compiler-engine (validate_seed)". So no record of the Foundation is missing. What this repository has not written down is the grammar of `projection_compilation`; its outputs stay unresolved |
+| `scu-2026-12/W2-2-realization-census.md`, U-01: does `product_binding.product_ref` name `product.id` | Judged: it does, by ruling, and this compiler refuses another value (`W2-U01.spec.md`). `repository_spec.schema.yaml` keeps it as an open item and gives it to this repository: "product_ref = bound topology product id; nested grammar undeclared; owner l9-semantic-compiler-engine". Nothing is asked |
+| The same, RG-01 and RG-07: a binding for a dependency, and the schema of a WorkflowSpec | Answered by `l9.binding/python-dependency-package@2` and `workflow_spec.schema.yaml` |
+| The same, U-05 and U-06: what satisfies a requirement, and when two are equal | Answered in `requirement_model_v2.yaml`: "satisfaction_is_established_only_through_the_owner_declared_criterion_at_its_exact_revision: true" and "equivalence_requires_an_applicable_owner_declaration_and_a_resolvable_verification_basis: true" |
+| `scu-2026-12/IMPL-IR-V2.spec.md`, G2: a composition root that no binding maps | Answered in `implementation_ir_v2.schema.yaml`, disposition `consumer_owned` (v3.58.0) |
+| `scu-2026-12/A0` and `A5`: a schema for port obligations, and where a role of a pattern stands in a topology | Answered by `port_obligation_ir.schema.yaml` and, in `product_topology.schema.yaml`, `pattern_role_refs` |
+| `scu-2026-12/P3-successor-consumption.spec.md`, Q1, and `docs/evidence/payload-validation-successor-2026-11-08/`: payload schemas of successor profiles | Answered by `auditor_execution_projection_v2.schema.yaml` and the other `_v2` schemas |
+| ADR-0007 and `docs/evidence/realization-fidelity-w4/`, G1: files a harness reads; G3: the idempotency key of a call | Answered in `harness_surface_v2.schema.yaml`, `data_files`, and in `fixture_ir_v2.schema.yaml`, `idempotency_key` |
+| `CONSTELLATION-ADVANCE`, A-1, and two records of `docs/evidence/realization-gap-2026-12/`: are the schemas of a closure admitted | Answered: they are, at the pinned release (ADR-0025, `ADMITTED_RELEASE.yaml`) |
+| `CONSTELLATION-ADVANCE`, SCE-07: a port for stored artifacts | That record asks for nothing: no measured need stands behind it |
+| `docs/evidence/realization-gap-2026-12/B02-provider-compatibility.md`: one evaluator of providers for both repositories | A matter of sharing code. The meaning is admitted, and both read it alike on the recorded cases |
 | `SCE-BEHAVIORAL-REALIZATION-01/C2.md`, three defects of the reference script for laws | No meaning is asked for. They are defects of `scripts/law_ir.py` there, and all are still in it at the quoted revision (run on 2026-12-31): `args` that is no list ends in a `TypeError`, an integer of more than 4300 digits in a `ValueError`, and a revision or digest with a line feed at its end is accepted. This compiler refuses all of them |
 | `SCE-BEHAVIORAL-REALIZATION-01/C3.md`, `C5.md`, `C6.md`, ADR-0017 to ADR-0020: admission of the candidates of that campaign | Answered: v3.63.0 to v3.66.0 are admitted (ADR-0021, ADR-0026) |
 | `SCE-BEHAVIORAL-REALIZATION-01/C3.md` and `CLOSURE.md`, a stage result for a stage that has nothing to judge | Answered in `compilation_profiles.yaml`, `validation_result_semantics.results`: "Every obligation the stage owns was found, the applicability of each was resolved, and none applied." |

@@ -65,7 +65,7 @@ Run on 2026-12-31 and 2027-01-01, on main `c0f6413f`. Tests are in `tests/test_c
 | AC-4 | The same test; `test_the_package_of_a_service_is_told_apart`; `test_the_kind_is_the_one_the_catalog_states_and_never_the_name`; `test_an_output_without_a_consumed_package_has_its_old_shape` |
 | AC-5 | `test_the_help_says_what_is_checked_and_what_is_not` |
 | AC-6 | 17 changes, each one taking a check out or turning it round, one of them for each command that could leave the kind out: every one fails a test. 385 tests of 13 modules that this touches pass, and the composed case of `test_dependency_closure_runner` with l9-conformance. The full suite was not run here |
-| AC-7 | Open until #290 is on main |
+| AC-7 | The table of D1 to D3 and the "until then" of R11, R12 and R13 in [FOUNDATION-REQUESTS.md](../FOUNDATION-REQUESTS.md) |
 
 ## To know
 

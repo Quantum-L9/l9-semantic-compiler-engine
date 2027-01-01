@@ -18,8 +18,8 @@ order in the same pull request (SCEF-M121).
 | AC | Shown by |
 | --- | --- |
 | AC-1 | The table below |
-| AC-2 | 92 quotations compared by a script with the files at `d00784301547a2e3fd97ff2fbb36b22093d7deff`, those of `binding_catalog.yaml` within the binding they name: all found. 27 of the 28 quoted files have the same bytes on Foundation `main` `5d390a219ad8abec7e9824e110fc28b5094cc183`; `projection_profiles.yaml` has further profiles there, and the quoted rule unchanged |
-| AC-3 | "What the compiler already assumes without saying so" in the document: three defects, D1 to D3, each with its owner, and one that #286 repaired |
+| AC-2 | 106 quotations compared by a script with the files at `d00784301547a2e3fd97ff2fbb36b22093d7deff`, those of `binding_catalog.yaml` within the binding they name: all found. 31 of the 32 quoted files have the same bytes on Foundation `main` `5d390a219ad8abec7e9824e110fc28b5094cc183`; `projection_profiles.yaml` has further profiles there, and the quoted rule unchanged |
+| AC-3 | "What the compiler already assumes without saying so" in the document: three defects, D1 to D3, each with its repair (#292), and one that #286 repaired |
 | AC-4 | Sources are this repository and `Quantum-L9/.github`, both public. All examples are synthetic. No product is named |
 
 | Source | Where it is now |
@@ -34,19 +34,25 @@ order in the same pull request (SCEF-M121).
 | SCEF-M121, the relation `integrate` | R11 |
 | blockers.yaml | Dropped: answered by v3.66.0, or not the Foundation's |
 
-## The search after audit finding F290-1
+## The search (audit findings F290-1 and F290-2)
 
-The first version named 16 requests from a list of sources. The auditor found four records it did not name. So the whole repository was
-searched on 2026-12-31 at `c0f6413f`, in `docs/` and `src/`:
+The first version named 16 requests from a list of sources. The second searched the repository, but read the owner only in the last cell of a
+row, so it missed three. This one starts from the name and not from a form: **every line** of every text file under `docs/` and `src/`, at
+main `2339ae13`, that has `Quantum-L9/.github`, `.github` as a repository, the word Foundation, "semantic authority", "semantic owner" or
+"schema owner". Cells, headings, lists, YAML fields, comments and code count alike. The two files of this lane are left out.
 
-1. Every row of every table under `docs/` whose last cell names `Quantum-L9/.github`, `.github`, the Foundation, or a semantic or schema
-   owner. Release notes were left out.
-2. Every line with "not decided", "open question", "open point", "undecided", "no admitted", "admits no", "unadmitted", "does not define",
-   "does not state" or "does not say", and every line where one of those owners decides, owns or is asked.
-3. Every line of `docs/adr/` and `src/` with the word Foundation, and every constant in `src/` with `"owner": "Quantum-L9/.github"`.
-4. Every issue or pull request of `Quantum-L9/.github` that `docs/` or `src/` names by number.
+1,700 lines in 409 files. How each group was settled:
 
-Each hit was read where it stands and compared with the pinned revision, because many are older than what was admitted since.
+| Group | Lines | How |
+| --- | --- | --- |
+| Copies of files of the Foundation, and output of runs kept as evidence | 298, and 165 in the group below | Left out by path. They repeat other files or what a command printed |
+| No word of ownership, question, gap or duty in the line or the one before it | 719, of which 554 are no copies | Of those that are no copies, table rows and sentences were read at a glance, and every row that names only an owner was followed up. Lines that hold a commit, a blob or a file of `semantics/` were sorted out by a pattern and not read one by one |
+| A commit, release or pull request and nothing open beside it | 79 | Read |
+| The records the first two versions took as sources | 89 | Read before, and again where the auditor named one |
+| All others | 515 | Read one by one. Where a line points to a table or a list, all of it was read |
+
+What came of it is in the next table. Every open point was compared with the pinned revision, because many are older than what was admitted
+since.
 
 | Where | Open today | Answered, or no request |
 | --- | --- | --- |
@@ -56,13 +62,13 @@ Each hit was read where it stands and compared with the pinned revision, because
 | Its `CLOSURE.md` | R14, R17 to R23 | three points in two rows |
 | Its `C1.md`, ADR-0012, ADR-0015 | R28 | one flag |
 | Its `C5.md`, `C6.md` | R14, R20 | admissions |
+| `scu-2026-12`: A0, A4, A5, IMPL-IR-V2, P3, W2-2, W2-RG06 | R26 (G1), R32 (RG-09), R33 | RG-06 and U-01, which are ours by the text of `repository_spec.schema.yaml`; U-05, U-06 and six others |
 | ADR-0006, ADR-0013, ADR-0034, ADR-0037 | R16, R14 and R26, R5, R24 | the schema of an internal form |
 | `scu-2026-12`: W2-1, RG02, RG03, W2-3, D22W, P1 | R27, R30 | eight points |
 | `docs/evidence`: realization gap, realization fidelity, cog-rebirth, state-first | R18, R29 | six points |
-| `CONSTELLATION-ADVANCE`, `MI-ACTIVATION-CLOSURE` | none | three points |
-| `src/` | R5 (`FIXTURE_IR_GAP`, `WITNESS_IR_GAP`), R27 (`TARGET_DIGEST_BASIS_UNKNOWN`) | the label of the ecosystem, which is ours |
-
-What the search cannot find: a point that names no owner and uses none of these words.
+| `CONSTELLATION-ADVANCE`, `MI-ACTIVATION-CLOSURE` | R31 (SCE-A2, L2) | five points |
+| `docs/evidence`: schema synthesis, authority pin v3.62.0 | R35, R33 | none |
+| `src/` | R5 (`FIXTURE_IR_GAP`, `WITNESS_IR_GAP`), R27 (`TARGET_DIGEST_BASIS_UNKNOWN`), R34 (`repository_operations.py`) | the label of the ecosystem, which is ours |
 
 Four more stood in decision records and not in the named sources: R10 (ADR-0036), R14 (ADR-0020), R15 and R16 (ADR-0012). They are in the
 document because it is to hold every one.
@@ -70,6 +76,6 @@ document because it is to hold every one.
 ## To know
 
 - The order in the document is a judgment about waiting work. No products were counted.
-- No code was changed. The only test that reads these files is the auditor's `tests/test_foundation_requests.py` (F290-1), unedited: seven
-  cases, all pass, all but the repository role failed before.
+- No code was changed. The only test that reads these files is the auditor's `tests/test_foundation_requests.py` (F290-1, F290-2), unedited: ten
+  cases, all pass.
 - R21 is the third request that changes who may do what, beside R3 and R13.
