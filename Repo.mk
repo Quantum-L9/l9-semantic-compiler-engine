@@ -115,6 +115,8 @@ REPO_TEST_SLOW += tests/test_implementation.py
 REPO_TEST_SLOW += tests/test_json_schema_2_bounds.py
 # Expense, 6.1 s: a product compiled against the compiled package of another one, through the CLI.
 REPO_TEST_SLOW += tests/test_consumed_packages.py
+# Expense, 29 s: the relation a consumed product is declared with, and what the output says of it, through every command that takes a package.
+REPO_TEST_SLOW += tests/test_consumed_relation.py
 # Expense, 7.7 s: admitted generated behavior: products built end to end without a gate.
 REPO_TEST_SLOW += tests/test_admitted_behavior_route.py
 # Expense, 10 s: a synthetic HTTP service compiled once per case, imported and asked; its boundary and its fixed HTTP side are in tests/test_http_service_runtime.py.
