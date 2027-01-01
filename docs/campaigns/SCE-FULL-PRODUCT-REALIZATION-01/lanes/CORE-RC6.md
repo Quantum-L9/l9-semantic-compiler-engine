@@ -89,3 +89,36 @@ The nine rows of a node and of a dependency are here to show that they were read
 - A rule of the kind that the locked authority states and the table does not know is listed as not decidable.
 - Birth files, open values, deployment values and the checks of ADR-0010 and ADR-0014 come from this repository. They
   stand in a list of their own.
+
+## Acceptance
+
+Tests: `tests/test_service_requirements.py` for each verdict, `tests/test_service_strict_closure.py` for the command.
+
+- **AC-1** The census above. The tests compare the table in `product/service_readiness.py` with the admitted catalogs in
+  `authority/admitted/`, so a pin that brings a new rule of the kind, the archetype or the topology fails them.
+- **AC-2** `test_no_requirement_is_dropped_wherever_the_closure_stops` and
+  `test_an_empty_store_refuses_and_the_requirements_are_listed`: the same list, whether the closure stops at the binding, the
+  declarations, the product, the package, the cases or not at all. What the earlier stages refused stays and comes first.
+  One limit: a file that is no YAML, or a source root without the files a command needs, leaves nothing to judge.
+- **AC-3** `test_a_service_that_fulfils_all_that_can_be_judged_is_still_not_ready` and `test_no_input_makes_it_ready`. In the
+  second every check is made to say fulfilled, and the closure is refused for the one reason that is left.
+- **AC-4** Codes `service_requirement_missing` and `service_requirement_not_decidable`; the second states the question and who
+  answers it, and has no field. This repository's own requirements have codes of their own (`service_birth_requirement_*`).
+- **AC-5** `birth-closure` of a service, of a service without cases and of two dependencies was run with and without the option by
+  the compiler before and after the change. Exit code, both outputs and every file are the same bytes, but for the two strict
+  closures of a service. A node never enters the changed code and was not compared; its own tests pass unchanged.
+- **AC-6** `test_a_birth_ready_claim_is_not_defined_for_a_service` needed no change: the closure is still refused, and with the same
+  code. No other existing assertion changed.
+- **AC-7** Each of the 51 checks was made to say fulfilled once, and each of the 11 places that hand evidence over or print the
+  result was taken out once. A test fails every time.
+
+## What the synthetic service is told
+
+It compiles and its closure is complete. Nothing admitted is missing. 17 questions are open: 8 for the product, 3 for a reviewer,
+5 for `Quantum-L9/.github` and 1 for l9-conformance. Seven values or files of this repository's
+own list are missing, among them Repo.mk, the validation command, the mission summary and the deployment.
+
+## Found on the way
+
+A `security` block that is a text ends in a traceback in `_missing_kind_declarations` (`product/compiler.py`), with and without
+the option, before this change too. It is outside this lane's paths.

@@ -119,11 +119,20 @@ from .dependency_closure import (
     DEPENDENCY_KIND,
     PACKAGE_DIR,
     SERVICE_KIND,
+    DependencyConformance,
+    _birth_package,
     compile_dependency_conformance,
     declared_witness_suite,
     declares_cases,
 )
 from .rehearsal import rehearse
+from .service_readiness import (
+    NOT_DEFINED,
+    ServiceEvidence,
+    admitted_kind_rules,
+    judge_service,
+    service_refusals,
+)
 
 CLOSURE_SCHEMA = "l9.conformance-closure/v1"
 BINDING_REF = "l9.binding/conformance-closure@1"
@@ -548,8 +557,12 @@ def _dependency_closure(
     candidate: ImplementationV2Candidate | None = None,
     consumed_packages: Iterable[Any] = (),
     stage_store: Path | None = None,
+    seen: ServiceEvidence | None = None,
 ) -> BirthClosure:
-    """The ``l9.conformance-closure/v3`` of a dependency that declares conformance cases."""
+    """The ``l9.conformance-closure/v3`` of a dependency that declares conformance cases.
+
+    *seen* takes what was made of a service whose strict closure is asked for, also when it is refused.
+    """
     implementation = None
     lowering: list[dict[str, str]] = []
     reasons: list[str] = []
@@ -588,6 +601,8 @@ def _dependency_closure(
         consumed_packages=consumed_packages,
         package=package,
     )
+    if seen is not None:
+        _note_service(seen, built, built_product, paths)
     refusals = [*refusals, *built.refusals, *lowering]
     if not refusals and built.birth_ready is not None:
         requirements["birth_ready"] = built.birth_ready
@@ -607,6 +622,29 @@ def _dependency_closure(
         birth_package=built.birth_package,
         reused_stages=reused,
     )
+
+
+def _note_service(
+    seen: ServiceEvidence,
+    built: DependencyConformance,
+    product: ProductBuild,
+    paths: Mapping[str, Path],
+) -> None:
+    """What Stages 14 and 15 and the closure made. The birth files are made also when no closure was."""
+    seen.closure = built.closure
+    if built.package is None:
+        return
+    seen.package_manifest = built.package.manifest
+    repository = yaml.safe_load(paths["repository_path"].read_text())
+    try:
+        files, unknowns = _birth_package(product, built.package, repository, paths)
+    except SemanticCompilerError as exc:
+        seen.birth_unknowns = [
+            {"field": "birth-package", "reason": f"{exc.typed_ref}: {exc}"}
+        ]
+        return
+    seen.birth_files = {a.relative_path: a.content for a in files.plan.artifacts}
+    seen.birth_unknowns = unknowns
 
 
 def _readable_workflow(path: Path) -> Any:
@@ -637,6 +675,43 @@ def _birth_ready_undefined(kind: Any) -> dict[str, str]:
         "field": "--birth-ready",
         "detail": f"birth-ready acceptance (ADR-0010) is defined over a node artifact; "
         f"product kind {kind!r} has none",
+    }
+
+
+def service_evidence(
+    topology: Any, target_binding: str | None
+) -> ServiceEvidence | None:
+    """What the topology alone shows of a service, before any stage made something; None for another kind."""
+    product = topology.get("product") if isinstance(topology, Mapping) else None
+    if not isinstance(product, Mapping) or product.get("kind") != SERVICE_KIND:
+        return None
+    return ServiceEvidence(
+        topology,
+        target_binding=target_binding,
+        gate_exposure=gate_exposure(topology, SERVICE_KIND),
+    )
+
+
+def list_service_requirements(
+    refused: SemanticCompilerError, seen: ServiceEvidence
+) -> None:
+    """Add to a refusal of a strict closure what the admitted rules ask of a service (docs/adr/0044).
+
+    Nothing of the refusal is taken away. That the mode defines no readiness comes last.
+    """
+    judged = judge_service(seen)
+    given = refused.diagnostics.get("refusals")
+    refused.diagnostics = {
+        **refused.diagnostics,
+        "refusals": [
+            *(
+                r
+                for r in (given if isinstance(given, list) else ())
+                if not (isinstance(r, Mapping) and r.get("code") == NOT_DEFINED)
+            ),
+            *service_refusals(judged),
+        ],
+        "birth_ready": judged,
     }
 
 
@@ -794,6 +869,7 @@ def compile_birth_closure(
             }
         )
     if strict and kind == SERVICE_KIND:
+        # Always, whatever the requirements say; list_service_requirements puts its reason in place of this.
         refusals.append(_birth_ready_undefined(kind))
     if consumed_packages and (not local_call or candidate is not None):
         refusals.append(dict(_CONSUMED_NOT_EXPRESSIBLE))
@@ -866,28 +942,44 @@ def compile_birth_closure(
         **compile_args,
     )
     if local_call:
-        return _dependency_closure(
-            refusals,
-            requirements,
-            lowerable=lowerable,
-            built_product=built_product,
-            topology=topology,
-            workflow=workflow,
-            paths={
-                "topology_path": Path(topology_path),
-                "repository_path": Path(repository_path),
-                "workflow_path": Path(workflow_path),
-                "authority_lock_path": Path(authority_lock_path),
-            },
-            target_binding=target_binding,
-            source_revision=source_revision,
-            schemas=schemas,
-            binding=binding,
-            strict=strict,
-            candidate=candidate,
-            consumed_packages=consumed_packages,
-            stage_store=stage_store,
-        )
+        seen = service_evidence(topology, target_binding) if strict else None
+        if seen is not None:
+            seen.product_manifest = built_product.product_manifest
+            seen.admitted_rules = admitted_kind_rules(
+                _compiler._pinned_catalog(
+                    lock,
+                    Path(authority_lock_path).resolve().parent,
+                    _compiler._PRODUCT_KIND_CATALOG,
+                )
+            )
+        try:
+            return _dependency_closure(
+                refusals,
+                requirements,
+                lowerable=lowerable,
+                built_product=built_product,
+                topology=topology,
+                workflow=workflow,
+                paths={
+                    "topology_path": Path(topology_path),
+                    "repository_path": Path(repository_path),
+                    "workflow_path": Path(workflow_path),
+                    "authority_lock_path": Path(authority_lock_path),
+                },
+                target_binding=target_binding,
+                source_revision=source_revision,
+                schemas=schemas,
+                binding=binding,
+                strict=strict,
+                candidate=candidate,
+                consumed_packages=consumed_packages,
+                stage_store=stage_store,
+                seen=seen,
+            )
+        except SemanticCompilerError as exc:
+            if seen is not None:
+                list_service_requirements(exc, seen)
+            raise
     record = rehearse(
         topology_path=Path(topology_path),
         repository_path=Path(repository_path),
@@ -1145,5 +1237,7 @@ __all__ = [
     "bound_schemas",
     "clear_birth_closure",
     "compile_birth_closure",
+    "list_service_requirements",
+    "service_evidence",
     "write_birth_closure",
 ]

@@ -26,6 +26,7 @@ both (ADR-0009): from the locked dependencies, the declared environment and l9-d
 - The schema of a declared store (ADR-0036). The service does not start on a database without it, so a deployment that
   forgot it fails and is rolled back. `python -m <package>.<module>`, run from the image, prints it for the owner role.
 - `--birth-ready` for a service. It stays undefined, because no admitted rule says what a service needs for it.
+  Superseded by ADR-0044: the mode lists what the admitted rules ask of a service, and stays refused.
 
 ## Evidence
 

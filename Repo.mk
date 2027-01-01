@@ -131,6 +131,8 @@ REPO_TEST_SLOW += tests/test_service_deploy.py
 REPO_TEST_SLOW += tests/test_composed_service.py
 # Expense, 2.7 s: the closure of that service through the CLI; two cases also need l9-conformance (L9_CONFORMANCE_PYTHON).
 REPO_TEST_SLOW += tests/test_service_closure.py
+# Expense, 6 s: the strict closure of the same service through the CLI, stopped at every stage.
+REPO_TEST_SLOW += tests/test_service_strict_closure.py
 # Expense, 14 s: package-build, node-build and implementation-build of synthetic products through the CLI.
 REPO_TEST_SLOW += tests/test_unrealized_declarations.py
 # Expense, 21 s: a refused service, dependency and node through the CLI, and every reader of a finished output given the partial one.
@@ -370,6 +372,7 @@ repo-test-fast: ## Run the bounded pull-request test selection
 		tests/test_scu_w2_rg06_repository_projection.py \
 		tests/test_seeds.py \
 		tests/test_selfhost.py \
+		tests/test_service_requirements.py \
 		tests/test_shared_yaml.py \
 		tests/test_stage13_declaration_shape.py \
 		tests/test_structural_requirements.py \

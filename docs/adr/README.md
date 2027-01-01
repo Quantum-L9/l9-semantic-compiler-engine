@@ -36,6 +36,7 @@
 | [0033](0033-authority-pin-v3.67.1.md) | Authority pin at Semantic Foundation v3.67.1 | Proposed |
 | [0034](0034-declared-witness-suite.md) | A product declares its witness suite | Proposed |
 | [0043](0043-a-stage-given-to-the-next-command.md) | A later command takes the output of an earlier one from the stage store | Proposed |
+| [0044](0044-the-strict-closure-of-a-service-lists-its-requirements.md) | The strict closure of a service lists its requirements | Proposed |
 | [0035](0035-profile-status-from-the-ledger.md) | The status of a conformance profile comes from the ledger | Proposed |
 | [0036](0036-declared-port-realizations.md) | An outbound adapter written from a declaration | Accepted |
 | [0042](0042-products-that-do-not-compose-together.md) | Compositions that are refused although each package fits | Proposed |

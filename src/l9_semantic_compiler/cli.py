@@ -95,6 +95,8 @@ from .product.birth_closure import (
     birth_closure_outputs,
     clear_birth_closure,
     compile_birth_closure,
+    list_service_requirements,
+    service_evidence,
     write_birth_closure,
 )
 from .product.compiler import (
@@ -948,7 +950,8 @@ def _main(argv, reads):
         action="store_true",
         help=(
             "strict acceptance: refuse a closure that binds a node artifact missing any "
-            "canonically applicable runtime, packaging, registration or contract obligation"
+            "canonically applicable runtime, packaging, registration or contract obligation. A "
+            "service is always refused, with every requirement the admitted rules state for it"
         ),
     )
     _behavior_gate_arguments(bc)
@@ -1646,6 +1649,7 @@ def _main(argv, reads):
         if forbidden is not None:
             print(yaml.safe_dump(forbidden, sort_keys=True))
             return 2
+        topology, target_binding = None, None
         try:
             inputs = _node_inputs(args)
             repo_root = inputs["repository_spec"].resolve().parent
@@ -1682,6 +1686,11 @@ def _main(argv, reads):
             )
             written = write_birth_closure(closure, out, product_root=repo_root)
         except SemanticCompilerError as exc:
+            if args.birth_ready and "birth_ready" not in exc.diagnostics:
+                # Refused before the closure: the declarations still show which requirements are met.
+                seen = service_evidence(topology, target_binding)
+                if seen is not None:
+                    list_service_requirements(exc, seen)
             for reason in getattr(exc, "__notes__", ()):
                 # Beside the refusal: its document has a frozen shape for the birth factory.
                 print(reason, file=sys.stderr)
