@@ -816,6 +816,7 @@ def compile_dependency_conformance(
     strict: bool = False,
     candidate: ImplementationV2Candidate | None = None,
     consumed_packages: Iterable[Any] = (),
+    package: PackageBuild | None = None,
 ) -> DependencyConformance:
     """Build the dependency closure in memory, or collect every typed refusal met.
 
@@ -825,8 +826,10 @@ def compile_dependency_conformance(
     *schema_binding* renders the closure's schema-binding record for one fixture-IR schema at one
     authority revision. *consumed_packages* are the directories *product* was compiled against.
     *candidate* is the behavior-contract candidate *implementation* was produced under (docs/adr/0020).
+    *package* is the verified package build of *product*, when the caller has it (docs/adr/0043); none is
+    compiled then, and *implementation* is None.
     """
-    result = DependencyConformance()
+    result = DependencyConformance(package=package)
     refusals = result.refusals
     repo_root = paths["repository_path"].resolve().parent
     repository = yaml.safe_load(paths["repository_path"].read_text())
@@ -977,14 +980,13 @@ def compile_dependency_conformance(
                     else str(exc),
                 )
             )
-        else:
-            if revision is not None and committed is not None:
-                subject, subject_refusals = _subject(
-                    result.package, repository, repo_root, revision, committed
-                )
-                refusals.extend(subject_refusals)
-                if subject is not None:
-                    refusals.extend(_shadow_refusals(subject))
+    if result.package is not None and revision is not None and committed is not None:
+        subject, subject_refusals = _subject(
+            result.package, repository, repo_root, revision, committed
+        )
+        refusals.extend(subject_refusals)
+        if subject is not None:
+            refusals.extend(_shadow_refusals(subject))
 
     document = documents[0] if len(documents) == 1 and not file_refusals else None
     bindings: dict[str, str] = {}

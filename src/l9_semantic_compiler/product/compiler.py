@@ -42,7 +42,7 @@ from ..engine.loader import (
     require_unrepeated_keys,
     safe_load_yaml,
 )
-from ..engine.models import ArtifactPlan, TargetIR
+from ..engine.models import ArtifactPlan, ArtifactSpec, TargetIR
 from ..engine.own_stack import own_stack
 from ..engine.partial_output import refuse_partial_output
 from ..engine.receipts import emit_receipt, validate_receipt_document
@@ -54,7 +54,8 @@ from ..engine.solver_profile import (
     SOLVER_PROFILE_CATALOG_PINS,
     StageVerdict,
 )
-from ..engine.source_reads import digests_only
+from ..engine.source_reads import SourceReads, digests_only
+from ..engine.stage_handover import StageHandover
 from ..passes.adapter_composition import Composed, ProvidedPackage, compose
 from ..passes.behavior_contract import (
     BEHAVIOR_CONTRACT_SCHEMA,
@@ -194,6 +195,7 @@ from ..passes.python_behavior import (
 from ..passes.python_dependency import (
     DependencyPackage,
     emit_python_dependency_package,
+    package_directory,
 )
 from ..passes.python_dependency import applies as python_dependency_applies
 from ..passes.python_http_service import applies as http_service_applies
@@ -6027,6 +6029,302 @@ def package_files(output_dir) -> tuple[dict, dict[str, bytes]]:
         path: (Path(output_dir) / path).read_bytes()
         for path in sorted(_package_paths(manifest))
     }
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# The package build as a predecessor (docs/adr/0043)
+# ─────────────────────────────────────────────────────────────────────────────
+
+PACKAGE_STAGE = "product.package-build"
+# What a stage store holds predecessors for: the kinds whose closure carries a compiled package.
+PACKAGE_STAGE_KINDS = ("dependency", "service")
+
+
+def _texts(document: Any) -> set[str]:
+    """Every string *document* holds as a value."""
+    if isinstance(document, Mapping):
+        return set().union(*map(_texts, document.values()))
+    if isinstance(document, list | tuple):
+        return set().union(*map(_texts, document))
+    return {document} if isinstance(document, str) else set()
+
+
+def _file_named(text: str, base: Path) -> Path | None:
+    """The existing file *text* names from *base*, as a path or ``<path>::<symbol>``."""
+    name = text.partition("::")[0]
+    if not name or len(name) > 1024 or not name.isprintable():
+        return None
+    try:
+        path = (base / name).resolve()
+        return path if path.is_file() else None
+    except (OSError, ValueError):
+        return None
+
+
+def _named_files(document: Any, base: Path) -> set[Path]:
+    """Every existing file a string of *document* names from *base*."""
+    found = (_file_named(text, base) for text in _texts(document))
+    return {path for path in found if path is not None}
+
+
+# A stage looks for source under no such name; both change with every commit or import.
+_NOT_LISTED = frozenset({".git", _BYTECODE_DIR})
+
+
+def _directory_listings(root: Path) -> dict[str, str]:
+    """What stands in every directory of the product, by name and sort: one digest for each directory.
+
+    Stages 14 and 15 also decide from what is *not* there: the base class of an adapter is looked for up to
+    the root, and a generated file must not already stand in the source. A file that was looked for and not
+    found is named nowhere, so every name of the tree counts. A link counts with where it leads, and one that
+    leads to a file outside also with that file's bytes, since no listing holds it.
+    """
+
+    def refuse(exc: OSError) -> None:
+        raise _unbound_input([str(exc.filename)]) from exc
+
+    listings = {}
+    for directory, names, files in os.walk(root, onerror=refuse):
+        names[:] = [name for name in names if name not in _NOT_LISTED]
+        here = Path(directory)
+        entries: dict[str, Any] = {}
+        for name in (*names, *files):
+            path = here / name
+            if name in _NOT_LISTED:
+                continue
+            if not path.is_symlink():
+                entries[name] = "file" if name in files else "directory"
+                continue
+            entry: list[str | None] = [os.readlink(path)]
+            if path.is_file():
+                outside = not path.resolve().is_relative_to(root)
+                entry += ["file", digest_bytes(path.read_bytes()) if outside else None]
+            elif path.is_dir():
+                entry += ["directory"]
+            entries[name] = entry
+        name = here.relative_to(root).as_posix()
+        listings["product" if name == "." else f"product/{name}"] = digest(entries)
+    return listings
+
+
+def _modules_from_outside(root: Path) -> list[str]:
+    """Links an import could follow to a directory outside the product, where no listing sees a change."""
+    return [
+        (Path(directory) / name).relative_to(root).as_posix()
+        for directory, names, _ in os.walk(root)
+        for name in names
+        if name.isidentifier()
+        and (Path(directory) / name).is_symlink()
+        and not (Path(directory) / name).resolve().is_relative_to(root)
+    ]
+
+
+def _unbound_input(files: list[str]) -> UnsatisfiedPrecondition:
+    return UnsatisfiedPrecondition(
+        "the package was made from product files its stage record would not name",
+        diagnostics={"problem": "stage_input_not_bound", "files": files},
+    )
+
+
+def _stage_sources(
+    product: ProductBuild, authority_lock_path: Path, repo_root: Path
+) -> dict[str, Path]:
+    """Every source file and directory Stages 14 and 15 may depend on, by the name both sides give it.
+
+    That is what the declarations or the authority lock name, and everything in a declared root or in a
+    package directory. A directory counts too, because one beside a generated module would replace it.
+    """
+    root, held = repo_root.resolve(), authority_lock_path.resolve()
+    repository = product.repository_ir.get("payload") or {}
+    documents = [
+        product.product_topology_ir.get("payload"),
+        repository,
+        product.workflow_ir.get("payload"),
+    ]
+    found = {p for p in _named_files(documents, root) if p.is_relative_to(root)}
+    system = (repository.get("packaging") or {}).get("build_system") or {}
+    layout = system.get("package_dir") or {}
+    directories = [
+        root / str(rel)
+        for group in _STRUCTURE_ROOT_GROUPS
+        for rel in (repository.get("repository_structure") or {}).get(group) or []
+    ] + [
+        root / package_directory(str(name), layout)
+        for name in system.get("packages") or []
+    ]
+    for directory in directories:
+        if directory.is_dir() and directory.resolve().is_relative_to(root):
+            found.update(
+                path
+                for path in directory.rglob("*")
+                if _BYTECODE_DIR not in path.relative_to(directory).parts
+            )
+    # A lock may name a catalog anywhere. One that is not there yet gets its name when it is.
+    lock = {held} | _named_files(
+        _load_yaml_mapping(held, "authority lock"), held.parent
+    )
+    return {f"product/{p.relative_to(root).as_posix()}": p for p in found} | {
+        "authority/"
+        + (
+            p.relative_to(held.parent) if p.is_relative_to(held.parent) else p
+        ).as_posix(): p
+        for p in lock
+    }
+
+
+def _package_handover(
+    product: ProductBuild,
+    *,
+    stage_store: Path,
+    authority_lock_path: Path,
+    repository_path: Path,
+    target_binding: str,
+) -> StageHandover:
+    """The coordinates a package build of *product* is recorded under, and looked up by."""
+    manifest = product.product_manifest
+    root = repository_path.resolve().parent
+    sources = _stage_sources(product, authority_lock_path, root)
+    compiled = {
+        "product-manifest": manifest,
+        "product-topology": product.product_topology_ir,
+        "repository-spec": product.repository_ir,
+        "workflow-spec": product.workflow_ir,
+        "workflow-lowering": product.workflow_lowering,
+        "pattern-obligations": product.pattern_obligations,
+        "contract-index": product.target_contract_index,
+    }
+    return StageHandover(
+        store=stage_store,
+        stage_ref=PACKAGE_STAGE,
+        operation=_NODE_OPERATION,
+        subject_ref=str(manifest["product"]["id"]),
+        subject_digest=str(manifest["manifest_digest"]),
+        profile={
+            "ref": COMPILATION_PROFILE,
+            "revision": None,
+            "digest": (manifest.get("compiler") or {}).get("profile_digest"),
+        },
+        authority_revision=str(manifest["authority"]["authority_revision"]),
+        compiler_version=SemanticCompiler.version,
+        inputs={
+            "source": {
+                name: digest_bytes(path.read_bytes())
+                if path.is_file()
+                else digest(None)
+                for name, path in sources.items()
+            },
+            "directory": _directory_listings(root),
+            "consumed_package": {
+                e["product_ref"]: e["manifest_digest"]
+                for e in manifest["provenance"].get(_CONSUMED_PACKAGES) or []
+            },
+            "declaration": {name: digest(value) for name, value in compiled.items()},
+            "target_binding": {target_binding: digest(target_binding)},
+        },
+    )
+
+
+def record_package_stage(
+    product: ProductBuild,
+    package: PackageBuild,
+    reads: Iterable[SourceReads],
+    *,
+    stage_store: Path,
+    authority_lock_path: Path,
+    repository_path: Path,
+) -> str:
+    """Record *package* in *stage_store* under exactly what it was made from; return the checkpoint digest.
+
+    *reads* is what Stages 14 and 15 opened. A product file among it that the coordinates leave out would
+    let a later change of that file go unnoticed, so then nothing is recorded. The same holds for a module
+    directory that is a link out of the product.
+    """
+    root = repository_path.resolve().parent
+    with digests_only():
+        handover = _package_handover(
+            product,
+            stage_store=stage_store,
+            authority_lock_path=authority_lock_path,
+            repository_path=repository_path,
+            target_binding=package.manifest["target_binding"],
+        )
+        known = {
+            path.resolve()
+            for path in _stage_sources(product, authority_lock_path, root).values()
+        }
+        unbound = sorted(
+            p.as_posix()
+            for p in set().union(*(r.below(root) for r in reads))
+            if (root / p) not in known
+        )
+        if unbound := unbound or sorted(_modules_from_outside(root)):
+            raise _unbound_input(unbound)
+        return handover.record(
+            [
+                {**asdict(a), "content": a.content.decode("utf-8")}
+                for a in package.plan.artifacts
+            ],
+            receipt_digest=package.receipt["receipt_digest"],
+        )
+
+
+def reuse_package_stage(
+    product: ProductBuild,
+    *,
+    stage_store: Path,
+    authority_lock_path: Path,
+    repository_path: Path,
+    target_binding: str,
+) -> tuple[PackageBuild, str]:
+    """The package *stage_store* holds for exactly these inputs, and the digest of its checkpoint.
+
+    Refused by name when there is none. It is never made from source in its place.
+    """
+    refuse_partial_output(stage_store)
+    with digests_only():
+        artifacts, checkpoint = _package_handover(
+            product,
+            stage_store=stage_store,
+            authority_lock_path=authority_lock_path,
+            repository_path=repository_path,
+            target_binding=target_binding,
+        ).reuse()
+    try:
+        build = _recorded_package(artifacts)
+    except (KeyError, TypeError, ValueError, AttributeError, InvalidRequest) as exc:
+        raise RevisionMismatch(
+            "the recorded package does not match its own evidence",
+            diagnostics={
+                "problem": "predecessor_damaged",
+                "checkpoint": checkpoint,
+                "detail": f"{type(exc).__name__}: {exc}",
+            },
+        ) from exc
+    return build, checkpoint
+
+
+def _recorded_package(artifacts: Sequence[Mapping[str, Any]]) -> PackageBuild:
+    """The package of recorded *artifacts*; raises when they are not what its manifest and receipt attest."""
+    plan = ArtifactPlan(
+        "l9.artifact-plan/v1",
+        tuple(
+            ArtifactSpec(**{**a, "content": a["content"].encode()}) for a in artifacts
+        ),
+    )
+    held = {a.relative_path: a.content for a in plan.artifacts}
+    manifest, receipt = (
+        safe_load_yaml(held[name].decode())
+        for name in (_PACKAGE_MANIFEST_FILE, _PACKAGE_RECEIPT_FILE)
+    )
+    validate_receipt_document(receipt)
+    claimed = {a["path"]: a["digest"] for a in manifest["emission"]["artifacts"]}
+    if (
+        digest(manifest) != receipt["output"]["digest"]
+        or set(held) != _package_paths(manifest)
+        or any(digest_bytes(held[path]) != claimed[path] for path in claimed)
+    ):
+        raise ValueError("a file, or the manifest, does not have its recorded digest")
+    return PackageBuild(plan, manifest, receipt)
 
 
 _BIRTH_FILES = (

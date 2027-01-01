@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import copy
 import re
+from collections.abc import Collection
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
@@ -11,6 +12,7 @@ import yaml
 
 from .canonical import atomic_write_immutable_text, digest, normalize
 from .errors import InternalFailure, InvalidRequest
+from .loader import _refuse_alias_expansion
 from .models import Coordinate, PassObservation
 from .solver_profile import NOT_APPLICABLE, PASS, RECEIPT_RESULTS, StageVerdict
 
@@ -279,7 +281,20 @@ class StageCheckpointStore:
         # libyaml's safe loader when present (PyYAML ships it): same safe resolver, several
         # times faster. Any parse difference cannot pass unnoticed: the digests below bind the
         # parsed document to the digest recorded at write time, so a mismatch is a refusal.
-        document = yaml.load(path.read_text(), Loader=_SAFE_LOADER)  # noqa: S506
+        raw = path.read_bytes()
+        # nosemgrep: l9.baseline.python.broad-except -- third-party parser boundary, as in loader.safe_load_yaml: the parser raises more than YAMLError, and any failure is a damaged object
+        try:
+            text = raw.decode("utf-8")
+            document = yaml.load(text, Loader=_SAFE_LOADER)  # noqa: S506
+            _refuse_alias_expansion(document, len(text))
+        except Exception as exc:
+            raise InternalFailure(
+                "stage checkpoint is not readable",
+                diagnostics={
+                    "path": str(path),
+                    "detail": f"{type(exc).__name__}: {exc}",
+                },
+            ) from exc
         if not isinstance(document, dict):
             return None
         if document.get("schema") == LEGACY_CANDIDATE_SCHEMA:
@@ -476,7 +491,12 @@ class StageCheckpointSession:
         authority_revision: str,
         compiler_version: str,
         pending_admission: dict[str, Any] | None = None,
+        reusable_stages: Collection[str] | None = None,
     ) -> None:
+        # The stages this caller may reuse: those of the projection pipeline, unless it names its own.
+        self.reusable_stages = (
+            REUSABLE_STAGE_REFS if reusable_stages is None else reusable_stages
+        )
         # The label of a compile under a pending-admission gate; every receipt of it carries it.
         self.pending_admission = pending_admission
         self.profile = profile or {}
@@ -673,7 +693,7 @@ class StageCheckpointSession:
             observation, operation=operation, verdict=verdict
         )
         reusable = (
-            observation.pass_id in REUSABLE_STAGE_REFS
+            observation.pass_id in self.reusable_stages
             and receipt is not None
             and verdict.is_pass
         )
@@ -685,7 +705,7 @@ class StageCheckpointSession:
                 if receipt is None
                 else (
                     "stage_not_declared_reusable"
-                    if observation.pass_id not in REUSABLE_STAGE_REFS
+                    if observation.pass_id not in self.reusable_stages
                     else "stage_result_not_pass"
                 )
             )
@@ -778,7 +798,7 @@ class StageCheckpointSession:
     def _validate_reuse_candidate(
         self, item: dict[str, Any], *, stage_ref: str, operation: str, input_digest: str
     ) -> bool:
-        if not item.get("reusable") or stage_ref not in REUSABLE_STAGE_REFS:
+        if not item.get("reusable") or stage_ref not in self.reusable_stages:
             return False
         if (
             item.get("stage_ref") != stage_ref
@@ -856,7 +876,7 @@ class StageCheckpointSession:
             return None
         if (
             self._dependency_closure_digest is None
-            or stage_ref not in REUSABLE_STAGE_REFS
+            or stage_ref not in self.reusable_stages
         ):
             return None
         input_digest = digest(input_payload)

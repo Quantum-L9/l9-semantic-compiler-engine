@@ -103,6 +103,8 @@ from .product.compiler import (
     _CANONICAL_CATALOG_PINS,
     _CANONICAL_CATALOG_ROOT,
     _STRUCTURAL_REQUIREMENTS_SCHEMA_CATALOG,
+    PACKAGE_STAGE,
+    PACKAGE_STAGE_KINDS,
     ImplementationBuild,
     ImplementationV2Candidate,
     ProductBuild,
@@ -121,6 +123,7 @@ from .product.compiler import (
     generate_product_lock,
     implementation_authority,
     implementation_v2_gate,
+    record_package_stage,
     require_public_surface_capabilities,
     residuals_summary,
     verify_node_build,
@@ -131,7 +134,7 @@ from .product.compiler import (
     write_product_build,
     write_repo_contracts,
 )
-from .product.consumed_packages import required_capabilities
+from .product.consumed_packages import consumed_products, required_capabilities
 from .product.partial_build import write_partial_build
 from .product.topology_inputs_candidate import candidate_topology_inputs
 from .selfhost.reconcile import reconcile
@@ -367,6 +370,8 @@ def _claim_output(
         Path(package).resolve() for package in getattr(args, "consumed_package", ())
     }
     inputs |= packages
+    if getattr(args, "stage_store", None):
+        inputs.add(Path(args.stage_store).resolve())
     met = []
     for name, clear in stages.items():
         # A partial output is never written through a link, so where one leads does not matter.
@@ -395,6 +400,19 @@ def _claim_output(
             "source_root": sorted(str(source) for source in sources),
         },
     }
+
+
+def _stage_store(args, repo_root: Path) -> Path | None:
+    """The stage store the caller named; never in the product source, whose files are its coordinates."""
+    if args.stage_store is None:
+        return None
+    store = Path(args.stage_store).resolve()
+    if store == repo_root or repo_root in store.parents or store in repo_root.parents:
+        raise OutputPathForbidden(
+            "a stage store must not be, contain or lie in the product source tree",
+            diagnostics={"stage_store": str(store)},
+        )
+    return store
 
 
 def _input_label(path: Path, root: Path | None) -> str:
@@ -834,6 +852,15 @@ def _main(argv, reads):
     )
     _behavior_gate_arguments(kb, implementation_ir_v2=True)
     _consumed_package_argument(kb)
+    kb.add_argument(
+        "--stage-store",
+        default=None,
+        metavar="DIR",
+        help=(
+            "also record this package build, with everything it was made from, for a later "
+            "birth-closure --stage-store of the same product (dependency and service)"
+        ),
+    )
     rc = sub.add_parser(
         "repo-contracts",
         help="Born-repository contracts from declared product inputs (no implementation stage)",
@@ -926,6 +953,16 @@ def _main(argv, reads):
     )
     _behavior_gate_arguments(bc)
     _consumed_package_argument(bc)
+    bc.add_argument(
+        "--stage-store",
+        default=None,
+        metavar="DIR",
+        help=(
+            "take the package build of this product from the directory package-build --stage-store "
+            "recorded it in, instead of making it again. Refused by name unless it was made from exactly "
+            "these inputs, this authority, this compiler version and these consumed packages"
+        ),
+    )
     pl = sub.add_parser("product-lock")
     pl.add_argument("--topology", required=True)
     pl.add_argument("--repository-spec", required=True)
@@ -1242,6 +1279,7 @@ def _main(argv, reads):
                 b.product_manifest["provenance"],
                 b.product_topology_ir["payload"],
                 args.consumed_package,
+                args.authority_lock,
             ),
         }
         detail = _unresolved_detail(b, args.repository_spec)
@@ -1374,6 +1412,7 @@ def _main(argv, reads):
                 product.product_manifest["provenance"],
                 product.product_topology_ir["payload"],
                 args.consumed_package,
+                args.authority_lock,
             )
         report["unrealized_declarations"] = _unrealized(
             args, product, built, reads, args.repository_spec
@@ -1478,6 +1517,7 @@ def _main(argv, reads):
                     product.product_manifest["provenance"],
                     product.product_topology_ir["payload"],
                     args.consumed_package,
+                    inputs["authority_lock"],
                 )
             write_product_build(product, out / "product")
             target_binding, binding_selection = _target_binding(
@@ -1638,6 +1678,7 @@ def _main(argv, reads):
                 authority_root=args.authority_root,
                 strict=args.birth_ready,
                 consumed_packages=args.consumed_package,
+                stage_store=_stage_store(args, repo_root),
             )
             written = write_birth_closure(closure, out, product_root=repo_root)
         except SemanticCompilerError as exc:
@@ -1674,9 +1715,17 @@ def _main(argv, reads):
                     # A capability no given package provides is reported, never assumed (docs/adr/0023).
                     **(
                         _composition(
-                            closure.package.manifest, topology, args.consumed_package
+                            closure.package.manifest,
+                            topology,
+                            args.consumed_package,
+                            inputs["authority_lock"],
                         )
                         if closure.package is not None
+                        else {}
+                    ),
+                    **(
+                        {"reused_stages": dict(closure.reused_stages)}
+                        if closure.reused_stages
                         else {}
                     ),
                 },
@@ -1847,25 +1896,48 @@ def _consumed_package_argument(
         help=help
         or (
             "a package-build <output-dir>/package of a product this one composes with (repeatable). "
-            "It is verified and resolved against relationships.products, capabilities.requires and "
-            "packaging.runtime_dependencies, or refused; the manifest and receipt record its digest"
+            "Every byte is checked against the package's own evidence, which shows that it is whole and not "
+            "who made it: its origin is not checked. It is resolved against relationships.products, "
+            "capabilities.requires and packaging.runtime_dependencies, or refused; the manifest and receipt "
+            "record its digest"
         ),
     )
 
 
 def _composition(
-    manifest: Mapping[str, Any], topology: Mapping[str, Any], packages: list[Any]
+    manifest: Mapping[str, Any],
+    topology: Mapping[str, Any],
+    packages: list[Any],
+    authority_lock: Any,
 ) -> dict:
     """What the product requires of others and which compiled package provides it; {} for nothing.
 
     *manifest* records the consumed packages: a ProductManifest's provenance, or a package manifest. *packages* are
-    their directories.
+    their directories. What each consumed product is to this one stands only here and in no file. Its kind is read
+    from the binding catalog *authority_lock* pins: a consumed package is admitted at that revision, or refused.
     """
     consumed = manifest.get("consumed_packages") or []
+
+    def binding(ref: Any) -> dict | None:
+        try:
+            return _binding_authority(authority_lock, None)().binding(ref)
+        except SemanticCompilerError:
+            # A lock without the catalogs of Stage 14 is no refusal of a product build.
+            return None
+
     needs = required_capabilities(topology, consumed, packages)
     return {
         **({"required_capabilities": needs} if needs else {}),
-        **({"consumed_packages": consumed} if consumed else {}),
+        **(
+            {
+                "consumed_packages": consumed,
+                "consumed_products": consumed_products(
+                    topology, consumed, packages, binding
+                ),
+            }
+            if consumed
+            else {}
+        ),
     }
 
 
@@ -1991,6 +2063,7 @@ def _package_build_command(args, reads: SourceReads) -> int:
     try:
         inputs = _node_inputs(args)
         _require_node_inputs(inputs, args.source_root)
+        store = _stage_store(args, inputs["repository_spec"].resolve().parent)
         gate = {
             "gate": args.pending_admission_gate,
             "authority_root": args.candidate_authority_root,
@@ -2015,6 +2088,7 @@ def _package_build_command(args, reads: SourceReads) -> int:
                 product.product_manifest["provenance"],
                 product.product_topology_ir["payload"],
                 args.consumed_package,
+                inputs["authority_lock"],
             )
         )
         require_public_surface_capabilities(product)
@@ -2026,6 +2100,13 @@ def _package_build_command(args, reads: SourceReads) -> int:
         _require_command_kind(
             args.cmd, _section(product.product_manifest, "product").get("kind")
         )
+        kind = _section(product.product_manifest, "product").get("kind")
+        if store is not None and (candidate or kind not in PACKAGE_STAGE_KINDS):
+            raise InvalidRequest(
+                "a stage store records the package build of a dependency or a service, compiled from "
+                "admitted inputs",
+                diagnostics={"field": "--stage-store", "product_kind": kind},
+            )
         if candidate is not None:
             # The ImplementationIR contract the selected binding's own rules declare.
             if not v2_gate:
@@ -2033,15 +2114,16 @@ def _package_build_command(args, reads: SourceReads) -> int:
                     inputs["authority_lock"], **gate, target_binding=target_binding
                 )
             report["pending_admission"] = candidate.label if candidate else None
-        built = compile_implementation(
-            product,
-            authority_lock_path=inputs["authority_lock"],
-            repository_path=inputs["repository_spec"],
-            target_binding=target_binding,
-            candidate=candidate,
-            # The contract the binding's own rules declare (ADR-0012).
-            binding_declared_ir=candidate is None,
-        )
+        with recording() as lowering:
+            built = compile_implementation(
+                product,
+                authority_lock_path=inputs["authority_lock"],
+                repository_path=inputs["repository_spec"],
+                target_binding=target_binding,
+                candidate=candidate,
+                # The contract the binding's own rules declare (ADR-0012).
+                binding_declared_ir=candidate is None,
+            )
         # Written only now: Stage 14 refuses a public surface it cannot admit before any file is.
         write_product_build(product, out / "product")
         write_implementation_build(built, out / "implementation")
@@ -2062,13 +2144,25 @@ def _package_build_command(args, reads: SourceReads) -> int:
             report["residual_obligations"] = residuals
         # Not gated on `realizable` here: the emitter itself refuses an ImplementationIR that is
         # not v2, not consumer-composed or not realizable, with its own typed refusal.
-        package = compile_package(
-            product,
-            built,
-            authority_lock_path=inputs["authority_lock"],
-            repository_path=inputs["repository_spec"],
-            candidate=candidate,
-        )
+        with recording() as emission_reads:
+            package = compile_package(
+                product,
+                built,
+                authority_lock_path=inputs["authority_lock"],
+                repository_path=inputs["repository_spec"],
+                candidate=candidate,
+            )
+        if store is not None:
+            report["recorded_stages"] = {
+                PACKAGE_STAGE: record_package_stage(
+                    product,
+                    package,
+                    (lowering, emission_reads),
+                    stage_store=store,
+                    authority_lock_path=inputs["authority_lock"],
+                    repository_path=inputs["repository_spec"],
+                )
+            }
         rewritten = write_package_build(package, out / "package")
     except SemanticCompilerError as exc:
         report.update(

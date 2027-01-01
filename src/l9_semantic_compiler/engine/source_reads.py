@@ -38,6 +38,15 @@ class SourceReads:
         inside = wanted.rstrip(os.sep) + os.sep
         return any(p == wanted or p.startswith(inside) for p in self._paths)
 
+    def below(self, directory: Path) -> set[Path]:
+        """The files read in *directory*, relative to it."""
+        root = Path(os.path.realpath(directory))
+        return {
+            path.relative_to(root)
+            for path in map(Path, self._paths)
+            if path.is_relative_to(root) and path.is_file()
+        }
+
 
 def _observe(event: str, args: tuple[Any, ...]) -> None:
     if event != "open" or not _open or _muted:

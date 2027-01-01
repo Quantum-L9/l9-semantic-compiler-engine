@@ -9,6 +9,7 @@ the declarations both products already have. Nothing new is declared and nothing
 the consumer declares                           the provider's package manifest must state
 ==============================================  ================================================
 ``relationships.products[].product_ref``        ``product_ref``
+``relationships.products[].relation``           nothing: a relation that is no local use refuses it
 ``capabilities.requires[].capability_ref``      a public surface of that capability
 ``capabilities.requires[].contract_refs``       a public surface under each of those contracts
 ``packaging.runtime_dependencies``              that distribution at exactly that version
@@ -26,7 +27,7 @@ every generated file, so a provider that changes in any byte changes its consume
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -43,6 +44,17 @@ from ..engine.loader import load_document
 from ..passes.adapter_composition import COMPOSITION
 
 _MANIFEST = "evidence/artifact-manifest.yaml"
+
+# The relations of ``vocabulary.yaml#terms.product_relationship`` that are no local use of the named product.
+# ``integrate``, no relation and any other word leave it open, and what is open is not refused.
+_NO_LOCAL_USE = (
+    "invoke",  # "Remote capability consumption of an independently running product."
+    # "Declaration that a product exposes a capability or contract intended for another product or product family."
+    "provide_to",
+)
+
+# What the output says where a document leaves a field out.
+_NOT_STATED = "not_stated"
 
 _EXACT = re.compile(r"\s*([A-Za-z0-9][A-Za-z0-9._-]*)\s*==\s*([^\s;,*]+)\s*")
 
@@ -65,6 +77,15 @@ def _refuse(
         "a consumed package does not satisfy what the product declares of it",
         diagnostics={"problem": problem, "product_ref": provider, **facts},
     )
+
+
+def _relations(topology: Mapping[str, Any], provider: Any) -> list[Any]:
+    """The relation of every entry that names *provider*, in their order; None where one states none."""
+    return [
+        entry.get("relation")
+        for entry in _entries(topology, "relationships", "products")
+        if entry.get("product_ref") == provider
+    ]
 
 
 def _coordinates(package: Mapping[str, Any]) -> tuple[str, str]:
@@ -107,6 +128,14 @@ def _resolved(
             "product_is_not_in_relationships_products",
             provider,
             declared=sorted(map(str, related)),
+        )
+    relations = _relations(topology, provider)
+    if all(relation in _NO_LOCAL_USE for relation in relations):
+        raise _refuse(
+            UnsatisfiedPrecondition,
+            "relation_is_no_local_use_of_the_product",
+            provider,
+            relations=relations,
         )
     offered: dict[str, dict[str, dict]] = {}
     for surface in package["emission"]["public_programmatic_surfaces"]:
@@ -440,6 +469,49 @@ def _provided(
     ]
 
 
+def _kind(binding: Mapping[str, Any] | None) -> str | None:
+    """The one product kind the catalog entry *binding* applies to; None for no entry, no kind or several."""
+    applies = (binding or {}).get("applies_to")
+    kinds = applies.get("product_kind") if isinstance(applies, Mapping) else None
+    kinds = kinds if isinstance(kinds, list) else [kinds]
+    return kinds[0] if len(kinds) == 1 and isinstance(kinds[0], str) else None
+
+
+def consumed_products(
+    topology: Mapping[str, Any],
+    consumed: Sequence[Mapping[str, Any]],
+    packages: Iterable[Any],
+    binding: Callable[[Any], Mapping[str, Any] | None],
+) -> list[dict[str, Any]]:
+    """What each consumed product is to this one, for the reader of a command's output; never written to a file.
+
+    *consumed* are the records of an accepted build of *topology* and *packages* the directories they are of. A
+    package names its target binding and not its kind, so the kind is the one *binding*, the entry of the pinned
+    catalog, applies to. ``kind_from`` says so. What nothing states is said to be not stated.
+    """
+    manifests = {digest(m): m for m in _manifests(packages)}
+    told = []
+    for record in consumed:
+        target = manifests.get(record["manifest_digest"], {}).get("target_binding")
+        kind = None if target is None else _kind(binding(target))
+        relations = _relations(topology, record["product_ref"])
+        told.append(
+            {
+                "product_ref": record["product_ref"],
+                "relations": [_NOT_STATED if r is None else r for r in relations],
+                "target_binding": target or _NOT_STATED,
+                "kind": kind or _NOT_STATED,
+                "kind_from": "target_binding" if kind else _NOT_STATED,
+            }
+        )
+    return told
+
+
+def _manifests(packages: Iterable[Any]) -> list[Any]:
+    files = [Path(p) / _MANIFEST for p in packages]
+    return [load_document(f).document for f in files if f.is_file()]
+
+
 def _contested(consumed: Sequence[Mapping[str, Any]]) -> bool:
     held = [{c["capability_ref"] for c in r["capabilities"]} for r in consumed]
     return sum(map(len, held)) > len(set().union(*held))
@@ -458,8 +530,5 @@ def required_capabilities(
     Without them the records alone answer: a composed surface that no record keeps names its product, which holds
     because the build was accepted, and what is still open is refused.
     """
-    manifests = []
-    if _contested(consumed):
-        files = [Path(p) / _MANIFEST for p in packages]
-        manifests = [load_document(f).document for f in files if f.is_file()]
+    manifests = _manifests(packages) if _contested(consumed) else []
     return _provided(topology, consumed, _offers(manifests))
