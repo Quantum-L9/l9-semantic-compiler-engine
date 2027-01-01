@@ -139,6 +139,12 @@ from .rehearsal import (
     profile_bindings,
     resolve_conformance_files,
 )
+from .service_lock import (
+    LOCK_FIELD,
+    generated_artifacts,
+    generated_emission,
+    lock_refusals,
+)
 
 DEPENDENCY_KIND = "dependency"
 SERVICE_KIND = "service"
@@ -155,6 +161,11 @@ CONSUMED_DIR = "consumed"
 _COMMIT = re.compile(r"[0-9a-f]{40}")
 _REPOSITORY = re.compile(r"[\w.-]+/[\w.-]+")
 _WITNESSES_FIELD = "workflow-spec: validation.witnesses"
+_NO_LOCK = (
+    f"the service has no {DEPENDENCY_LOCK} beside its RepositorySpec. The product supplies it: `uv lock`, then commit "
+    "it. The compiler writes none. Without it the image is not written, and nobody can install the service as it "
+    "would run"
+)
 
 FIXTURE_IR_GAP: dict[str, str] = {
     "code": "fixture_ir_states_no_programmatic_surface",
@@ -491,7 +502,7 @@ def _subject(
 ) -> tuple[DependencySubject | None, list[dict[str, str]]]:
     """The subject, refused unless its product files are exactly those of *revision*."""
     emission = package.manifest["emission"]
-    planned = {str(a["path"]) for a in emission["artifacts"]}
+    planned = {str(a["path"]) for a in generated_artifacts(emission)}
     provenanced = (
         product_authored_records(
             repository,
@@ -704,6 +715,9 @@ def _deploy_files(
         lock=lock.read_bytes() if lock.is_file() else None,
         served_by=HTTP_SERVICE,
     )
+    open_image = [
+        {**u, "reason": _NO_LOCK} if u["field"] == LOCK_FIELD else u for u in open_image
+    ]
     files: list[tuple[str, str, Any]] = []
     if profile is not None:
         files.append((DEPLOYMENT_FILE, "yaml", profile))
@@ -987,6 +1001,26 @@ def compile_dependency_conformance(
         refusals.extend(subject_refusals)
         if subject is not None:
             refusals.extend(_shadow_refusals(subject))
+        if manifest["product"]["kind"] == SERVICE_KIND and candidate is None:
+            lock = next(
+                (
+                    a.content
+                    for a in result.package.plan.artifacts
+                    if a.relative_path == DEPENDENCY_LOCK
+                ),
+                None,
+            )
+            refusals.extend(
+                _staged(
+                    "lock",
+                    lock_refusals(
+                        lock,
+                        committed=committed,
+                        commit=revision,
+                        consumed=result.package.manifest.get("consumed_packages") or [],
+                    ),
+                )
+            )
 
     document = documents[0] if len(documents) == 1 and not file_refusals else None
     bindings: dict[str, str] = {}
@@ -1117,7 +1151,7 @@ def compile_dependency_conformance(
     package_digest = result.package.receipt["output"]["digest"]
     subject_evidence = evidence(
         subject,
-        result.package.manifest["emission"],
+        generated_emission(result.package.manifest["emission"]),
         source_revision=revision,
         package_manifest_digest=package_digest,
         source_subtree=committed.subtree if committed is not None else "",
@@ -1244,7 +1278,10 @@ def compile_dependency_conformance(
     }
     if strict:
         result.birth_ready = verify_package_birth_ready(
-            package_manifest=result.package.manifest,
+            package_manifest={
+                **result.package.manifest,
+                "emission": generated_emission(result.package.manifest["emission"]),
+            },
             birth_files=birth_files,
             birth_unknowns=birth_unknowns,
             topology=topology,
