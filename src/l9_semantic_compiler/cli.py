@@ -2127,13 +2127,12 @@ def _left_open(
                 "unrealized_declarations": _nothing_computed(args.cmd, inputs),
             }
     left: dict[str, Any] = {}
-    if model is not None:
-        left["conformance_stages"] = dict(model.conformance_stages)
     if (
         model is not None
         and inputs is not None
         and not {"missing", "inputs"} <= diagnostics.keys()
     ):
+        left["conformance_stages"] = dict(model.conformance_stages)
         left["compiler_source"] = compiler_source_digest()
         if "unrealized_declarations" not in refusal:
             left["unrealized_declarations"] = _unrealized(
