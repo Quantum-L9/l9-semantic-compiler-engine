@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import synthetic_behavior_dependency as sbd
 import synthetic_dependency_product as sdp
 import synthetic_http_service as shs
 import synthetic_register_service as srs
@@ -20,11 +21,16 @@ import yaml
 from test_acceptance_l9_state import _specimen_args
 from test_conformance_stages import _pin_test_lock
 from test_consumed_package_commands import _node
+from test_partial_build import _two_operations, _undecided
 from test_product import _CANONICAL_AUTHORITY_REVISION, _canonical_authority_store
 from test_static_site import _site
 
 from l9_semantic_compiler.cli import main
 from l9_semantic_compiler.engine.errors import StructuralValidationFailed
+from l9_semantic_compiler.engine.partial_output import (
+    PARTIAL_STAGES_FILE,
+    PARTIAL_STAGES_SCHEMA,
+)
 from l9_semantic_compiler.passes.closure import (
     closure_digest,
     manifest_closure_violations,
@@ -271,6 +277,81 @@ def test_every_build_prints_both_stages(roots, tmp_path, capsys, kind, command, 
 def test_an_absent_record_means_not_compiled_by_name(stages):
     assert stage_12_status(stages) == STAGE_12_NOT_COMPILED
     assert stage_12_status(DONE) == COMPILED
+
+
+# ── a refused build ──────────────────────────────────────────────────────────
+
+
+@pytest.fixture(scope="module")
+def half_refused(tmp_path_factory) -> dict[str, list[str]]:
+    """The arguments for a dependency and a service with one refused behavior contract and one sound one."""
+    base = tmp_path_factory.mktemp("half")
+    store = _canonical_authority_store(base / "authority")
+    contracts = {"coverage_judge": _undecided}
+    core = sbd.write_product(base / "core", store, contracts=contracts).root
+    service = _two_operations(base / "service", store)
+    provider = shs.write_provider(base / "provider", store)
+    argv = ["package-build", "--source-root", str(provider)]
+    with contextlib.redirect_stdout(io.StringIO()):
+        assert main([*argv, "--output-dir", str(base / "built")]) == 0
+    package = ["--consumed-package", str(base / "built/package")]
+    return {
+        "dependency": ["--source-root", str(core)],
+        "service": ["--source-root", str(service), *package],
+    }
+
+
+@pytest.mark.parametrize(
+    ("kind", "command"),
+    [
+        ("service", "product-build"),
+        ("service", "implementation-build"),
+        ("service", "package-build"),
+        ("dependency", "package-build"),
+        ("dependency", "node-build"),
+    ],
+)
+def test_a_partial_output_has_the_record_its_manifest_does_not_hold(
+    half_refused, tmp_path, capsys, kind, command
+):
+    out = tmp_path / "out"
+    capsys.readouterr()
+    assert main([command, *half_refused[kind], "--output-dir", str(out)]) == 2
+    report = yaml.safe_load(capsys.readouterr().out)
+    stages = report["conformance_stages"]
+    assert stages["fixtures"]["status"] == SCHEMA_UNBOUND
+    assert "conformance_stages" not in report["partial"]
+    written = yaml.safe_load((out / "partial" / PARTIAL_STAGES_FILE).read_text())
+    assert (written["schema"], written["status"]) == (PARTIAL_STAGES_SCHEMA, "partial")
+    model = yaml.safe_load((out / "partial/product-model.partial.yaml").read_text())
+    manifest = model["model"]["product_manifest"]
+    assert "compilation" not in manifest["conformance"]
+    assert written["conformance_stages"] == {
+        "product_ref": manifest["product"]["id"],
+        "manifest_digest": manifest["manifest_digest"],
+        **stages,
+    }
+
+
+@pytest.mark.parametrize(
+    "command", ["implementation-build", "package-build", "node-build"]
+)
+def test_a_refusal_after_the_product_was_compiled_says_both_stages(
+    roots, tmp_path, capsys, command
+):
+    """No partial output here: every contract is sound, and the target binding does not exist."""
+    argv = [command, "--source-root", str(roots["dependency"])]
+    argv += [
+        "--output-dir",
+        str(tmp_path / "out"),
+        "--target-binding",
+        "l9.binding/x@1",
+    ]
+    capsys.readouterr()
+    assert main(argv) == 2
+    report = yaml.safe_load(capsys.readouterr().out)
+    assert "partial" not in report
+    assert report["conformance_stages"]["fixtures"]["status"] == SCHEMA_UNBOUND
 
 
 # ── an older manifest ────────────────────────────────────────────────────────

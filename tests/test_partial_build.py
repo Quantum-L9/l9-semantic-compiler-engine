@@ -20,6 +20,7 @@ from l9_semantic_compiler.engine.errors import UnsatisfiedPrecondition
 from l9_semantic_compiler.engine.partial_output import (
     PARTIAL_MODEL_SCHEMA,
     PARTIAL_SCHEMA,
+    PARTIAL_STAGES_SCHEMA,
     clear_partial_output,
     refuse_partial_output,
 )
@@ -351,7 +352,11 @@ def test_no_file_of_it_has_the_name_or_the_schema_of_a_finished_one(partial):
         assert path.suffix != ".py"
         if path.suffix == ".yaml":
             schema = yaml.safe_load(path.read_text())["schema"]
-            assert schema in (PARTIAL_SCHEMA, PARTIAL_MODEL_SCHEMA)
+            assert schema in (
+                PARTIAL_SCHEMA,
+                PARTIAL_MODEL_SCHEMA,
+                PARTIAL_STAGES_SCHEMA,
+            )
 
 
 def test_the_partial_product_model_is_never_lowered(service, provider):

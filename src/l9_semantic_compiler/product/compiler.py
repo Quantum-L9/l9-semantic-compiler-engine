@@ -7002,6 +7002,15 @@ CONFORMANCE_STAGES_FILE = "conformance-stages.yaml"
 _CONFORMANCE_STAGES_SCHEMA = "l9.semantic-compiler.conformance-stages/v1"
 
 
+def conformance_stages_record(build: ProductBuild) -> dict[str, Any]:
+    """Status and reasons of Stages 8 and 12, with the product and the digest of the manifest they belong to."""
+    return {
+        "product_ref": build.product_manifest["product"]["id"],
+        "manifest_digest": build.product_manifest["manifest_digest"],
+        **build.conformance_stages,
+    }
+
+
 def write_product_build(build: ProductBuild, output_dir="build/product"):
     out = Path(output_dir)
     out.mkdir(parents=True, exist_ok=True)
@@ -7012,9 +7021,7 @@ def write_product_build(build: ProductBuild, output_dir="build/product"):
         "product-manifest.yaml": build.product_manifest,
         CONFORMANCE_STAGES_FILE: {
             "schema": _CONFORMANCE_STAGES_SCHEMA,
-            "product_ref": build.product_manifest["product"]["id"],
-            "manifest_digest": build.product_manifest["manifest_digest"],
-            **build.conformance_stages,
+            **conformance_stages_record(build),
         },
     }
     paths = []

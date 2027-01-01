@@ -28,6 +28,7 @@ and CG-3, 2026-12-31. Two compiler-owned documents; no semantics change and no r
    |---|---|
    | `partial-build.yaml` | `l9.semantic-compiler.partial-build/v1`: the refusal, each accepted operation with what it waits for, each refused one with its record, the digest of every other file |
    | `product-model.partial.yaml` | `l9.semantic-compiler.partial-product-model/v1`: the intermediate documents and the manifest, never resolved over a refused contract |
+   | `conformance-stages.partial.yaml` | `l9.semantic-compiler.partial-conformance-stages/v1`: status and reasons of Stages 8 and 12, which the manifest does not hold while nothing is compiled |
    | `behavior/behavior_<operation>.py.partial` | the generated module of an accepted operation |
 
    **The build's own answer comes first, whatever stands in that place.** A file, a foreign or damaged listing,

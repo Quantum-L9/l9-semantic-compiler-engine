@@ -2127,6 +2127,8 @@ def _left_open(
                 "unrealized_declarations": _nothing_computed(args.cmd, inputs),
             }
     left: dict[str, Any] = {}
+    if model is not None:
+        left["conformance_stages"] = dict(model.conformance_stages)
     if (
         model is not None
         and inputs is not None
@@ -2152,6 +2154,8 @@ def _partial(
     built: ImplementationBuild | None = None,
 ) -> dict:
     """The partial output of a refused command, reported under ``partial``; {} when there is none.
+
+    Stages 8 and 12 stand beside it, as in every other report, because its manifest does not hold them.
 
     It never replaces the refusal: whatever keeps it from being written leaves the refusal as it is, and what
     stands in its way is named beside it, under ``partial_obstacle``.
@@ -2179,7 +2183,9 @@ def _partial(
         return {"partial_obstacle": exc.diagnostics}
     except SemanticCompilerError:
         return {}
-    return {} if written is None else {"partial": written}
+    if written is None:
+        return {}
+    return {"conformance_stages": written.pop("conformance_stages"), "partial": written}
 
 
 def _package_build_command(args, reads: SourceReads) -> int:

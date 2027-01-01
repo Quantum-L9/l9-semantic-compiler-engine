@@ -27,16 +27,19 @@ No product build reaches `compiled` today. There never was a compilation to reco
 - `passes/closure.py`, `record_compilation`: the only place that writes `conformance.compilation`, and only for two compiled stages.
 - `product/compiler.py`: `ProductBuild.conformance_stages` holds both stages. `write_product_build` writes them to
   **`conformance-stages.yaml`**, with the product and the digest of the manifest they belong to.
-- `cli.py`: `product-build`, `implementation-build`, `node-build` and `package-build` print `conformance_stages`.
+- `cli.py`: `product-build`, `implementation-build`, `node-build` and `package-build` print `conformance_stages`, also in a refusal
+  from the moment there is a product model.
+- `product/partial_build.py`, `engine/partial_output.py`: a partial output holds the manifest too. It gets the same record as
+  **`partial/conformance-stages.partial.yaml`**, listed with its digest in `partial-build.yaml` (audit finding F300-1).
 
 ## What a product sees
 
 | | |
 |---|---|
 | Changes | `manifest_digest`, and what names it: the ImplementationIR with receipt and residuals, the package manifest and its receipt, `__init__.py`, and `asgi.py` and `http_service.py` of a service. A package that consumes another one records the new digest of that package. A document that cites the manifest, such as a projected `AGENTS.md`, cites the new digest |
-| Stays | the closure digest, and with it what binds only that; `repo-contracts`; every exit code; the node manifest's `conformance.status` |
-| New | one file, `conformance-stages.yaml`, beside `product-manifest.yaml` |
-| To do | build again, and build a product that consumes a package against the newly built package |
+| Stays | the closure digest, and with it what binds only that; the exit code of every build command; the node manifest's `conformance.status`. `repo-contracts` and its exit code stay too, unless the product declares a projection that cites the manifest, such as `CLAUDE.md`: then `repo-contracts --check` reports `drift` with exit code 1 until the documents are written again |
+| New | one file, `conformance-stages.yaml`, beside `product-manifest.yaml`; in a partial output `conformance-stages.partial.yaml`; the key `conformance_stages` in the output of the build commands |
+| To do | build again, and build a product that consumes a package against the newly built package. A product with such a projection writes its documents again with `repo-contracts` |
 
 The manifest holds the version of the compiler, so its digest is a new one with every release. This lane adds no digest that a product
 would have kept otherwise.
@@ -55,6 +58,9 @@ its closure digest is the same. `manifest_closure_violations` names both things 
 - **Only this record changed:** with the old record put back for one run, every pinned digest of the repository held unchanged (127 tests of five
   modules). Five values are pinned anew with their previous ones, and the replays of five prior pins keep their values and put the record back.
 - **Node closure:** of its files only `closure.json` changed. `fixture-ir.json` and `conformance-ir.json` bind the closure digest and did not move.
+- **Refused builds:** the record and the report are checked for a service and a dependency with one refused behavior contract through all four
+  build commands, and the report for a refusal without a partial output. Each of the three places that say it was taken out once and a test
+  failed.
 - **Older manifest:** a build that is handed the nested form lowers it, and the rules name what it lacks.
 
 ## Changelog

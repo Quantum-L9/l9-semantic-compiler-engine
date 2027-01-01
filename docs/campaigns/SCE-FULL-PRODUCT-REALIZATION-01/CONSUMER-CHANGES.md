@@ -66,6 +66,8 @@ Everything above is in a released version. What follows belongs to the section o
 - **Every product gets a new manifest digest.** The product manifest no longer has `conformance.compilation` while no
   conformance was compiled. It held null digests in a form that the admitted schema does not have.
   - The status and the reasons of both stages are in `conformance-stages.yaml` beside the manifest, and in the output of
-    the build commands.
+    the build commands, also when they refuse. A partial output has them in `partial/conformance-stages.partial.yaml`.
+  - A product that declares a projection which cites the manifest, such as `CLAUDE.md`, gets `drift` and exit code 1 from
+    `repo-contracts --check`. Write the documents again with `repo-contracts`.
   - Build a product again, and a product that consumes a package against the newly built package. The closure digest does
     not change.
