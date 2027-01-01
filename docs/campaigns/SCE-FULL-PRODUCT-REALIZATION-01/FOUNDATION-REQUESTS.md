@@ -55,9 +55,11 @@ schema, then what is only reported. The order is a judgment about work, and no c
 | [R34](#r34-a-form-that-is-catalogued-and-has-no-schema) | A form that is catalogued and has no schema | nothing | a schema, or internal | no |
 | [R35](#r35-the-dialect-that-schemas-of-the-foundation-use) | The dialect that schemas of the Foundation use | nothing | admit, or a sentence | no |
 | [R36](#r36-two-identity-dimensions-with-one-identity) | Two identity dimensions with one identity | nothing | yes or no | no |
+| [R37](#r37-where-a-consequential-effect-states-its-four-obligations) | Where a consequential effect states its four obligations | four entries in the strict closure of every service with such an effect | one sentence for each | no |
 
 R17 to R35 were added after the audit (F290-1, F290-2). They come from older records of this repository and stand in the order in which they
-were found, not by what waits. The largest of them are R17 with R18, and R24. R36 came on 2027-01-01 from the audit F296.
+were found, not by what waits. The largest of them are R17 with R18, and R24. R36 came on 2027-01-01 from the audit F296,
+and R37 on the same day from the requirement list of #294.
 
 R1 and R2 help R6: a composition names its product. R3 needs R10 when several processes run one schedule.
 
@@ -546,13 +548,18 @@ R1 and R2 help R6: a composition names its product. R3 needs R10 when several pr
   [SERVICE-PLAN.md](SERVICE-PLAN.md), "Missing semantics", point 3.
 - **Admitted today.**
   - `repository_classes.yaml`, does_not_own: "repository_birth_profile", and global_rules: "birth_profile_is_orthogonal_to_repository_class:
-    true". No other admitted file owns the profile.
+    true".
+  - The profile is owned by `policies/repo-classes.yml`, outside `semantics/`. ownership.owns has "repository_birth_profile" and
+    "birth_obligations", and ownership.orthogonality "birth_profile_is_not_product_kind". It says which files the organization adds
+    to a repository. It names no file a product of a kind has to bring, and no rule for when one is ready.
+  - `docs/REPO_BIRTH_PROFILES.md`: "How a repository is *born* is owned by `Quantum-L9/l9-repo-template` (`make new-repo`)."
   - `binding_catalog.yaml`, `l9.binding/repository-operations-pyproject@1` and `l9.binding/repository-operations-makefile@1` are the only
     bindings for files of a repository. None names a product kind or a list of files.
 - **Why the compiler cannot decide it.** What a new repository must hold is a rule for every product of a kind. The compiler has a list of
   its own for a node and may not declare it law for the others.
 - **Smallest answer.** One target binding for each kind that names the files a repository is born with, or one sentence that this list
-  belongs to the compiler or to l9-ci-core.
+  belongs to the compiler, to l9-ci-core or to l9-repo-template. And one rule for when a product of a kind is ready, and who answers
+  what no program can see.
 - **Example.** Valid: the binding for a dependency names `Repo.mk` and `.l9/ci.json`. Not valid: it names a Dockerfile, because a dependency
   runs nowhere by itself.
 - **Until then.** The files of a dependency cite `unresolved` in place of a binding. `--birth-ready` lists what the admitted rules ask of a
@@ -737,6 +744,24 @@ R1 and R2 help R6: a composition names its product. R3 needs R10 when several pr
   is refused in any case (ADR-0044).
 - **Waits for it.** Nothing.
 
+## R37. Where a consequential effect states its four obligations
+
+- **From:** [lanes/CORE-RC6.md](lanes/CORE-RC6.md), the census, row "every kind, consequential effect".
+- **Admitted today.**
+  - `architecture_rules.yaml`, `l9.arch-rule/consequential-capability@1`: when "effect_requirement: consequential", it derives
+    "explicit_authority_boundary", "receipt_support", "failure_semantics" and "reconciliation_or_unknown_handling".
+  - `product_topology.schema.yaml` has fields that could hold them: `boundary.authority_boundary_refs`, `receipts.emits`, the block
+    `failure` with "unknown_outcome_rules", and `effects.reconciliation_contract_refs`. No rule connects an obligation with a field.
+- **Why the compiler cannot decide it.** The names look alike, and that is no rule. An empty list may mean that nothing applies or
+  that nobody wrote it. And a behavior contract already states an unknown result of a commit, so it may count or not.
+- **Smallest answer.** For each of the four, the field that states it, and whether a behavior contract that declares the effect is
+  enough. Also whether an entry of `effects.consequential_operations` is what the rule calls consequential.
+- **Example, if the fields above are meant.** Valid: `consequential_operations: [order]` with
+  `receipts: {emits: [<the receipt of order>]}`. Not valid: the same operation without `receipts`.
+- **Until then.** `--birth-ready` of a service lists the four as not decidable, with `Quantum-L9/.github` as the one who answers.
+  For a service that declares no consequential operation they are listed as not applicable.
+- **Waits for it.** Those four entries.
+
 ## What the compiler already assumes without saying so
 
 A request must not hide such a case. These were defects of this repository, whatever the Foundation answers. All three are
@@ -800,5 +825,5 @@ ADR-0012).
 | ADR-0013, a schema for the lowered workflow | The form is internal and is not published. What a product waits for is R14 |
 | `MI-ACTIVATION-CLOSURE`, MIC-D-ENF: leave stages out that a command does not run | Answered in `compilation_profiles.yaml`: "The applicability or the satisfaction of an obligation is not established" is `unknown`. A stage that did not run is that |
 | ADR-0020, the first two open questions | The owner is l9-conformance |
-| ADR-0014, a repository role for a dependency | The Foundation has no such term. `repository_classes.yaml` has classes and says "repository_class_is_not_inferred_from_product_kind: true". The role stands in a file whose form (`l9.architecture-spec/v1`) the Foundation does not define, so its owner has to be named here first |
+| ADR-0014, a repository role for a dependency. The same for a service: `repository.role` in the list of #294 | The Foundation has no such term. `repository_classes.yaml` has classes and says "repository_class_is_not_inferred_from_product_kind: true". The role stands in a file whose form (`l9.architecture-spec/v1`) the Foundation does not define, so its owner has to be named here first |
 | COMPOSITION-CENSUS.md, section 7, a closure without the package its code calls | Decided here (ADR-0025, point 3) |
