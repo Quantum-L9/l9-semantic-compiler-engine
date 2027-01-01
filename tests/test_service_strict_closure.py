@@ -163,6 +163,23 @@ def test_the_package_is_judged_also_when_no_closure_is_made(built, tmp_path):
     assert "AGENTS.md" not in {e.get("field") for e in own}
 
 
+def test_a_dependency_that_is_no_server_does_not_show_that_one_is_declared(
+    built, tmp_path
+):
+    """Audit F294-1. Only the consumed package is left, and the list still says that the server is declared."""
+
+    def no_server(r: dict[str, Any]) -> None:
+        packaging = r["packaging"]
+        packaging["runtime_dependencies"] = [
+            d for d in packaging["runtime_dependencies"] if "uvicorn" not in d
+        ]
+        assert len(packaging["runtime_dependencies"]) == 1
+
+    root = _service(built, tmp_path, edit_spec=no_server)
+    _, judged = _strict(built, root, tmp_path / "out")
+    assert judged["asgi_server_is_declared"]["verdict"] != "fulfilled"
+
+
 def test_a_birth_package_that_cannot_be_made_is_named(built, tmp_path, monkeypatch):
     def refuses(*args: Any) -> Any:
         raise bc.UnsatisfiedPrecondition("no documents")
