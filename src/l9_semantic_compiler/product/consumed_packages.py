@@ -55,6 +55,8 @@ _NO_LOCAL_USE = (
 
 # What the output says where a document leaves a field out.
 _NOT_STATED = "not_stated"
+# And where the catalog that states it could not be read.
+_NOT_READABLE = "not_readable"
 
 _EXACT = re.compile(r"\s*([A-Za-z0-9][A-Za-z0-9._-]*)\s*==\s*([^\s;,*]+)\s*")
 
@@ -487,21 +489,26 @@ def consumed_products(
 
     *consumed* are the records of an accepted build of *topology* and *packages* the directories they are of. A
     package names its target binding and not its kind, so the kind is the one *binding*, the entry of the pinned
-    catalog, applies to. ``kind_from`` says so. What nothing states is said to be not stated.
+    catalog, applies to. ``kind_from`` says so. What nothing states is said to be not stated, and a catalog that
+    *binding* could not read is said to be not readable: the build is accepted by now, and this refuses nothing.
     """
     manifests = {digest(m): m for m in _manifests(packages)}
     told = []
     for record in consumed:
         target = manifests.get(record["manifest_digest"], {}).get("target_binding")
-        kind = None if target is None else _kind(binding(target))
+        unknown = _NOT_STATED
+        try:
+            kind = None if target is None else _kind(binding(target))
+        except SemanticCompilerError:
+            kind, unknown = None, _NOT_READABLE
         relations = _relations(topology, record["product_ref"])
         told.append(
             {
                 "product_ref": record["product_ref"],
                 "relations": [_NOT_STATED if r is None else r for r in relations],
                 "target_binding": target or _NOT_STATED,
-                "kind": kind or _NOT_STATED,
-                "kind_from": "target_binding" if kind else _NOT_STATED,
+                "kind": kind or unknown,
+                "kind_from": "target_binding" if kind else unknown,
             }
         )
     return told
