@@ -139,6 +139,7 @@ from .product.compiler import (
 )
 from .product.consumed_packages import consumed_products, required_capabilities
 from .product.partial_build import write_partial_build
+from .product.service_lock import PRODUCT_SUPPLIED, generated_artifacts
 from .product.topology_inputs_candidate import candidate_topology_inputs
 from .selfhost.reconcile import reconcile
 
@@ -2352,13 +2353,21 @@ def _package_build_command(args, reads: SourceReads) -> int:
         # residual and unresolved entries below are still owed.
         status="built_unrealized",
         compiler_source=compiler_source_digest(),
-        generated=[a["path"] for a in emission["artifacts"]],
+        generated=[a["path"] for a in generated_artifacts(emission)],
         residual=[{"kind": r["kind"], "path": r["path"]} for r in emission["residual"]],
         optional_ports_unrealized=emission["optional_ports_unrealized"],
         unresolved_realizations=emission["unresolved_realizations"],
         binding_admission=package.manifest["binding_admission"],
         rewritten=rewritten,
     )
+    supplied = [
+        a["path"]
+        for a in emission["artifacts"]
+        if a.get("classification") == PRODUCT_SUPPLIED
+    ]
+    if supplied:
+        # Only when the package holds one, so every other report is unchanged.
+        report["product_supplied"] = supplied
     print(yaml.safe_dump(report, sort_keys=True))
     return 0
 

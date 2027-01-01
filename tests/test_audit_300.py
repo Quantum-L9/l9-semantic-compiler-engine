@@ -114,3 +114,33 @@ def test_a_refusal_without_a_partial_output_says_both_stages_in_every_command(
     assert "behavior_contracts" in report["diagnostics"]
     assert "partial" not in report
     assert {SCHEMA_UNBOUND, STAGE_12_NOT_COMPILED} <= _words(report)
+
+
+@pytest.mark.parametrize("command", ["product-build", "node-build"])
+def test_a_refused_composition_adds_nothing_to_these_two_refusals(
+    capsys, tmp_path, store, provider, command
+):
+    """F300-3. No product model can be made over it, so there is no stage to name and nothing else to say.
+
+    ``product-build`` and a ``node-build`` that claims birth readiness never said more than the refusal here;
+    the other commands say which compiler refused and that no declaration was computed.
+    """
+
+    def wrong(t: dict[str, Any]) -> None:
+        shs.composes(t)
+        t["adapters"]["outbound"][1]["composition"]["operations"] = []
+
+    root = shs.write_service(
+        tmp_path / "service", store, edit_topology=wrong, edit_repository=shs.pins
+    )
+    argv = [command, "--source-root", str(root), "--output-dir", str(tmp_path / "out")]
+    if command == "product-build":
+        argv += ["--consumed-package", str(provider)]
+    else:
+        # A claim of birth readiness takes no consumed package.
+        argv += ["--birth-ready", "--source-revision", "a" * 40]
+    capsys.readouterr()
+    assert main(argv) == 2
+    report = yaml.safe_load(capsys.readouterr().out)
+    assert "adapters" in report["diagnostics"]
+    assert set(report) == {"status", "typed_failure", "message", "diagnostics"}

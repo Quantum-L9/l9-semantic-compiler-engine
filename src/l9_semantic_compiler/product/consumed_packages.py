@@ -42,6 +42,7 @@ from ..engine.errors import (
 )
 from ..engine.loader import load_document
 from ..passes.adapter_composition import COMPOSITION
+from .distribution_version import same_version
 
 _MANIFEST = "evidence/artifact-manifest.yaml"
 
@@ -203,7 +204,7 @@ def _resolved(
         for m in (_EXACT.fullmatch(str(d)) for d in declared)
         if m
     }
-    if pins.get(_distribution(name)) != version:
+    if not same_version(pins.get(_distribution(name), ""), version):
         raise _refuse(
             UnsatisfiedPrecondition,
             "runtime_dependencies_do_not_pin_the_package",

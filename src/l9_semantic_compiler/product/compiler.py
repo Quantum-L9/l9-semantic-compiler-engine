@@ -241,6 +241,7 @@ from ..passes.workflow_lowering import (
 )
 from ..repo_contracts import REPO_CONTRACTS_FILE
 from .consumed_packages import resolve_consumed_packages
+from .service_lock import PRODUCT_SUPPLIED, with_product_lock
 from .stage_validation import (
     PROVIDER_STAGE,
     PROVIDER_STATEMENTS,
@@ -5824,6 +5825,10 @@ def compile_package(
             else None,
         )
     record = normalize(copy.deepcopy(dict(package.record)))
+    supplied: tuple[ArtifactSpec, ...] = ()
+    if http_service_applies(binding):
+        # Copied, never judged: a product builds once before it can lock again (docs/adr/0046).
+        record, supplied = with_product_lock(record, binding_ref, repo_root)
     product_ref = str(ir["subject"]["product_ref"])
     residuals = implementation.residuals
     consumed = product.product_manifest["provenance"].get(_CONSUMED_PACKAGES) or []
@@ -5952,7 +5957,9 @@ def compile_package(
             },
         ],
     )
-    plan = ArtifactPlan(evidence.schema, package.artifacts + evidence.artifacts)
+    plan = ArtifactPlan(
+        evidence.schema, package.artifacts + supplied + evidence.artifacts
+    )
     paths = [a.relative_path for a in plan.artifacts]
     if len(paths) != len(set(paths)):
         raise InvalidRequest("duplicate output path", diagnostics={"paths": paths})
@@ -6031,8 +6038,13 @@ def verify_package_build(output_dir, *, consumed_packages=()) -> dict:
         path = out / str(entry.get("path"))
         raw = path.read_bytes() if path.is_file() and not path.is_symlink() else None
         if raw is None or digest_bytes(raw) != entry.get("digest"):
+            whose = (
+                "the product's own file"
+                if entry.get("classification") == PRODUCT_SUPPLIED
+                else "generated artifact"
+            )
             raise RevisionMismatch(
-                "generated artifact does not match its recorded digest",
+                f"{whose} does not match its recorded digest",
                 diagnostics={"path": entry.get("path")},
             )
         if str(entry.get("path")).endswith(".py"):
@@ -6207,6 +6219,10 @@ def _stage_sources(
         product.workflow_ir.get("payload"),
     ]
     found = {p for p in _named_files(documents, root) if p.is_relative_to(root)}
+    declared = (product.product_topology_ir.get("payload") or {}).get("product") or {}
+    if declared.get("kind") == "service" and (root / DEPENDENCY_LOCK).is_file():
+        # Only the package of a service holds its lock (docs/adr/0046).
+        found.add(root / DEPENDENCY_LOCK)
     system = (repository.get("packaging") or {}).get("build_system") or {}
     layout = system.get("package_dir") or {}
     directories = [

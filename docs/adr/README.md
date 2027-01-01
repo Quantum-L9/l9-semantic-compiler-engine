@@ -45,3 +45,4 @@
 | [0041](0041-generated-local-call-module.md) | The module a conformance case calls is written by the compiler | Proposed |
 | [0042](0042-products-that-do-not-compose-together.md) | Compositions that are refused although each package fits | Proposed |
 | [0045](0045-the-source-of-the-compiler.md) | The compiler names its own source | Proposed |
+| [0046](0046-the-closure-of-a-service-holds-its-lock.md) | The closure of a service holds its dependency lock | Proposed |
