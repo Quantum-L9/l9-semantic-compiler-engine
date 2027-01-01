@@ -18,10 +18,11 @@ import synthetic_behavior_node as sbn
 import synthetic_dependency_product as sdp
 import synthetic_http_service as shs
 import synthetic_layers as sl
+import yaml
 from test_consumed_package_commands import _locked
 from test_recursive_composition import ALPHA, BETA, Graph, _files, _run
 
-from l9_semantic_compiler.cli import main
+from l9_semantic_compiler.cli import _composition, main
 from l9_semantic_compiler.product.consumed_packages import consumed_products
 
 # Every command that consumes a package; repo-contracts takes the argument only to refuse it.
@@ -219,6 +220,46 @@ def test_the_kind_is_the_one_the_catalog_states_and_never_the_name(graph, entry,
     assert (told["kind"], told["kind_from"]) == (
         (kind, "target_binding") if kind else ("not_stated", "not_stated")
     )
+
+
+CATALOGS = (
+    "binding_catalog.yaml",
+    "implementation_ir.schema.yaml",
+    "technology_capabilities.yaml",
+)
+
+
+@pytest.mark.parametrize("catalog", CATALOGS)
+@pytest.mark.parametrize("damage", ["gone", "edited", "not_yaml", "not_pinned"])
+def test_a_catalog_that_changed_since_the_build_is_told_and_refuses_nothing(
+    graph, catalog, damage
+):
+    product, given = graph.write(BETA), [graph.package(ALPHA)]
+    lock = product.root / "semantics.lock.yaml"
+    topology = yaml.safe_load((product.root / "product-topology.yaml").read_text())
+    code, report, out = graph.command("product-build", product, given)
+    assert code == 0, report
+    manifest = yaml.safe_load((out / "product-manifest.yaml").read_text())
+    path = product.root / "authority" / catalog
+    if damage == "gone":
+        path.unlink()
+    elif damage == "edited":
+        path.write_bytes(path.read_bytes() + b"# edited\n")
+    elif damage == "not_yaml":
+        path.write_text("a: [")
+    else:
+        pinned = yaml.safe_load(lock.read_text())
+        del pinned["authority"]["current_global_sources"][catalog]
+        lock.write_text(yaml.safe_dump(pinned))
+    (told,) = _composition(manifest["provenance"], topology, given, lock)[
+        "consumed_products"
+    ]
+    readable = report["consumed_products"][0]
+    assert told == {**readable, "kind": "not_readable", "kind_from": "not_readable"}
+    # No build gets that far: each command refuses the package under such a lock.
+    for command in ("product-build", "package-build", "implementation-build"):
+        code, refused, _ = graph.command(command, product, given)
+        assert code == 2 and "consumed_products" not in refused, refused
 
 
 def _any_kind(_: Any) -> dict[str, Any]:
