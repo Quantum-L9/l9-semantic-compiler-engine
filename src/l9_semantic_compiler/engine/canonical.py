@@ -5,8 +5,11 @@ import json
 import os
 import tempfile
 from dataclasses import asdict, is_dataclass
+from datetime import date
 from pathlib import Path
 from typing import Any
+
+from .errors import UnquotedDate
 
 
 def normalize(value: Any) -> Any:
@@ -32,9 +35,30 @@ def normalize(value: Any) -> Any:
 
 
 def canonical_json(value: Any) -> bytes:
-    return json.dumps(
-        normalize(value), sort_keys=True, separators=(",", ":"), ensure_ascii=False
-    ).encode("utf-8")
+    normal = normalize(value)
+    try:
+        text = json.dumps(
+            normal, sort_keys=True, separators=(",", ":"), ensure_ascii=False
+        )
+    except TypeError:
+        if dates := date_places(normal):
+            raise UnquotedDate(dates) from None
+        raise
+    return text.encode("utf-8")
+
+
+def date_places(value: Any, at: str = "") -> dict[str, str]:
+    """Every date in *value*, by its place. A ``datetime`` is a date too."""
+    if isinstance(value, date):
+        return {at: str(value)}
+    found: dict[str, str] = {}
+    if isinstance(value, dict):
+        for key, item in value.items():
+            found |= date_places(item, f"{at}.{key}" if at else str(key))
+    elif isinstance(value, list):
+        for index, item in enumerate(value):
+            found |= date_places(item, f"{at}[{index}]")
+    return found
 
 
 def digest(value: Any) -> str:

@@ -9,6 +9,7 @@ import re
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass, replace
 from dataclasses import field as dataclass_field
+from datetime import date
 from importlib import resources
 from pathlib import Path, PurePosixPath
 from typing import Any, TypeGuard
@@ -21,6 +22,7 @@ from ..engine.candidate_authority import strict_candidate_preflight
 from ..engine.canonical import (
     atomic_write_if_changed_bytes,
     atomic_write_if_changed_text,
+    date_places,
     digest,
     digest_bytes,
     normalize,
@@ -33,6 +35,7 @@ from ..engine.errors import (
     RevisionMismatch,
     SemanticCompilerError,
     StructuralValidationFailed,
+    UnquotedDate,
     UnresolvedReference,
     UnsatisfiedPrecondition,
 )
@@ -3149,6 +3152,8 @@ _LISTS = {
     ),
     "workflow-spec": ("unknowns.material",),
 }
+# A value of one of these types is no list, and iterating it ends in a traceback. A text is judged elsewhere.
+_NO_LIST = (int, float, date)
 _TOPOLOGY_KEYS = (
     "product.id",
     "product.kind",
@@ -3176,6 +3181,26 @@ def _declared(document: Mapping[str, Any], path: str) -> Any:
     for key in path.split("."):
         value = value.get(key, {}) if isinstance(value, Mapping) else {}
     return value
+
+
+def _digest_of_declared(value: Any, **declarations: Mapping[str, Any]) -> str:
+    """The digest of *value*; a date in it is refused with the place in the declaration it came from.
+
+    That is the same place where the declaration holds the date there, and else every place with that date.
+    """
+    try:
+        return digest(value)
+    except UnquotedDate as exc:
+        declared = {name: date_places(d) for name, d in declarations.items()}
+        found = {
+            f"{name.replace('_', '-')}: {place}": held
+            for at, day in exc.dates.items()
+            for name, dates in declared.items()
+            for place, held in dates.items()
+            if held == day
+            and (place == at or not any(at in other for other in declared.values()))
+        }
+        raise UnquotedDate(found or exc.dates) from None
 
 
 def require_readable_declarations(
@@ -3208,7 +3233,7 @@ def require_readable_declarations(
         problems += [
             f"product-topology: {path}[{index}].contract_refs is not a list"
             for index, entry in enumerate(entries or [])
-            if isinstance(entry.get("contract_refs"), (int, float))
+            if isinstance(entry.get("contract_refs"), _NO_LIST)
         ]
     for path in _TOPOLOGY_REFERENCE_LISTS:
         entries = _declared(topology, path)
@@ -3226,7 +3251,7 @@ def require_readable_declarations(
         problems += [
             f"{name}: {path} is not a list"
             for path in _LISTS[name]
-            if isinstance(_declared(document, path), (int, float))
+            if isinstance(_declared(document, path), _NO_LIST)
         ]
     problems += [
         f"product-topology: {path} is not declared"
@@ -4163,7 +4188,13 @@ def compile_product(
         **({"unresolved_unknowns": unresolved_records} if unresolved_records else {}),
     }
     record_compilation(manifest, conformance_compilation.record)
-    manifest["manifest_digest"] = digest(manifest)
+    manifest["manifest_digest"] = _digest_of_declared(
+        manifest,
+        product_topology=t,
+        repository_spec=r,
+        workflow_spec=w,
+        semantics_lock=lock,
+    )
     workflow_ir: dict[str, Any] = {
         "schema": "l9.workflow-ir/v1",
         "source_digest": wload.digest,
@@ -5521,7 +5552,12 @@ def compile_node(
                         "profile_digest"
                     ),
                 },
-                output={"ref": _NODE_MANIFEST_SCHEMA, "digest": digest(manifest)},
+                output={
+                    "ref": _NODE_MANIFEST_SCHEMA,
+                    "digest": _digest_of_declared(
+                        manifest, repository_spec=product.repository_ir["payload"]
+                    ),
+                },
                 governing={
                     "authority_revision": ir["authority"]["authority_revision"],
                     "authority_status": "candidate_not_admitted",

@@ -57,11 +57,7 @@ its closure digest is the same. `manifest_closure_violations` names both things 
 - **Node closure:** of its files only `closure.json` changed. `fixture-ir.json` and `conformance-ir.json` bind the closure digest and did not move.
 - **Older manifest:** a build that is handed the nested form lowers it, and the rules name what it lacks.
 
-## Changelog entry for the release after 0.27.0
+## Changelog
 
-> - **Every product gets a new manifest digest.** The product manifest no longer has `conformance.compilation` while no conformance was
->   compiled. It held null digests in a form that the admitted schema does not have. The status and the reasons of both stages are now in
->   `conformance-stages.yaml` beside the manifest and in the output of the build commands. Build a product again, and a product that consumes a
->   package against the newly built package. The closure digest does not change.
-
-It goes into `CHANGELOG.md` when this lane is brought to the main that holds 0.27.0. Before that it would stand under the wrong release.
+The entry for the release after 0.27.0 is in `CONSUMER-CHANGES.md` of this campaign. `tests/test_release_identity.py` refuses a section in
+`CHANGELOG.md` for a release that is not prepared yet.
