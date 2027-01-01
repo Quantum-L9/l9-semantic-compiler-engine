@@ -132,6 +132,25 @@ def test_every_admitted_rule_of_the_archetype_and_the_topology_is_in_the_table()
     assert wanted <= table
 
 
+@pytest.mark.parametrize(
+    ("file", "rule"),
+    [
+        (
+            "contracts.yaml",
+            "service_means_direct_service_invocation_plus_independent_runtime_outside_the_constellation",
+        ),
+        (
+            "vocabulary.yaml",
+            "product_kind_service_declares_this_value_and_never_remote_invocation",
+        ),
+    ],
+)
+def test_the_rules_that_name_the_kind_in_other_files_are_in_the_table(file, rule):
+    """Audit F294-3. Two more admitted rules name a service at the pin; neither is in the census or the table."""
+    table = {r for requirement in sr.all_requirements() for r in requirement.rules}
+    assert [r for r in table if r.startswith(f"{file}#") and r.endswith(rule)]
+
+
 def test_a_rule_is_judged_once_however_many_files_state_it():
     rules = [rule for r in sr.all_requirements() for rule in r.rules]
     assert len(rules) == len(set(rules))
