@@ -515,3 +515,45 @@ def test_the_runner_takes_the_lock_as_part_of_the_package(runner, built, tmp_pat
     lock.write_bytes(lock.read_bytes() + b"\n")
     receipt = _judge(runner, tmp_path / "again", tmp_path / "out", built.service)
     assert "uv.lock" in str(receipt["refused"])
+
+
+# ── audit of CORE-SERVICE-TREE: a version is not a text ──────────────────────
+
+
+def _judged(declared: str, locked: str) -> list[str]:
+    raw = f'[[package]]\nname = "example-pricing"\nversion = "{locked}"\n'.encode()
+    committed: Any = SimpleNamespace(blob=lambda _: raw, paths=lambda *_: ())
+    record = {"distribution": {"name": "example-pricing", "version": declared}}
+    found = lock_refusals(raw, committed=committed, commit="c", consumed=[record])
+    return [refusal.code for refusal in found]
+
+
+@pytest.mark.parametrize(
+    ("declared", "locked"),
+    [
+        ("2027.01.01", "2027.1.1"),
+        ("1.0-1", "1.0.post1"),
+        ("1.0.rev2", "1.0.post2"),
+        ("1.0.dev", "1.0.dev0"),
+        ("1.0a", "1.0a0"),
+    ],
+    ids=["date", "post without a word", "rev", "dev without a number", "alpha too"],
+)
+def test_the_version_a_lock_writes_for_a_declared_one_is_that_version(declared, locked):
+    """F301-1. uv writes the second form for the first, so locking again never ends the refusal."""
+    assert _judged(declared, locked) == []
+
+
+@pytest.mark.parametrize(
+    ("declared", "locked"),
+    [
+        ("2027.01.01", "2027.1.11"),
+        ("2027.01.10", "2027.1.1"),
+        ("1.0-1", "1.0"),
+        ("1.0.dev", "1.0"),
+        ("1.0a", "1.0b0"),
+    ],
+)
+def test_another_version_stays_another_version(declared, locked):
+    """The other side of F301-1."""
+    assert _judged(declared, locked) == ["dependency_lock_holds_another_version"]
