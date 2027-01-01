@@ -1,4 +1,4 @@
-# CORE-TAIL: four small ends the last lanes found outside their paths
+# CORE-TAIL: small ends the last lanes found outside their paths
 
 Brief-SHA256: 5a342d12f77b7f999ccc918afeedc354bdb5f74ec4d1b3a9d14e21f8863df3dc
 
@@ -18,12 +18,14 @@ Brief-SHA256: 5a342d12f77b7f999ccc918afeedc354bdb5f74ec4d1b3a9d14e21f8863df3dc
 2. **What is known of the unbound operations is named before the ImplementationIR exists.** A declared port realization says which
    operations it answers as unavailable. When `unbound_operations` was not computed, the report now has `known` with
    `complete: false`, or `none_known` with the reason. It never has an empty list.
-3. **R24** in FOUNDATION-REQUESTS.md says what `--birth-ready` does for a service with #294, which also brings ADR-0044. The request stays.
+3. **R24** in FOUNDATION-REQUESTS.md says what `--birth-ready` does for a service since #294 (ADR-0044). The request stays.
 4. **Two identity dimensions with one identity leave the manifest unresolved.** `l9.contract/identity-topology@1` says that dimensions
    remain distinct and that a topology with collapsed ones is invalid. The gate only asked whether a dimension is declared. Now
    `identity_topology_resolved` is false and `unresolved` names each dimension. `Unknown` names no identity: the topologies of
    known nodes write it in three dimensions at once, and they stay as they were. None of the 17 topologies in this repository
    shares a known identity. A product outside it that does is refused from now on.
+5. **Two notes of the #294 audit** in `product/service_readiness.py`, taken along on the CTO's word. A Gate section with an entry that
+   names nothing says so. Dimensions keyed `1` and `"1"` count as two.
 
 ## Which commands say it
 
