@@ -1939,7 +1939,8 @@ def _composition(
     *manifest* records the consumed packages: a ProductManifest's provenance, or a package manifest. *packages* are
     their directories. What each consumed product is to this one stands only here and in no file. Its kind is read
     from the binding catalog *authority_lock* pins. A lock that does not resolve refuses every consumed package before
-    this is asked, so the catalog is not readable here only when it changed since.
+    this is asked, so the catalog is not readable here only when it changed since. The exception is node-build, which
+    asks this first and refuses such a catalog afterwards: its refusal stands beside ``not_readable``.
     """
     consumed = manifest.get("consumed_packages") or []
 
