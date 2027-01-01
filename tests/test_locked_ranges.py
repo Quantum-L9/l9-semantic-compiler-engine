@@ -75,6 +75,7 @@ def _edge(version: str, marker: str) -> str:
 
 FORK = _lock([_edge("8.0.4", WINDOWS), _edge("8.5.1", NOT_WINDOWS)], ["8.0.4", "8.5.1"])
 MACHINES = _lock([_edge("8.0.4", ARM), _edge("8.5.1", NOT_ARM)], ["8.0.4", "8.5.1"])
+PARTLY = _lock([_edge("8.0.4", ARM), _edge("8.5.1", NOT_WINDOWS)], ["8.0.4", "8.5.1"])
 
 
 # ── a correct lock ───────────────────────────────────────────────────────────
@@ -122,6 +123,9 @@ def test_a_lock_that_was_made_for_the_declaration_is_taken(lock, declared):
     ("lock", "declared", "named", "held", "reason"),
     [
         (ONE, ["click>=9"], "click>=9", "8.5.1", OUTSIDE),
+        (ONE, ["click (>=9)"], "click (>=9)", "8.5.1", OUTSIDE),
+        # One machine would fit. The other version is installed on each.
+        (PARTLY, ["click<8.1"], "click<8.1", "8.0.4, 8.5.1", OUTSIDE),
         (ONE, ["click>=8", "click<8.5"], "click<8.5", "8.5.1", OUTSIDE),
         (ONE, ["click==8.5.1rc1"], "click==8.5.1rc1", "8.5.1", OUTSIDE),
         (_lock([CLICK], ["9.0rc1"]), ["click<9"], "click<9", "9.0rc1", OUTSIDE),
@@ -164,8 +168,12 @@ def test_the_ranges_of_an_installed_extra_are_judged_and_no_others():
 
 
 def test_a_lock_of_another_product_holds_nothing():
-    (text,) = _told(ONE.replace(b'"node"', b'"other"'), "click")
-    assert "as its own project" in text
+    other = ONE.replace(b'"node"', b'"other"')
+    # A distribution of the same name from an index is not the product.
+    index = ONE.replace(b'virtual = "."', b'registry = "https://pypi.org/simple"')
+    for lock in (other, index):
+        (text,) = _told(lock, "click")
+        assert "as its own project" in text
 
 
 # ── markers ──────────────────────────────────────────────────────────────────
