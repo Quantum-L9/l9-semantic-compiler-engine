@@ -1235,5 +1235,8 @@ def emit_python_dependency_package(
             }
             for a in payload["generated_adapters"]
         ]
+    if "sign_in_ports" in payload:
+        # A service only (docs/adr/0047). None says that it is not determined.
+        record["sign_in_ports"] = payload["sign_in_ports"]
     record["record_digest"] = digest(record)
     return DependencyPackage(payload, artifacts, record)

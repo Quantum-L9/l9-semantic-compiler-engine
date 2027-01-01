@@ -82,3 +82,8 @@ Everything above is in a released version. What follows belongs to the section o
   - Without a lock the closure is written as before. The open item `packaging.dependency_lock` now says that the product
     supplies the file.
   - A dependency and a node get the same bytes as before.
+- **The package of a service says which port is its sign-in**, in `emission.sign_in_ports` of its manifest (`docs/adr/0047`). The
+  package of every service gets a new digest. The files that run do not change, and a product states nothing new.
+  - `null` says that it is not determined: two ports answer one authentication contract, or none does. The reason is in the
+    open items of `package-build`.
+  - For a generated sign-in it names the variables of the issuer, the audience and the database. It repeats no value.

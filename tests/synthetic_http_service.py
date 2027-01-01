@@ -524,7 +524,7 @@ def _conformance_case(
     }
 
 
-def _write_conformance(root: Path) -> None:
+def write_conformance(root: Path) -> None:
     (root / f"src/{PACKAGE}/calls.py").write_text(CALLS)
     _dump(
         root / "conformance/invariants.yaml",
@@ -575,6 +575,28 @@ def _write_conformance(root: Path) -> None:
     )
 
 
+def has_cases(root: Path, t: dict[str, Any]) -> None:
+    raw = (root / "conformance/cases.yaml").read_bytes()
+    t["conformance"]["fixture_case_refs"] = [
+        {"ref": CASES_REF, "digest": "sha256:" + hashlib.sha256(raw).hexdigest()}
+    ]
+
+
+def locates_cases(r: dict[str, Any]) -> None:
+    r["source_surfaces"]["authoritative"]["conformance"] = [
+        {
+            "path": "conformance/invariants.yaml",
+            "semantic_role": "invariant_catalog",
+            "coordinate": INVARIANTS_REF,
+        },
+        {
+            "path": "conformance/cases.yaml",
+            "semantic_role": "conformance_fixture_cases",
+            "coordinate": CASES_REF,
+        },
+    ]
+
+
 def write_conforming_service(root: Path, authority: Path, **edits: Any) -> Path:
     """The composed service with two conformance cases, called through its own ``calls`` module.
 
@@ -585,7 +607,7 @@ def write_conforming_service(root: Path, authority: Path, **edits: Any) -> Path:
     edit_spec = edits.pop("edit_spec", None)
 
     def writes(at: Path) -> None:
-        _write_conformance(at)
+        write_conformance(at)
         if edit_cases is not None:
             document = yaml.safe_load((at / "conformance/cases.yaml").read_text())
             edit_cases(document)
@@ -593,27 +615,13 @@ def write_conforming_service(root: Path, authority: Path, **edits: Any) -> Path:
 
     def declares(t: dict[str, Any]) -> None:
         composes(t)
-        raw = (root / "conformance/cases.yaml").read_bytes()
-        t["conformance"]["fixture_case_refs"] = [
-            {"ref": CASES_REF, "digest": "sha256:" + hashlib.sha256(raw).hexdigest()}
-        ]
+        has_cases(root, t)
         if edit_topology is not None:
             edit_topology(t)
 
     def locates(r: dict[str, Any]) -> None:
         pins(r)
-        r["source_surfaces"]["authoritative"]["conformance"] = [
-            {
-                "path": "conformance/invariants.yaml",
-                "semantic_role": "invariant_catalog",
-                "coordinate": INVARIANTS_REF,
-            },
-            {
-                "path": "conformance/cases.yaml",
-                "semantic_role": "conformance_fixture_cases",
-                "coordinate": CASES_REF,
-            },
-        ]
+        locates_cases(r)
         if edit_spec is not None:
             edit_spec(r)
 
