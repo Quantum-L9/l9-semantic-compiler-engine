@@ -94,11 +94,13 @@ FIXTURE_ECOSYSTEM = {
 # docs/evidence/authority-pin-v3.67.1/PIN-MOVE.md).
 # v0.26.0: version 0.25.0 -> 0.26.0, version-only (previous: sha256:e9aa0a2ccac3f8c63472bd0ca16c3136e33a26083d3aa5209cb123992f372285;
 # docs/release/v0.26.0/VERSION-RESTAMP.md).
+# v0.27.0: version 0.26.0 -> 0.27.0, version-only (previous: sha256:fbc4a338d4060b3012cdc5bdedeef9b08cf0c940950bdefacc9a87f45cb2828f;
+# docs/release/v0.27.0/VERSION-RESTAMP.md).
 # CORE-COMPILATION: the manifest has no conformance.compilation while nothing is compiled. With that record put
 # back, every pin here holds unchanged (docs/campaigns/SCE-FULL-PRODUCT-REALIZATION-01/lanes/CORE-COMPILATION.md).
-# Previous value: sha256:fbc4a338….
+# Previous value: sha256:f99201f6….
 NODE_MANIFEST_DIGEST = (
-    "sha256:d34d7d7a8d17db477b267d9831c28f488274d93c63380d45a9543fbc353c2924"
+    "sha256:6469030ad9e3c21aa3628c6c351f29fd36ca20d187cdf3b17b0b9f923ee97df9"
 )
 
 

@@ -8,6 +8,6 @@ fixtures:
   case_count: 0
   refusals: []
   status: schema_unbound
-manifest_digest: sha256:1a637e786fee7f61062007c5fe48dac1e13a19212b41462389d4bacf972b9867
+manifest_digest: sha256:e1e656f3f1b1add699b0f84a0b493c9a69530cbfe11f48580e26bd05a4020479
 product_ref: l9.content-to-record
 schema: l9.semantic-compiler.conformance-stages/v1

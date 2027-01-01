@@ -14,7 +14,8 @@ Brief-SHA256: 5a342d12f77b7f999ccc918afeedc354bdb5f74ec4d1b3a9d14e21f8863df3dc
    | `capabilities.requires` | number, flag | all three | `_provided` in `product/consumed_packages.py` |
 
    Each is one row in the tables of `require_readable_declarations`, which already held the other sections. So the refusal is the
-   same for every kind. A dependency or a node with a `security` text was built before, and the text was passed over.
+   same for every kind. For a dependency or a node with a `security` text a ProductManifest was written before, but unresolved:
+   its gate had `product_topology_schema_valid` false. So every command that builds from it refused, 0.26.0 included, without the path.
 2. **What is known of the unbound operations is named before the ImplementationIR exists.** A declared port realization says which
    operations it answers as unavailable. When `unbound_operations` was not computed, the report now has `known` with
    `complete: false`, or `none_known` with the reason. It never has an empty list.

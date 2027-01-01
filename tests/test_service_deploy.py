@@ -97,3 +97,55 @@ def test_what_is_not_said_is_open_and_not_guessed(built):
     }
     assert not (root / "Dockerfile").exists()
     assert not (root / ".l9/deployment.yaml").exists()
+
+
+# ── what a service that 0.26.0 built is told (audit of #276) ─────────────────
+#
+# Each service below declares no port realization, and released 0.26.0 writes its closure (exit 0). The
+# notes of 0.27.0 say its owner has nothing to do. So the release builds it too, or its notes drop that
+# claim and name what is refused.
+
+NOTES = Path(__file__).resolve().parents[1] / "docs/release/v0.27.0/RELEASE-NOTES.md"
+CLAIM = "It refuses nothing that 0.26.0 built."
+_PRICING = LOCK[LOCK.index('[[package]]\nname = "example-pricing"') :].split("\n\n")[0]
+# What uv writes when the consumed package is a sibling directory.
+PATH_SOURCE = LOCK.replace(
+    _PRICING,
+    '[[package]]\nname = "example-pricing"\nversion = "1.2.0"\n'
+    'source = { directory = "../pricing" }',
+)
+# What uv writes when two interpreters need two versions of one package.
+FORKED = LOCK.replace(_PRICING, f"{_PRICING}\n\n{_PRICING.replace('1.2.0', '1.3.0')}")
+
+
+def _values_an_unread_variable(repository: dict[str, Any]) -> None:
+    _deploys(repository)
+    repository["deployment"]["environment"] = {"LOG_LEVEL": "info"}
+
+
+@pytest.mark.parametrize(
+    ("lock", "edit", "named"),
+    [
+        (PATH_SOURCE, None, "uv.lock"),
+        (FORKED, None, "uv.lock"),
+        (None, _values_an_unread_variable, "deployment.environment"),
+    ],
+    ids=["path-source-lock", "forked-lock", "unread-deployment-variable"],
+)
+def test_a_service_0_26_0_built_is_built_or_its_refusal_is_in_the_notes(
+    tmp_path, lock, edit, named
+):
+    store = _canonical_authority_store(tmp_path / "authority")
+    package = _provider(store, tmp_path)
+    root = shs.write_conforming_service(tmp_path / "service", store, edit_spec=edit)
+    if lock is not None:
+        (root / "uv.lock").write_text(lock)
+    code, report, _ = _closure(store, root, tmp_path / "out", package)
+    notes = " ".join(NOTES.read_text("utf-8").split())
+    assert code == 0 or (CLAIM not in notes and named in notes), {
+        "claim": CLAIM,
+        "exit": code,
+        "refused": report.get("typed_failure"),
+        "message": report.get("message"),
+        "diagnostics": report.get("diagnostics"),
+    }
