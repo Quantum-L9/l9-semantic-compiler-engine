@@ -42,6 +42,7 @@ refuses products that 0.26.0 built. Section 3 names the cases.
 | #289 | `implementation-build` and `node-build` take `--consumed-package`. |
 | #291 | `birth-closure` takes the package that `package-build` recorded, with `--stage-store` (ADR-0043). |
 | #292, #293 | A package is judged by the relation the product declares, and the output says what was consumed. |
+| #295 | The output names the source of the compiler, so two working copies of one version are told apart (ADR-0045). |
 
 #275 runs the acceptance on PostgreSQL in the nightly suite. #281 and #288 change tests only. #271, #279, #282 and #290 are
 documents.
@@ -92,9 +93,16 @@ checking it. Now a request that the contract refuses is answered as `invalid_req
 
 - A build that is refused over a behavior contract or an open implementation may leave a folder `partial/` beside its refusal
   (#286). Nothing in it is a finished output, and every command that reads one refuses it.
-- The build commands print `unrealized_declarations`, what a product declares and no output realizes (#286). A build with a consumed
+- `package-build`, `implementation-build` and `node-build` print `unrealized_declarations`, what a product declares and no
+  output realizes (#286), and since #295 also in a refusal from after the product model. A build with a consumed
   package prints `consumed_products`: the relations, the target binding and the kind of each (#292). A kind reads `not_stated`
   when the catalog states no single one, and `not_readable` when the catalog cannot be read (#293).
+- The five build commands print `compiler_source`, a digest over the code and the packaged data of the installed compiler, and
+  `--version` prints version and digest (#295). These do not print it: a refusal from before the product model, every refusal
+  of `product-build` and `birth-closure`, and `node-build --birth-ready`. No file of a build names the digest.
+- On a damaged installation, where a file of the compiler cannot be read, these five commands exit 2 and name the file before
+  they write or clear anything (#295). So the output of an earlier run is still there after such a refusal. Who reads the
+  output folder looks at the exit code first.
 - The residual document lists provided capabilities that no operation reaches, as `capabilities_without_operation`. It refuses
   nothing (#285).
 - An unknown that blocks `node-build` no longer stops `implementation-build`, which lists what is still missing (#286).

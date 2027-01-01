@@ -47,10 +47,16 @@ Consumer-visible changes:
 - A build with a consumed package prints the relations, target binding and kind of each consumed product (#292). A kind that
   could not be read says so (#293).
 - `package-build --stage-store` records the package, and `birth-closure --stage-store` uses it in place of building it again
-  (#291, ADR-0043). A record that is stale, damaged, partial or of another product is refused.
+  (#291, ADR-0043). A record that is stale, damaged, partial or of another product is refused,
+  and so is one that another working copy of the compiler made (#295).
+- `--version` prints the version and a digest over the code and packaged data of the compiler, and the five build commands print
+  the digest as `compiler_source` (#295, ADR-0045). No file of a build names it.
+- The five build commands refuse a damaged installation of the compiler before they write or clear anything, so the output of
+  an earlier run stays (#295).
 - `local-call-module [--check]` writes the module a product's conformance cases call, for each behavior that reads its request
   only (#284, ADR-0041). A product that does not declare `local_call_module` is not touched.
-- A refused build leaves what is sound in `partial/`, and the build commands print `unrealized_declarations` (#286, ADR-0040).
+- A refused build leaves what is sound in `partial/`, and `package-build`, `implementation-build` and `node-build` print
+  `unrealized_declarations` (#286, ADR-0040), also in a refusal from after the product model (#295).
   Nothing in `partial/` is accepted as a finished output.
 - A refused behavior contract names every rule it breaks, with document, line, step and values (#278).
 - Every generated node, package and service carries `py.typed` (#285).
