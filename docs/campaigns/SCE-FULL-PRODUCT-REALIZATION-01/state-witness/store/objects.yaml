@@ -66,6 +66,7 @@ operations:
         object_id: {parameter: object_id}
         revision: {op: add, args: [{record: [object, revision]}, {const: 1}]}
     not_committed: aborted
+    interrupted: aborted
     refused:
     - {condition: known_before, outcome: id_used}
   change:
@@ -84,6 +85,7 @@ operations:
       fence: {record: [claim, fence], when: *live}
     set: {journal: {}, event: *event}
     not_committed: aborted
+    interrupted: aborted
     refused: &refused
     - {row: object, outcome: not_found}
     - {row: claim, outcome: not_found}
@@ -99,12 +101,14 @@ operations:
       journal: {}
       event: *event
     not_committed: aborted
+    interrupted: aborted
     refused: *refused
   restore:
     rows: *rows
     conditions: *claimed
     set: {journal: {}, event: *event}
     not_committed: aborted
+    interrupted: aborted
     refused:
     - {row: object, outcome: not_found}
     - {row: claim, outcome: not_found}
@@ -123,6 +127,7 @@ operations:
       journal: {}
       event: *event
     not_committed: aborted
+    interrupted: aborted
     refused:
     - {row: object, outcome: not_found}
     - {row: claim, outcome: not_found}
@@ -144,6 +149,7 @@ operations:
         active: {const: true}
         expires_at: &until {op: add, args: [{clock: now}, {parameter: ttl_seconds}]}
     not_committed: aborted
+    interrupted: aborted
     refused:
     - {row: object, outcome: not_found}
     - {row: claim, outcome: not_found}
@@ -156,6 +162,7 @@ operations:
     set:
       claim: {expires_at: *until}
     not_committed: aborted
+    interrupted: aborted
     refused: &no_claim
     - {row: object, outcome: not_found}
     - {row: claim, outcome: not_found}
@@ -167,4 +174,5 @@ operations:
     set:
       claim: {active: {const: false}}
     not_committed: aborted
+    interrupted: aborted
     refused: *no_claim

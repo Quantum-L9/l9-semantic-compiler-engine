@@ -38,9 +38,7 @@ PLACE = ("space", "object_id")
 LOOK = {
     "operation": "look",
     "class": "read",
-    "parameters": [
-        _slot(name, "string", role="value") for name in ("tenant", *PLACE)
-    ],
+    "parameters": [_slot(name, "string", role="value") for name in ("tenant", *PLACE)],
     "outcomes": [
         {
             "outcome": "looked_up",
@@ -117,7 +115,10 @@ OWN_CLAIM = _guard(
             {"op": "not", "args": [_present("input.claim_id")]},
             {
                 "op": "and",
-                "args": [_present("held.holder"), _eq("held.holder", "input.principal")],
+                "args": [
+                    _present("held.holder"),
+                    _eq("held.holder", "input.principal"),
+                ],
             },
         ],
     },
@@ -197,9 +198,9 @@ def _action(
         ],
     }
     looks = LOOKED in steps
-    guarded = {
-        s["guard"]["otherwise"]["outcome"] for s in steps if "guard" in s
-    } - set(refuses)
+    guarded = {s["guard"]["otherwise"]["outcome"] for s in steps if "guard" in s} - set(
+        refuses
+    )
     ports = [
         {"port_ref": STORE, "operations": [*([LOOK] if looks else []), commit]},
         *(
@@ -231,7 +232,9 @@ def _action(
         "enums": [],
         # An input nothing reads is refused, and not every action asks who is calling.
         "inputs": [
-            i for i in given if i["name"] != "principal" or _reads_principal(steps)
+            i
+            for i in given
+            if i["name"] != "principal" or "input.principal" in str([steps, writes])
         ],
         "ports": ports,
         "invalid_input": "invalid_request",
@@ -262,7 +265,12 @@ def _action(
         ],
         "outcomes": [
             _outcome("invalid_request", "refusal"),
-            {"id": "committed", "class": "success", "contract": "result", "result": receipt},
+            {
+                "id": "committed",
+                "class": "success",
+                "contract": "result",
+                "result": receipt,
+            },
             {
                 "id": "replayed",
                 "class": "replay",
@@ -277,10 +285,6 @@ def _action(
         "idempotency": {"mode": "operation_identity"},
         "unresolved": [],
     }
-
-
-def _reads_principal(steps: tuple[Document, ...]) -> bool:
-    return "input.principal" in str(steps)
 
 
 CLAIM = (
@@ -426,7 +430,9 @@ def documents() -> dict[str, Document]:
                 ),
             ),
             refuses=("not_found", "wrong_lifecycle", "claim_refused"),
-            says={"fence": {"op": "add", "args": [{"var": "held.fence"}, {"const": 1}]}},
+            says={
+                "fence": {"op": "add", "args": [{"var": "held.fence"}, {"const": 1}]}
+            },
         ),
         *(
             _action(
@@ -451,7 +457,11 @@ def documents() -> dict[str, Document]:
                     "Move the end of the caller's own claim. Its fence stays.",
                     (_slot("ttl_seconds", "int"),),
                 ),
-                ("release", "End the caller's own claim. Its fence is not given out again.", ()),
+                (
+                    "release",
+                    "End the caller's own claim. Its fence is not given out again.",
+                    (),
+                ),
             )
         ),
         _next_event(),
@@ -494,7 +504,11 @@ def _next_event() -> Document:
                         "class": "read",
                         "parameters": [_slot(n, sorts[n], role="value") for n in names],
                         "outcomes": [
-                            {"outcome": "looked_up", "class": "returned", "fields": fields},
+                            {
+                                "outcome": "looked_up",
+                                "class": "returned",
+                                "fields": fields,
+                            },
                             LOOK["outcomes"][1],
                         ],
                     }
@@ -529,7 +543,9 @@ def _next_event() -> Document:
                 "id": "read",
                 "class": "success",
                 "contract": "result",
-                "result": {"record": {f["name"]: {"var": f"event.{f['name']}"} for f in fields}},
+                "result": {
+                    "record": {f["name"]: {"var": f"event.{f['name']}"} for f in fields}
+                },
             },
         ],
         "idempotency": {"mode": "none"},

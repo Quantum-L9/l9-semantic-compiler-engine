@@ -117,4 +117,4 @@ Everything above is in a released version. What follows belongs to the section o
   - **Every generated store has one file more**, `record_store_core.py`, and `port-realize` writes it. A product that lists its sources file by file adds
     it. `record_store_runtime.py` still has `Database`, `Reader`, `Store` and `Transaction`.
 - `port-realize` finds a behavior contract in every group of `source_surfaces.authoritative` (`docs/adr/0036`, amendment of 2027-01-02). It read only the
-  group called `domain`.
+  group called `domain`. A list of mappings in any group is read now, so a contract that was overlooked before is found.
