@@ -281,6 +281,60 @@ def test_a_refusal_for_a_missing_row_uses_only_what_was_read_before_it(slots):
         _build(slots)
 
 
+def test_a_refusal_for_a_missing_row_names_no_receipt_that_is_read_later(slots):
+    commit = _commit(slots)
+    prior = copy.deepcopy(slots.store["operations"]["read_receipt"]["rows"]["prior"])
+    gone = {
+        "outcome": "gone",
+        "class": "not_committed",
+        "fields": [sss._optional("earlier", "digest")],
+    }
+    _port(slots, "commit_revision")["outcomes"].append(gone)
+    said = {"earlier": {"record": ["prior", "request_digest"]}}
+    commit["refused"].append({"row": "slot", "outcome": "gone", "fields": said})
+    commit["rows"] = {"prior": prior, "slot": {"optional": False}}
+    _build(slots)
+    commit["rows"] = {"slot": {"optional": False}, "prior": prior}
+    with pytest.raises(InvalidSpec, match="reads no row prior"):
+        _build(slots)
+
+
+def _meant_otherwise() -> dict[str, Callable[[SimpleNamespace], Any]]:
+    """Declarations under which a stored receipt would mean something else."""
+    both = ("commit_revision", "commit_refusal")
+
+    def space(g: SimpleNamespace) -> None:
+        for name in both:
+            _commit(g, name)["identity_space"] = "renamed"
+        _commit(g, "read_receipt")["rows"]["prior"]["receipt_of"] = "renamed"
+
+    def says(g: SimpleNamespace) -> None:
+        for name in both:
+            _commit(g, name)["identity_says"]["values"] = {
+                "request_digest": {"const": "a"}
+            }
+
+    def within(g: SimpleNamespace) -> None:
+        for name in both:
+            _commit(g, name)["identity_within"] = ["request_digest"]
+        prior = _commit(g, "read_receipt")["rows"]["prior"]
+        prior["identity"] = [sss.OPERATION, sss.OPERATION]
+
+    return {"space": space, "says": says, "within": within}
+
+
+@pytest.mark.parametrize("provider", ["postgresql", "mongodb"])
+@pytest.mark.parametrize("name", _meant_otherwise())
+def test_a_store_whose_identities_mean_something_else_has_another_digest(
+    slots, name, provider
+):
+    """Otherwise it would start on data of the one before, and an identity that was used would count as new."""
+    before = _in(slots, provider)[1]["database_schema_digest"]
+    assert _in(slots, provider)[1]["database_schema_digest"] == before
+    _meant_otherwise()[name](slots)
+    assert _in(slots, provider)[1]["database_schema_digest"] != before
+
+
 def _in(given: SimpleNamespace, provider: str) -> tuple[dict[str, bytes], Any]:
     given.store["provider_binding_ref"] = f"l9.binding/provider/{provider}@1"
     return _build(given)
@@ -321,7 +375,9 @@ def test_a_store_in_documents_keeps_its_keys_unique_by_the_server(slots):
     text = _in(slots, "mongodb")[0][sss.STORE_FILE].decode()
     assert '{"scope": 1, "label": 1}, {unique: true});' in text
     # The key of an exclusive record is one for every scope, and no write of it can go unnoticed.
-    assert '("once", "taken", ("slot_id",), True, ("slot_id",))' in text
+    assert (
+        '("once", "taken", ("slot_id",), True, ("slot_id",), ("slot_id",), ())' in text
+    )
 
 
 def test_a_row_every_scope_shares_needs_a_provider_that_can_hold_it(slots):
