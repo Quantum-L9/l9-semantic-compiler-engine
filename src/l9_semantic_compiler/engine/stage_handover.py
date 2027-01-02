@@ -135,7 +135,8 @@ class StageHandover:
                 "detail": str(exc),
                 **({"damaged": path} if path else {}),
                 "remedy": (
-                    f"remove {path or 'the stage store'} and run package-build with --stage-store again"
+                    f"remove {path or 'the stage store'} and run "
+                    f"{self.stage_ref.removeprefix('product.')} with --stage-store again"
                 ),
             },
         )

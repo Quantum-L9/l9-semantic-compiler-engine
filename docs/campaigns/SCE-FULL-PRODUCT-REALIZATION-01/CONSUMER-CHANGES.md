@@ -87,3 +87,12 @@ Everything above is in a released version. What follows belongs to the section o
   - `null` says that it is not determined: two ports answer one authentication contract, or none does. The reason is in the
     open items of `package-build`.
   - For a generated sign-in it names the variables of the issuer, the audience and the database. It repeats no value.
+- **A node is held to its `port_realizations` as a package is** (`docs/adr/0036`, amendment of 2027-01-01). A node that declares
+  none keeps every byte.
+  - **Refused by `node-build` and by the closure of a node:** an adapter that is not what its document generates now. Run
+    `port-realize` and commit the file. This includes a handwritten adapter of a port that an `l9.unbound-port/v1` document declares.
+  - **Accepted now:** a document for an adapter that the topology binds under `adapters.provider` or `adapters.integration`.
+  - The node manifest lists each realization under `port_realizations`.
+- **`node-build --stage-store DIR`** records the node, and `birth-closure --stage-store DIR` takes it in place of Stages 14 and 15
+  (`docs/adr/0043`, amendment of 2027-01-01). Without the option nothing changes. A declaration with a date without quotes can be
+  recorded now, for a package too.

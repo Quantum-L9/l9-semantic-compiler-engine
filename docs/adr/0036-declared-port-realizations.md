@@ -123,6 +123,20 @@ that does not say both words on top of a column.
 A product that generated its stores earlier gets two other lines in each: `package-build` refuses the old file until
 `port-realize` wrote it again. The digest of the database schema does not change, so a store that holds data still starts.
 
+## Amendment 2027-01-01: a node is held to its declarations as a package is
+
+Source: the reverse realization audit of 2027-01-01, finding G1.
+
+- `node-build` read `port_realizations` only to learn which ports have no provider. It did not compare the adapter with what the
+  document generates, so an edited or outdated one was built in. It now refuses it as `package-build` does
+  (`current_port_realizations`), and the node manifest lists each realization. A node that declares none keeps its bytes.
+- The topology of a node binds its adapters under `adapters.provider` or `adapters.integration`. Only `adapters.outbound` was
+  read, so no realization of a node was ever accepted. All three groups count now, for every kind.
+- A node that declares `l9.unbound-port/v1` and keeps an adapter written by hand is refused now. `port-realize` writes the one the
+  document states. No committed node of the organization declares one.
+
+Evidence: `tests/test_generated_behavior_node.py`.
+
 ## Consequences
 
 - The generated store needs `psycopg[binary,pool]`, and sign-in `PyJWT>=2.12` and `cryptography`. The product

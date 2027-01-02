@@ -78,4 +78,23 @@ No semantics change: the rule of reuse is the admitted `l9.contract/semantic-com
 - **Implementation build to package build.** `implementation-build` lowers for its own stage only (ADR-0040, point 7),
   so its output is not what `package-build` makes, and accepting it needs a new rule.
 - **Product model to anything.** No function verifies its written files, and the coordinates above are taken from it.
-- **Nodes and sites.** Their closures take another path.
+- **Sites.** They have no closure. Nodes were on this list until the amendment below.
+
+## Amendment 2027-01-01: the closure of a node takes its node build
+
+Source: the reverse realization audit of 2027-01-01, finding G2, with the real l9-state node as its witness.
+
+1. **`node-build --stage-store DIR` records the node, and `birth-closure --stage-store DIR` takes it.** The store, the
+   coordinates, the refusals and their names are those above; the stage is `product.node-build`. There is no second
+   mechanism. A recorded node is judged by the check every written node gets (`verify_node_build`).
+2. **A node has three inputs a package does not have.** It names the digest of each declaration file, so their bytes count
+   and not only what they say. Its image installs `uv.lock`, so the lock counts, and so does its absence.
+3. **A declaration may hold a date without quotes.** l9-state has three. Its build accepts them, and recording refused them,
+   because such a value has no form in a digest. The coordinate of such a declaration is now the digest of its YAML text.
+   This holds for packages too.
+4. **Point 5 changes accordingly:** a node, a dependency or a service, compiled from admitted inputs. A candidate authority is
+   still refused, and so is a consumed package for the closure of a node.
+
+Evidence: `tests/test_node_stage_handover.py`. Of the real product (`l9-state@d8b5c31d`, its lock moved to v3.67.1 in a
+scratch copy) the closure from the recorded node has the same bytes as the closure from source, and a changed
+`src/l9_state/errors.py` is refused by name.

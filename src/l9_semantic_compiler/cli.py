@@ -106,6 +106,7 @@ from .product.compiler import (
     _CANONICAL_CATALOG_PINS,
     _CANONICAL_CATALOG_ROOT,
     _STRUCTURAL_REQUIREMENTS_SCHEMA_CATALOG,
+    NODE_STAGE,
     PACKAGE_STAGE,
     PACKAGE_STAGE_KINDS,
     ImplementationBuild,
@@ -126,6 +127,7 @@ from .product.compiler import (
     generate_product_lock,
     implementation_authority,
     implementation_v2_gate,
+    record_node_stage,
     record_package_stage,
     require_public_surface_capabilities,
     residuals_summary,
@@ -851,6 +853,15 @@ def _main(argv, reads):
     )
     _behavior_gate_arguments(nb)
     _consumed_package_argument(nb)
+    nb.add_argument(
+        "--stage-store",
+        default=None,
+        metavar="DIR",
+        help=(
+            "also record this node build, with everything it was made from, for a later "
+            "birth-closure --stage-store of the same product"
+        ),
+    )
     kb = sub.add_parser(
         "package-build",
         help="Stages 13-15: ProductManifest -> ImplementationIR v2 -> installable package",
@@ -991,8 +1002,9 @@ def _main(argv, reads):
         default=None,
         metavar="DIR",
         help=(
-            "take the package build of this product from the directory package-build --stage-store "
-            "recorded it in, instead of making it again. Refused by name unless it was made from exactly "
+            "take the package or node build of this product from the directory package-build or "
+            "node-build --stage-store recorded it in, instead of making it again. Refused by name unless "
+            "it was made from exactly "
             "these inputs, this authority, this compiler version and these consumed packages"
         ),
     )
@@ -1532,6 +1544,7 @@ def _main(argv, reads):
             inputs = _node_inputs(args)
             repo_root = inputs["repository_spec"].resolve().parent
             _require_node_inputs(inputs, args.source_root)
+            store = _stage_store(args, repo_root)
         except SemanticCompilerError as exc:
             print(yaml.safe_dump(_refusal(exc), sort_keys=True))
             return 2
@@ -1577,14 +1590,20 @@ def _main(argv, reads):
                 _binding_authority(inputs["authority_lock"], candidate),
             )
             kind = _section(product.product_manifest, "product").get("kind")
-            try:
-                built = compile_implementation(
-                    product,
-                    authority_lock_path=inputs["authority_lock"],
-                    repository_path=inputs["repository_spec"],
-                    target_binding=target_binding,
-                    candidate=candidate,
+            if store is not None and candidate is not None:
+                raise InvalidRequest(
+                    "a stage store records only a build from admitted inputs",
+                    diagnostics={"field": "--stage-store"},
                 )
+            try:
+                with recording() as lowering:
+                    built = compile_implementation(
+                        product,
+                        authority_lock_path=inputs["authority_lock"],
+                        repository_path=inputs["repository_spec"],
+                        target_binding=target_binding,
+                        candidate=candidate,
+                    )
             except SemanticCompilerError:
                 # The kind explains a refusal better than the stage does. It is judged only here, because
                 # what a refused node-build reads is recorded (tests/test_sce_gdr_01_baseline.py).
@@ -1614,17 +1633,31 @@ def _main(argv, reads):
                 report |= _partial(args, out, report, partial_inputs, product, built)
                 print(yaml.safe_dump(report, sort_keys=True))
                 return 2
-            node = compile_node(
-                product,
-                built,
-                authority_lock_path=inputs["authority_lock"],
-                repository_path=inputs["repository_spec"],
-                # Operator decision D-PKG (R5 campaign): include verified bound source.
-                packaging_mode=INCLUDE_VERIFIED_BOUND_SOURCE,
-                topology_path=inputs["topology"],
-                workflow_path=inputs["workflow_spec"],
-                candidate=candidate,
-            )
+            with recording() as emission_reads:
+                node = compile_node(
+                    product,
+                    built,
+                    authority_lock_path=inputs["authority_lock"],
+                    repository_path=inputs["repository_spec"],
+                    # Operator decision D-PKG (R5 campaign): include verified bound source.
+                    packaging_mode=INCLUDE_VERIFIED_BOUND_SOURCE,
+                    topology_path=inputs["topology"],
+                    workflow_path=inputs["workflow_spec"],
+                    candidate=candidate,
+                )
+            if store is not None:
+                report["recorded_stages"] = {
+                    NODE_STAGE: record_node_stage(
+                        product,
+                        node,
+                        (lowering, emission_reads),
+                        stage_store=store,
+                        authority_lock_path=inputs["authority_lock"],
+                        repository_path=inputs["repository_spec"],
+                        topology_path=inputs["topology"],
+                        workflow_path=inputs["workflow_spec"],
+                    )
+                }
             rewritten = write_node_build(node, out / "node")
             report["unrealized_declarations"] = _unrealized(
                 args, product, built, reads, inputs["repository_spec"]

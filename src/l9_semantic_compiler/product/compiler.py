@@ -6,6 +6,7 @@ import functools
 import hashlib
 import os
 import re
+import tempfile
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass, replace
 from dataclasses import field as dataclass_field
@@ -189,7 +190,7 @@ from ..passes.packaging import (
 from ..passes.pattern_port_obligations import PATTERN_DERIVATION_CATALOG_PINS
 from ..passes.payload_validation import request_schemas
 from ..passes.plan import construct_artifact_plan
-from ..passes.port_realization import current_port_realizations
+from ..passes.port_realization import Realization, current_port_realizations
 from ..passes.product_authored_source import (
     product_authored_active,
     product_authored_records,
@@ -5256,6 +5257,13 @@ def _conformance_driver_seeds(
     return (record["module_path"],)
 
 
+def _realization_records(realized: Sequence[Realization]) -> dict[str, Any]:
+    """The manifest entry for the adapters whose source this compiler wrote from a declaration (docs/adr/0036)."""
+    if not realized:
+        return {}
+    return {"port_realizations": [dict(r.record) for r in realized]}
+
+
 def compile_node(
     product: ProductBuild,
     implementation: ImplementationBuild,
@@ -5302,6 +5310,13 @@ def compile_node(
         product, implementation, authority, repo_root, candidate
     )
     binding = authority.binding(ir["target"]["binding_ref"]) or {}
+    # Before anything binds them, as for a package: a declared adapter whose source is not what its
+    # declaration generates.
+    realized = current_port_realizations(
+        product.product_topology_ir.get("payload") or {},
+        product.repository_ir.get("payload") or {},
+        repo_root,
+    )
     structure = (product.repository_ir.get("payload") or {}).get(
         "repository_structure"
     ) or {}
@@ -5511,6 +5526,9 @@ def compile_node(
         "consequential_actions": payload["consequential_actions"],
         "forbidden_actions": payload["forbidden_actions"],
         "birth": birth,
+        # The adapters whose source this compiler wrote from a declaration (docs/adr/0036). A node names
+        # them as bound, because the product binds them; this says which of those nobody wrote.
+        **_realization_records(realized),
         # Only under the behavior-contract gate: the inbound surface the binding generated, the
         # port objects a caller injects, and the label. A label, never admission.
         **(
@@ -5850,12 +5868,7 @@ def compile_package(
         "emission": record,
         # The compiled packages the product was resolved against, as its ProductManifest has them.
         **({_CONSUMED_PACKAGES: copy.deepcopy(consumed)} if consumed else {}),
-        # The adapters whose source this compiler wrote from a declaration (docs/adr/0036).
-        **(
-            {"port_realizations": [dict(r.record) for r in realized]}
-            if realized
-            else {}
-        ),
+        **_realization_records(realized),
         # ADR-0013: the WorkflowSpec's residual obligations, by reference to the Stage 14
         # document. Never part of the package and never counted as realized.
         "residual_obligations": residuals_summary(residuals),
@@ -6095,12 +6108,13 @@ def package_files(output_dir) -> tuple[dict, dict[str, bytes]]:
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# The package build as a predecessor (docs/adr/0043)
+# The package or node build as a predecessor (docs/adr/0043)
 # ─────────────────────────────────────────────────────────────────────────────
 
 PACKAGE_STAGE = "product.package-build"
-# What a stage store holds predecessors for: the kinds whose closure carries a compiled package.
+# The kinds whose closure carries a compiled package. The closure of a node carries the node.
 PACKAGE_STAGE_KINDS = ("dependency", "service")
+NODE_STAGE = "product.node-build"
 
 
 def _texts(document: Any) -> set[str]:
@@ -6203,18 +6217,23 @@ def _modules_from_outside(root: Path) -> list[str]:
 
 def _unbound_input(files: list[str]) -> UnsatisfiedPrecondition:
     return UnsatisfiedPrecondition(
-        "the package was made from product files its stage record would not name",
+        "the artifact was made from product files its stage record would not name",
         diagnostics={"problem": "stage_input_not_bound", "files": files},
     )
 
 
 def _stage_sources(
-    product: ProductBuild, authority_lock_path: Path, repo_root: Path
+    product: ProductBuild,
+    authority_lock_path: Path,
+    repo_root: Path,
+    documents_read: Sequence[Path] = (),
 ) -> dict[str, Path]:
     """Every source file and directory Stages 14 and 15 may depend on, by the name both sides give it.
 
     That is what the declarations or the authority lock name, and everything in a declared root or in a
     package directory. A directory counts too, because one beside a generated module would replace it.
+    *documents_read* are the declarations themselves, where their bytes count and not only what they say: a
+    node names the digest of each file.
     """
     root, held = repo_root.resolve(), authority_lock_path.resolve()
     repository = product.repository_ir.get("payload") or {}
@@ -6225,9 +6244,15 @@ def _stage_sources(
     ]
     found = {p for p in _named_files(documents, root) if p.is_relative_to(root)}
     declared = (product.product_topology_ir.get("payload") or {}).get("product") or {}
-    if declared.get("kind") == "service" and (root / DEPENDENCY_LOCK).is_file():
-        # Only the package of a service holds its lock (docs/adr/0046).
+    if (
+        declared.get("kind") in ("service", "node")
+        and (root / DEPENDENCY_LOCK).is_file()
+    ):
+        # The package of a service holds its lock (docs/adr/0046), and the image of a node installs it.
         found.add(root / DEPENDENCY_LOCK)
+    found.update(
+        p.resolve() for p in documents_read if p.resolve().is_relative_to(root)
+    )
     system = (repository.get("packaging") or {}).get("build_system") or {}
     layout = system.get("package_dir") or {}
     directories = [
@@ -6258,18 +6283,33 @@ def _stage_sources(
     }
 
 
-def _package_handover(
+def _declaration_digest(value: Any) -> str:
+    """What *value* says, for comparing two builds.
+
+    A build accepts a date without quotes wherever no digest of an artifact holds it. Such a declaration has
+    no canonical form, so it is compared by its YAML text, where a date and a text of the same letters differ.
+    """
+    try:
+        return digest(value)
+    except UnquotedDate:
+        text = yaml.safe_dump(value, sort_keys=True, allow_unicode=True)
+        return digest_bytes(text.encode())
+
+
+def _build_handover(
     product: ProductBuild,
+    stage_ref: str,
     *,
     stage_store: Path,
     authority_lock_path: Path,
     repository_path: Path,
     target_binding: str,
+    documents_read: Sequence[Path] = (),
 ) -> StageHandover:
-    """The coordinates a package build of *product* is recorded under, and looked up by."""
+    """The coordinates a package or node build of *product* is recorded under, and looked up by."""
     manifest = product.product_manifest
     root = repository_path.resolve().parent
-    sources = _stage_sources(product, authority_lock_path, root)
+    sources = _stage_sources(product, authority_lock_path, root, documents_read)
     compiled = {
         "product-manifest": manifest,
         "product-topology": product.product_topology_ir,
@@ -6281,7 +6321,7 @@ def _package_handover(
     }
     return StageHandover(
         store=stage_store,
-        stage_ref=PACKAGE_STAGE,
+        stage_ref=stage_ref,
         operation=_NODE_OPERATION,
         subject_ref=str(manifest["product"]["id"]),
         subject_digest=str(manifest["manifest_digest"]),
@@ -6304,22 +6344,26 @@ def _package_handover(
                 e["product_ref"]: e["manifest_digest"]
                 for e in manifest["provenance"].get(_CONSUMED_PACKAGES) or []
             },
-            "declaration": {name: digest(value) for name, value in compiled.items()},
+            "declaration": {
+                name: _declaration_digest(value) for name, value in compiled.items()
+            },
             "target_binding": {target_binding: digest(target_binding)},
         },
     )
 
 
-def record_package_stage(
+def _record_build(
     product: ProductBuild,
-    package: PackageBuild,
+    stage_ref: str,
+    build: PackageBuild | NodeBuild,
     reads: Iterable[SourceReads],
     *,
     stage_store: Path,
     authority_lock_path: Path,
     repository_path: Path,
+    documents_read: Sequence[Path] = (),
 ) -> str:
-    """Record *package* in *stage_store* under exactly what it was made from; return the checkpoint digest.
+    """Record *build* in *stage_store* under exactly what it was made from; return the checkpoint digest.
 
     *reads* is what Stages 14 and 15 opened. A product file among it that the coordinates leave out would
     let a later change of that file go unnoticed, so then nothing is recorded. The same holds for a module
@@ -6327,16 +6371,20 @@ def record_package_stage(
     """
     root = repository_path.resolve().parent
     with digests_only():
-        handover = _package_handover(
+        handover = _build_handover(
             product,
+            stage_ref,
             stage_store=stage_store,
             authority_lock_path=authority_lock_path,
             repository_path=repository_path,
-            target_binding=package.manifest["target_binding"],
+            target_binding=build.manifest["target_binding"],
+            documents_read=documents_read,
         )
         known = {
             path.resolve()
-            for path in _stage_sources(product, authority_lock_path, root).values()
+            for path in _stage_sources(
+                product, authority_lock_path, root, documents_read
+            ).values()
         }
         unbound = sorted(
             p.as_posix()
@@ -6348,10 +6396,55 @@ def record_package_stage(
         return handover.record(
             [
                 {**asdict(a), "content": a.content.decode("utf-8")}
-                for a in package.plan.artifacts
+                for a in build.plan.artifacts
             ],
-            receipt_digest=package.receipt["receipt_digest"],
+            receipt_digest=build.receipt["receipt_digest"],
         )
+
+
+def record_package_stage(
+    product: ProductBuild,
+    package: PackageBuild,
+    reads: Iterable[SourceReads],
+    *,
+    stage_store: Path,
+    authority_lock_path: Path,
+    repository_path: Path,
+) -> str:
+    """Record *package* as the predecessor of this product's closure (:func:`_record_build`)."""
+    return _record_build(
+        product,
+        PACKAGE_STAGE,
+        package,
+        reads,
+        stage_store=stage_store,
+        authority_lock_path=authority_lock_path,
+        repository_path=repository_path,
+    )
+
+
+def record_node_stage(
+    product: ProductBuild,
+    node: NodeBuild,
+    reads: Iterable[SourceReads],
+    *,
+    stage_store: Path,
+    authority_lock_path: Path,
+    repository_path: Path,
+    topology_path: Path,
+    workflow_path: Path,
+) -> str:
+    """Record *node* as the predecessor of this product's closure (:func:`_record_build`)."""
+    return _record_build(
+        product,
+        NODE_STAGE,
+        node,
+        reads,
+        stage_store=stage_store,
+        authority_lock_path=authority_lock_path,
+        repository_path=repository_path,
+        documents_read=(topology_path, repository_path, workflow_path),
+    )
 
 
 def reuse_package_stage(
@@ -6368,8 +6461,9 @@ def reuse_package_stage(
     """
     refuse_partial_output(stage_store)
     with digests_only():
-        artifacts, checkpoint = _package_handover(
+        artifacts, checkpoint = _build_handover(
             product,
+            PACKAGE_STAGE,
             stage_store=stage_store,
             authority_lock_path=authority_lock_path,
             repository_path=repository_path,
@@ -6378,25 +6472,90 @@ def reuse_package_stage(
     try:
         build = _recorded_package(artifacts)
     except (KeyError, TypeError, ValueError, AttributeError, InvalidRequest) as exc:
-        raise RevisionMismatch(
-            "the recorded package does not match its own evidence",
-            diagnostics={
-                "problem": "predecessor_damaged",
-                "checkpoint": checkpoint,
-                "detail": f"{type(exc).__name__}: {exc}",
-            },
-        ) from exc
+        raise _not_its_evidence("package", checkpoint, exc) from exc
     return build, checkpoint
 
 
-def _recorded_package(artifacts: Sequence[Mapping[str, Any]]) -> PackageBuild:
-    """The package of recorded *artifacts*; raises when they are not what its manifest and receipt attest."""
-    plan = ArtifactPlan(
+def reuse_node_stage(
+    product: ProductBuild,
+    *,
+    stage_store: Path,
+    authority_lock_path: Path,
+    repository_path: Path,
+    topology_path: Path,
+    workflow_path: Path,
+    target_binding: str,
+) -> tuple[NodeBuild, str]:
+    """The node *stage_store* holds for exactly these inputs, and the digest of its checkpoint.
+
+    Refused by name when there is none. It is never made from source in its place.
+    """
+    refuse_partial_output(stage_store)
+    with digests_only():
+        artifacts, checkpoint = _build_handover(
+            product,
+            NODE_STAGE,
+            stage_store=stage_store,
+            authority_lock_path=authority_lock_path,
+            repository_path=repository_path,
+            target_binding=target_binding,
+            documents_read=(topology_path, repository_path, workflow_path),
+        ).reuse()
+    try:
+        build = _recorded_node(artifacts)
+    except (
+        KeyError,
+        TypeError,
+        ValueError,
+        AttributeError,
+        OSError,
+        InvalidRequest,
+        RevisionMismatch,
+    ) as exc:
+        raise _not_its_evidence("node", checkpoint, exc) from exc
+    return build, checkpoint
+
+
+def _not_its_evidence(
+    artifact: str, checkpoint: str, exc: Exception
+) -> RevisionMismatch:
+    return RevisionMismatch(
+        f"the recorded {artifact} does not match its own evidence",
+        diagnostics={
+            "problem": "predecessor_damaged",
+            "checkpoint": checkpoint,
+            "detail": f"{type(exc).__name__}: {exc}",
+        },
+    )
+
+
+def _recorded_plan(artifacts: Sequence[Mapping[str, Any]]) -> ArtifactPlan:
+    return ArtifactPlan(
         "l9.artifact-plan/v1",
         tuple(
             ArtifactSpec(**{**a, "content": a["content"].encode()}) for a in artifacts
         ),
     )
+
+
+def _recorded_node(artifacts: Sequence[Mapping[str, Any]]) -> NodeBuild:
+    """The node of recorded *artifacts*, judged by the check of a written node: there is no second one."""
+    plan = _recorded_plan(artifacts)
+    held = {a.relative_path: a.content for a in plan.artifacts}
+    manifest, receipt = (
+        safe_load_yaml(held[name].decode())
+        for name in (_NODE_MANIFEST_FILE, _NODE_RECEIPT_FILE)
+    )
+    build = NodeBuild(plan, manifest, receipt)
+    with tempfile.TemporaryDirectory() as written:
+        write_node_build(build, written)
+        verify_node_build(written)
+    return build
+
+
+def _recorded_package(artifacts: Sequence[Mapping[str, Any]]) -> PackageBuild:
+    """The package of recorded *artifacts*; raises when they are not what its manifest and receipt attest."""
+    plan = _recorded_plan(artifacts)
     held = {a.relative_path: a.content for a in plan.artifacts}
     manifest, receipt = (
         safe_load_yaml(held[name].decode())
