@@ -49,6 +49,9 @@ provider it goes back to the Foundation, as ADR-0036 said it would: request
    The same question covers a value that always has to be there and that the call does not give. PostgreSQL refuses it by `NOT NULL`. Here nothing did, and
    the commit took effect with a null.
 9. **Waiting for the majority has a limit** also where a call declares none: the timeout of the connection, for the COMMIT and once more for asking about it.
+10. **A number has one kind** (added 2027-01-02, after the audit of #316). The driver gives an int from 2^31 on as its own class, `Int64`. The store asked whether it is in a
+   `range`, which Python answers by counting for everything that is not exactly an `int`, so the process never came back. The bounds are compared now, and what
+   is read becomes a plain `int` before the store or a function of the product sees it.
 
 ## What this does not do
 

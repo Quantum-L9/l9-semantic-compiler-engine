@@ -247,12 +247,13 @@ class Transaction:
             }
         collection, by_key, exclusive, named, columns = names
         by = dict(zip(named, values[1:], strict=True))
-        found = await self._client[schema][collection].find_one(
+        found: Any = await self._client[schema][collection].find_one(
             {"_id": _id(values[0], by, exclusive), "scope": values[0]}
             if by_key
             else {"scope": values[0], **by},
             session=self._session,
         )
+        found = found and _plain(found)
         if found is None:
             return None
         return _unpacked(found, columns)
@@ -371,7 +372,7 @@ class Transaction:
             limit=limit,
             session=self._session,
         )
-        return [dict(row) async for row in cursor]
+        return [_plain(row) async for row in cursor]
 
 
 class _Reading:
@@ -409,6 +410,14 @@ class Reader:
         if self._transaction is None:
             raise RuntimeError("the operation this function was asked for has gone on")
         return await self._transaction.find(database, collection, wanted, sort, limit)
+
+
+def _plain(row: Mapping[str, Any]) -> dict[str, Any]:
+    """The values of a document as the product knows them: the driver has a kind of its own for a large int."""
+    return {
+        name: int(value) if isinstance(value, int) and not isinstance(value, bool) else value
+        for name, value in row.items()
+    }
 
 
 def _seconds(moment: datetime) -> int:

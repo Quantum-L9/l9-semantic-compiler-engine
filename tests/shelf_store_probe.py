@@ -8,6 +8,7 @@ Every check is the same for both databases. Prints one JSON object: check name -
 from __future__ import annotations
 
 import asyncio
+import faulthandler
 import importlib
 import json
 import re
@@ -64,6 +65,12 @@ class Postgres:
             [shelf, numbers],
         )
 
+    async def weighed_before(self, shelf: str, times: int) -> None:
+        await self.sql(
+            "UPDATE example_shelves.weight SET times = %s WHERE shelf = %s",
+            [times, shelf],
+        )
+
     def losing(self, when: str) -> Any:
         """Takes the answer of the next COMMIT away, before or after it took effect."""
         import psycopg
@@ -118,6 +125,10 @@ class Mongo:
         ]
         await self.database.book.insert_many(rows)
 
+    async def weighed_before(self, shelf: str, times: int) -> None:
+        change = {"$set": {"times": times}}
+        await self.database.weight.update_one({"shelf": shelf}, change)
+
     def losing(self, when: str) -> Any:
         from pymongo.asynchronous.client_session import AsyncClientSession
         from pymongo.errors import AutoReconnect
@@ -148,6 +159,7 @@ async def commit(store: Any, name: str, shelf: str, **more: Any) -> Any:
         **({"title": "a", "about": {"back": "b"}} if name == "add_book" else {}),
         **({"mark": "x"} if name == "clear_shelf" else {}),
         **({"words": {"title": "a"}} if name == "dust_shelf" else {}),
+        **({"more": -1} if name == "weigh" else {}),
         **more,
     }
     body = {"said": given["operation_id"]}
@@ -444,6 +456,58 @@ async def two_thousand_rows_are_one_commit(stores: list[Any]) -> None:
     assert all(b["dusted_at"] for b in await books(shelf="long"))
 
 
+# ── numbers of every size ─────────────────────────────────────────────────────
+
+EDGES = (2**31 - 1, 2**31, 2**53 + 1, 2**63 - 1, -(2**31) - 1, 1 - 2**63)
+
+
+@check
+async def a_number_of_any_size_is_read_as_it_was_written(stores: list[Any]) -> None:
+    """Written, read, copied, added to, given to a function, and answered again as a repeat."""
+    for number in EDGES:
+        shelf = f"number-{number}"
+        more = 1 if number < 0 else -1
+        said = await commit(stores[0], "weigh", shelf, grams=number)
+        assert said == ("committed", {}), (number, said)
+        call = {"grams": 7, "more": more, "operation_id": f"{shelf}-again"}
+        first = await commit(stores[1], "weigh", shelf, **call)
+        found = {"before": number, "total": number + more, "given": number}
+        # A driver's own kind of number would reach the product, and it is not an int everywhere.
+        assert first == ("committed", {**found, "kind": "int", "times": 1}), first
+        assert {type(first[1][name]) for name in found} == {int}, first
+        again = await commit(stores[2], "weigh", shelf, **call)
+        body = {"said": f"{shelf}-again"}
+        assert again == ("known", {**first[1], "body": body}), again
+        (row,) = await behind.rows("weight", shelf=shelf)
+        kept = [row[name] for name in ("grams", "before", "total", "times")]
+        assert kept == [7, number, number + more, 2], row
+        if KIND == "mongo":  # what the reader of a function gives
+            async with stores[0]._database.transaction("t1", writes=False) as tx:
+                wanted = {"shelf": shelf}
+                (row,) = await tx.find("example_shelves", "weight", wanted, None, 0)
+            assert (row["before"], type(row["before"])) == (number, int), row
+            assert row["sure"] is True, (
+                row
+            )  # a bool is an int too, and stays what it is
+
+
+@check
+async def a_count_goes_on_past_any_size_and_no_number_past_the_last(
+    stores: list[Any],
+) -> None:
+    await commit(stores[0], "weigh", "often", grams=2**63 - 1)
+    for times in (2**31 - 1, 2**53 + 1):
+        await behind.weighed_before("often", times)
+        said = await commit(stores[0], "weigh", "often", grams=2**63 - 1)
+        assert said[0] == "committed" and said[1]["times"] == times, said
+        (row,) = await behind.rows("weight", shelf="often")
+        assert row["times"] == times + 1, row
+    said = await commit(stores[0], "weigh", "often", grams=1, more=1)
+    assert said == ("aborted", {}), said
+    (row,) = await behind.rows("weight", shelf="often")
+    assert row["grams"] == 2**63 - 1, row
+
+
 @asynccontextmanager
 async def opened() -> Any:
     found = []
@@ -461,11 +525,14 @@ async def main() -> dict[str, str]:
     found = {}
     async with opened() as stores:
         for name, function in CHECKS.items():
+            # What never gives the loop back cannot be timed out. Then the script ends and says where it was.
+            faulthandler.dump_traceback_later(75, exit=True)
             try:
                 await asyncio.wait_for(function(stores), 60)
                 found[name] = "ok"
             except Exception:
                 found[name] = traceback.format_exc()[-1500:]
+    faulthandler.cancel_dump_traceback_later()
     return found
 
 

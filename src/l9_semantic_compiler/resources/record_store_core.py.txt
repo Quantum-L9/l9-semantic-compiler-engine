@@ -38,7 +38,7 @@ from typing import Any
 Answer = tuple[str, dict[str, Any]]
 
 _ABSENT: Any = object()
-_INT = range(-(2**63), 2**63)
+_INT_END = 2**63
 
 
 class StoreNotReady(RuntimeError):
@@ -135,7 +135,9 @@ def _stored(value: Any, sort: str) -> Any:
     if value is _ABSENT or value is None:
         return None
     if sort == "int":
-        good = isinstance(value, int) and not isinstance(value, bool) and value in _INT
+        # Compared, never looked for in a range: that counts up to a value that is not exactly an int.
+        good = isinstance(value, int) and not isinstance(value, bool)
+        good = good and -_INT_END <= value < _INT_END
     elif sort == "bool":
         good = isinstance(value, bool)
     elif sort == "opaque":

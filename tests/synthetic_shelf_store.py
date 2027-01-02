@@ -24,6 +24,12 @@ QUERIES = '''"""What a book is called on its back: the product's own rule."""
 async def back(reader, parameters, rows, written, settings):
     about = parameters["about"]
     return {"text": about["back"]} if "back" in about else {}
+
+
+async def weighed(reader, parameters, rows, written, settings):
+    """Gives back what it was given, and says what kind of number that is."""
+    found = rows["weight"]
+    return {"grams": found["grams"], "kind": type(found["grams"]).__name__} if found else {}
 '''
 
 
@@ -103,9 +109,23 @@ def operations() -> dict[str, dict[str, Any]]:
             [_slot("books", "int")],
             ("too_full",),
         ),
+        _commit(
+            "weigh",
+            [_slot("grams", "int", role="value"), _slot("more", "int", role="value")],
+            note,
+            [
+                {**_slot(name, sort), "optional": True}
+                for name, sort in (
+                    *(("before", "int"), ("total", "int"), ("given", "int")),
+                    *(("kind", "string"), ("times", "int")),
+                )
+            ],
+        ),
     ]
     return {o["operation"]: o for o in found}
 
+
+_TOTAL = {"op": "add", "args": [{"record": ["weight", "grams"]}, {"parameter": "more"}]}
 
 STORE: dict[str, Any] = {
     "schema": "l9.record-store/v1",
@@ -114,7 +134,10 @@ STORE: dict[str, Any] = {
     "provider_binding_ref": "l9.binding/provider/postgresql@1",
     "database_schema": "example_shelves",
     "scope": "tenant",
-    "functions": {"back": f"{SOURCE}/shelf_queries.py::back"},
+    "functions": {
+        "back": f"{SOURCE}/shelf_queries.py::back",
+        "weighed": f"{SOURCE}/shelf_queries.py::weighed",
+    },
     "records": {
         "shelf": {
             "key": ["shelf"],
@@ -129,6 +152,16 @@ STORE: dict[str, Any] = {
                 "about": {"sort": "opaque", "optional": True},
                 "mark": {"sort": "string", "optional": True},
                 "dusted_at": {"sort": "int", "optional": True},
+            },
+        },
+        "weight": {
+            "key": ["shelf"],
+            "counter": "times",
+            "columns": {
+                "grams": {"sort": "int"},
+                "before": {"sort": "int", "optional": True},
+                "total": {"sort": "int", "optional": True},
+                "sure": {"sort": "bool"},
             },
         },
     },
@@ -213,6 +246,30 @@ STORE: dict[str, Any] = {
             "not_committed": "aborted",
             "interrupted": "aborted",
             "refused": [{"most": "book", "outcome": "too_full"}],
+        },
+        # A number is written, and what was there is read, copied, added to, and given to a function.
+        "weigh": {
+            "rows": {"weight": {"optional": True}},
+            "set": {
+                "shelf": {
+                    "last": {"record": ["shelf", "last"], "otherwise": {"const": 0}}
+                },
+                "weight": {
+                    "grams": {"parameter": "grams"},
+                    "before": {"record": ["weight", "grams"]},
+                    "total": _TOTAL,
+                    "sure": {"const": True},
+                },
+            },
+            "committed": {
+                "before": {"record": ["weight", "grams"]},
+                "total": _TOTAL,
+                "given": {"query": ["weighed", "grams"]},
+                "kind": {"query": ["weighed", "kind"]},
+                "times": {"record": ["weight", "times"]},
+            },
+            "not_committed": "aborted",
+            "interrupted": "aborted",
         },
     },
 }
