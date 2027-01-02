@@ -132,6 +132,8 @@ Everything above is in a released version. What follows belongs to the section o
     columns of every row with a part of the key.
   - In MongoDB `every` adds an index to the schema, and so another digest. In PostgreSQL the digest stays.
   - A `committed` outcome with a needed field was refused. It is accepted when the declaration states it and a repeat is answered with it too.
+  - **Refused now:** an optional field of the `committed` outcome that the declaration states only under `answer`. It was missing in the first answer and there in
+    the repeat. State it under `committed` instead. No declaration in this repository, its witnesses or Advertising-Bot does this.
 - **Three of the distributions that a generated adapter needs have a higher floor.** `port-realize` names them under `requires`, and nothing installs them for you: raise
   them in `packaging.runtime_dependencies` and in the lock. Each floor is the first version without a known defect of high severity. None has a repair for an older line.
   - `pymongo>=4.18.3` (was `>=4.13`), for a store in MongoDB: CVE-2026-106435, CVE-2026-96749 and CVE-2026-96748.

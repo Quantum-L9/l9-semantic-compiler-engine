@@ -392,6 +392,49 @@ async def a_row_put_in_from_outside_is_not_half_counted(stores: list[Any]) -> No
 
 
 @check
+async def what_is_counted_is_what_the_transaction_sees(stores: list[Any]) -> None:
+    """The row comes from outside after the commit has begun and before it counts."""
+    await filled(stores[0], "seen", 2)
+    real = RUNTIME.Transaction.count
+
+    async def late(self: Any, *args: Any) -> int:
+        RUNTIME.Transaction.count = real
+        await behind.put("seen", [3])
+        return await real(self, *args)
+
+    RUNTIME.Transaction.count = late
+    try:
+        said = await commit(stores[0], "dust_shelf", "seen")
+    finally:
+        RUNTIME.Transaction.count = real
+    # PostgreSQL sees it, and writes it too. MongoDB reads one moment, in which it is not there.
+    here = 3 if KIND == "postgres" else 2
+    assert said == ("committed", {"books": here}), said
+    written = sum(b["turns"] == 2 for b in await books(shelf="seen"))
+    assert written == here, written
+
+
+@check
+async def other_rows_written_than_counted_leave_nothing(stores: list[Any]) -> None:
+    """Once a row was written, no refusal is committed: that would keep the rows and say none took effect."""
+    await filled(stores[0], "fewer", 3)
+    real = RUNTIME.Transaction.write
+
+    async def fewer(self: Any, *args: Any) -> int:
+        RUNTIME.Transaction.write = real
+        return await real(self, *args) - 1
+
+    RUNTIME.Transaction.write = fewer
+    try:
+        said = await commit(stores[0], "clear_shelf", "fewer", mark="f")
+    finally:
+        RUNTIME.Transaction.write = real
+    assert said == ("aborted", {}), said
+    found = await books(shelf="fewer")
+    assert [(b.get("mark"), b["turns"]) for b in found] == [(None, 1)] * 3, found
+
+
+@check
 async def two_thousand_rows_are_one_commit(stores: list[Any]) -> None:
     store = stores[0]
     await filled(store, "long", 1)

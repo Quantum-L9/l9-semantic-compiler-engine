@@ -60,6 +60,8 @@ _RECEIPT = "receipt"
 # A setting that is limited, and the sort of its value.
 _LIMITED = {"one_of": "string", "least": "int"}
 _STORE_REQUIRES = ["psycopg[binary,pool]>=3.2"]
+# Counting stops one row after the most a commit may write, and both servers take that as a signed 64-bit number.
+_MOST_ROWS = 2**63 - 2
 # Each floor is the first version without a known defect of high severity; tests/test_port_realization.py holds them.
 _TOKEN_REQUIRES = ["PyJWT>=2.14", "cryptography>=50.0"]
 # l9.behavior-contract/v1 does not say what a repeat with other content is.
@@ -1126,7 +1128,7 @@ class _Lowering:
                     f"{where}: is compared with a value of sort {value.sort}"
                 )
             conditions.append((parameter["name"], value.code))
-        every = self._every(raw.get("every"), name)
+        every = self._every(raw.get("every"), name, {r.name for r in records})
         changed = _keys(
             raw.get("raises_when_changed") or {}, name, {"counters", "columns"}
         )
@@ -1204,8 +1206,13 @@ class _Lowering:
             **({"every": every} if every else {}),
         }
 
-    def _every(self, raw: Any, name: str) -> list[tuple[Any, ...]]:
-        """What a commit writes in every row with a part of a key: how they are counted, and then written."""
+    def _every(
+        self, raw: Any, name: str, by_key: Collection[str]
+    ) -> list[tuple[Any, ...]]:
+        """What a commit writes in every row with a part of a key: how they are counted, and then written.
+
+        *by_key* are the records of which the same commit writes one row by its key.
+        """
         if raw is None:
             return []
         if not isinstance(raw, Mapping) or not raw:
@@ -1222,6 +1229,12 @@ class _Lowering:
             )
             if record.once:
                 raise _Problem(f"{where}: a record that is kept once is not changed")
+            if record.counter and record.name in by_key:
+                # The row written by its key can be one of these, and would count one change as two.
+                raise _Problem(
+                    f"{where}: this commit also writes a row of it by its key, and {record.counter} "
+                    "would be raised twice there"
+                )
             by = spec["by"]
             if not isinstance(by, Mapping) or not by:
                 raise _Problem(f"{where}.by: names no part of the key")
@@ -1231,8 +1244,17 @@ class _Lowering:
                 raise _Problem(
                     f"{where}.by: is the whole key, which names one row and not every one"
                 )
+            if any(
+                set(by) == set(group)
+                for group in self.document["records"][record.name].get("unique", [])
+            ):
+                raise _Problem(
+                    f"{where}.by: is unique, which names one row at most and not every one"
+                )
             if type(spec["most"]) is not int or spec["most"] < 1:
                 raise _Problem(f"{where}.most: is no positive number of rows")
+            if spec["most"] > _MOST_ROWS:
+                raise _Problem(f"{where}.most: no server counts beyond {_MOST_ROWS}")
             if type(spec.get("optional", False)) is not bool:
                 raise _Problem(f"{where}.optional: is true or false")
             part = {c: self.expression(by[c], f"{where}.by.{c}") for c in by}
@@ -1335,6 +1357,10 @@ class _Lowering:
         for slot, form in slots.items():
             where = f"{name}.committed.{slot}"
             if slot not in stated:
+                if slot in answer:
+                    raise _Problem(
+                        f"{where}: is stated only under answer, so a repeat would say more than the first answer"
+                    )
                 if form["optional"]:
                     continue
                 raise _Problem(f"{where}: nothing says where it comes from")
