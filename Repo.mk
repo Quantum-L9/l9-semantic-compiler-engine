@@ -422,9 +422,9 @@ repo-test-fast: ## Run the bounded pull-request test selection
 		tests/test_service_requirements.py \
 		tests/test_shared_yaml.py \
 		tests/test_slot_store.py \
+		tests/test_stage13_declaration_shape.py \
 		tests/test_store_lowerings.py \
 		tests/test_store_pages.py \
-		tests/test_stage13_declaration_shape.py \
 		tests/test_structural_requirements.py \
 		tests/test_suite_baseline.py \
 		tests/test_target_contract_index.py \
