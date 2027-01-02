@@ -34,5 +34,20 @@ Each was reproduced in the source and by a build before anything was changed.
 | G5 durable refusals | The same | Repaired (ADR-0048) |
 | G6 budget and ambiguity | A lowering gap for one call. What is left of a budget between two calls cannot be said | Repaired for one call (ADR-0048); the rest is a question for the Foundation |
 | G7 delegated context | A gap of the admitted context: its fields are a closed list | Open, the Foundation's |
-| G8 typed refusal at the entrance | Fact | Open |
+| G8 typed refusal at the entrance | Fact. The behavior contract names the answer, and the handler did not give it | Repaired ([ADR-0039](../../adr/0039-generated-request-contracts.md), amendment). That an operation id equals its transport key needs nothing new: a guard compares the two |
 | G3 provider | Fact. `l9.binding/provider/mongodb@1` is admitted, and no lowering uses it | Open |
+
+## Transfer to Advertising-Bot
+
+Its source is unchanged in every run: `compile.sh` of the product, with the compiler before and after.
+
+| Run | Store of 0.27.0 | Store of ADR-0048 |
+| --- | --- | --- |
+| Its 124 cases and 56 witnesses on ports in memory | all pass | all pass |
+| The witnesses with the ledger and the sign-in on PostgreSQL 16 beside the ports in memory | 135,708 calls answered alike | the same number, alike |
+| The same, and the connection dies after every third COMMIT took effect | **53 of 56 witnesses fail**: the ledger has no answer where the port in memory has one | **none fails**, 135,708 calls answered alike |
+| Digest of the database schema of the ledger | `DIGEST` of `ledger_store.py` | the same, so a ledger that holds data still starts |
+
+What moved from a person to the compiler: after a lost answer the service said `unknown`, and somebody had to call its reconciling
+operation. Now the answer is the true one. The primitive came from l9-state (G6), and nothing in it names a product. Three other primitives
+of ADR-0048 are there for the product to declare. They are not used in its source, so they are not counted as a transfer.

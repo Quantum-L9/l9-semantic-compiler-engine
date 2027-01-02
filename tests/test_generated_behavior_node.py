@@ -65,7 +65,10 @@ from l9_semantic_compiler.passes.port_realization import (
     compile_port_realizations,
     write_port_realizations,
 )
-from l9_semantic_compiler.passes.python_behavior import lower_node_behaviors
+from l9_semantic_compiler.passes.python_behavior import (
+    invalid_input_value,
+    lower_node_behaviors,
+)
 from l9_semantic_compiler.passes.python_node import lower_python_node
 from l9_semantic_compiler.passes.realized_source import ONLY_RAISES
 from l9_semantic_compiler.passes.structural_requirements import (
@@ -654,7 +657,7 @@ def test_the_node_runs_on_the_real_gate_sdk(built, name):
         assert packets["performed_again"]["first_call"] is False
         assert packets["not_authentic"]["code"] == "CALLER_NOT_AUTHENTIC"
         assert packets["settled"]["verdict"] == "fulfilled"
-        assert packets["unknown_field"] == {"refused": "ValueError"}
+        assert packets["unknown_field"] == {"code": "INVALID_REQUEST"}
 
 
 # ── the request contract, before the behavior (docs/adr/0039) ────────────────
@@ -712,15 +715,57 @@ _PREPARE = {
     ids=["unknown-field", "empty-id", "long-id", "unknown-nested-field", "bound"],
 )
 def test_a_request_its_contract_refuses_reaches_no_port(built, composed, wrong):
-    """The behavior alone answers each of these: it reads no member it does not name and bounds no text."""
+    """The behavior alone would carry out each of these: it reads no member it does not name and bounds no text.
+
+    The answer is the one its contract names for an input it does not accept, in the form of that contract.
+    """
     module, sdk = composed(built["orders"])
     account, calls = _watched_orders(module, sdk)
-    with pytest.raises(ValueError, match="declared contract: order.prepare$"):
-        _send(sdk, "order.prepare", {**_PREPARE, **wrong})
+    answer = _send(sdk, "order.prepare", {**_PREPARE, **wrong})
+    assert answer == {"code": "INVALID_REQUEST"}
     assert calls == [] and account["used"] == 1
+    answer["code"] = "changed"
+    again = _send(sdk, "order.prepare", {**_PREPARE, **wrong})
+    assert again == {"code": "INVALID_REQUEST"}, "an answer belongs to its caller"
     prepared = _send(sdk, "order.prepare", {**_PREPARE, "order_id": "o" * 64})
     assert prepared == {"order_id": "o" * 64, "state": "prepared", "units": 4}
     assert calls and account["used"] == 5
+
+
+@pytest.mark.parametrize(
+    ("result", "value"),
+    [
+        (
+            {"record": {"b": {"const": 1}, "a": {"list": [{"const": None}]}}},
+            {"a": [None], "b": 1},
+        ),
+        ({"record": {"kind": {"sym": "open", "sort": "state"}}}, {"kind": "open"}),
+        (
+            {
+                "record": {
+                    "n": {
+                        "op": "ite",
+                        "args": [
+                            {"op": "lt", "args": [{"const": 1}, {"const": 2}]},
+                            {"op": "add", "args": [{"const": 3}, {"const": 4}]},
+                            {"const": 0},
+                        ],
+                    }
+                }
+            },
+            {"n": 7},
+        ),
+    ],
+    ids=["members", "symbol", "operators"],
+)
+def test_the_answer_to_an_invalid_input_is_known_at_compile_time(result, value):
+    document = sbn.document("slot.reconcile")
+    (outcome,) = (o for o in document["outcomes"] if o["id"] == "invalid_request")
+    outcome["result"] = result
+    assert invalid_input_value(document) == value
+    outcome["result"] = {"record": {"id": {"var": "input.operation_id"}}}
+    with pytest.raises(LoweringUnavailable):
+        invalid_input_value(document)
 
 
 @pytest.mark.parametrize("name", sbn.PRODUCTS)
@@ -730,8 +775,14 @@ def test_every_generated_handler_checks_its_request_first(built, composed, name)
     actions = sbn.PRODUCTS[name]["actions"]
     tree = ast.parse(_module_text(b, "composition"))
     handlers = [n for n in tree.body if isinstance(n, ast.AsyncFunctionDef)]
-    first = [ast.unparse(n.body[1]) for n in handlers]
-    assert first == [f"require_request({a!r}, packet.payload)" for a in actions]
+    first = [[ast.unparse(s) for s in n.body[1:3]] for n in handlers]
+    assert first == [
+        [
+            f"refusal = request_refusal({a!r}, packet.payload)",
+            "if refusal is not None:\n    return refusal",
+        ]
+        for a in actions
+    ]
     contracts = module("request_contracts")
     stated = {
         a: yaml.safe_load(
@@ -936,10 +987,11 @@ def test_a_request_as_deep_as_its_contract_is_judged(built, composed, tmp_path, 
     node = _build_node(args, store)
     write_node_build(node, tmp_path / "n")
     module, _ = composed(SimpleNamespace(root=tmp_path / "n", node=node))
-    require = module("request_contracts").require_request
-    require("slot.reconcile", {"operation_id": "op-1", "deep": value})
-    with pytest.raises(ValueError, match="declared contract"):
-        require("slot.reconcile", {"operation_id": "op-1", "deep": {"n": value}})
+    refusal = module("request_contracts").request_refusal
+    given = {"operation_id": "op-1", "deep": value}
+    assert refusal("slot.reconcile", given) is None
+    given["deep"] = {"n": value}
+    assert refusal("slot.reconcile", given) == {"code": "INVALID_REQUEST"}
 
 
 @pytest.mark.parametrize("name", sbn.PRODUCTS)

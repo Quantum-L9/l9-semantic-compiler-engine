@@ -87,3 +87,26 @@ implements a map the admitted binding already states; no semantics change.
 7. **Every generated Python package carries `py.typed`** (PEP 561) and names it as package data. A marker with
    content the product already has stays the product's. The bytes of `pyproject.toml` and of the evidence change
    for every node, package and service.
+
+## Amendment 2027-01-01: the refusal is the one the behavior contract names
+
+Source: the reverse realization audit of 2027-01-01, finding G8. It replaces the second half of decision 3.
+
+**What was wrong.** A refused payload raised `ValueError`, and the caller got a transport error with status 400. But the behavior contract
+of every action names an outcome for an input it does not accept (`invalid_input`), with a value in the product's own form. "An input that
+is absent and not optional, null and not nullable, not of its sort [...] selects invalid_input" (`program.input_binding`). The handler
+judged first and raised, so for those requests the contract's own answer was never given. A wrong context, such as a missing caller, did
+get it. l9-state states the same of its actions: an invalid request is answered with the problem `INVALID_REQUEST`.
+
+**Now** the handler answers every payload that the request contract refuses with the value of that outcome. No variable is defined there, so
+the value is the same for every call, and the compiler writes it down. The judge still comes first, and no port is called.
+
+- For a payload the behavior itself would refuse, this is what the contract says.
+- For one that only the request contract refuses, such as one with an unknown member, no admitted text names the answer. This is the only
+  answer to an invalid input the product states. The Foundation is asked to say so (R8), for packages and services too, which have no such
+  check yet.
+- The Gate runtime refuses what is no packet, or a packet without what it has to have, as before: with a transport error.
+- A guard between the request and its packet, such as an operation id that has to equal the transport key, needs nothing new: the key is a
+  field of the context, and a guard compares the two.
+
+An adapter that read status 400 as "my request was wrong" has to read the payload now. No node of the organization has generated behavior.
