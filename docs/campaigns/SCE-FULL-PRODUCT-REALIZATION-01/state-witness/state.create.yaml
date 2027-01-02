@@ -1,0 +1,944 @@
+schema: l9.behavior-contract/v1
+contract:
+  ref: urn:l9:state:behavior:state.create:1.0
+  owner: l9-state
+  status: candidate
+  statement: Create a never used object at revision 0. A repeated operation gets its receipt, and a decided refusal is kept.
+  source: {artifact: contracts/STATE_OPERATION_SEMANTICS.yaml, locator: state.create, revision: scratch-witness}
+operation: {kind: interface_action, ref: state.create, request_contract_ref: 'urn:l9:state:StateCreateRequest:1.0', result_contract_ref: 'urn:l9:state:StateReceipt:1.0',
+  problem_contract_ref: 'urn:l9:state:StateProblem:1.0'}
+enums:
+- id: verdict
+  values: [ADMITTED, SCHEMA_DIGEST_MISMATCH, SCHEMA_NOT_ADMITTED, INVALID_REQUEST, RETENTION_POLICY_NOT_ADMITTED]
+inputs:
+- name: tenant
+  from: context
+  path: [tenant_ref]
+  sort: string
+  optional: false
+  nullable: false
+- name: principal
+  from: context
+  path: [principal_ref]
+  sort: string
+  optional: false
+  nullable: false
+- name: budget_ms
+  from: context
+  path: [budget_ms]
+  sort: int
+  optional: false
+  nullable: false
+- name: transport_key
+  from: context
+  path: [idempotency_key]
+  sort: string
+  optional: true
+  nullable: false
+- name: object_id
+  from: request
+  path: [object_id]
+  sort: string
+  optional: false
+  nullable: false
+- name: scope_ref
+  from: request
+  path: [scope_ref]
+  sort: string
+  optional: false
+  nullable: false
+- name: schema_ref
+  from: request
+  path: [schema_ref]
+  sort: string
+  optional: false
+  nullable: false
+- name: schema_digest
+  from: request
+  path: [schema_digest]
+  sort: string
+  optional: false
+  nullable: false
+- name: payload
+  from: request
+  path: [payload]
+  sort: opaque
+  optional: false
+  nullable: false
+- name: operation_id
+  from: request
+  path: [operation_id]
+  sort: string
+  optional: false
+  nullable: false
+- name: retention_policy_ref
+  from: request
+  path: [retention_policy_ref]
+  sort: string
+  optional: false
+  nullable: false
+- name: retention_policy_digest
+  from: request
+  path: [retention_policy_digest]
+  sort: string
+  optional: false
+  nullable: false
+- name: contract_version
+  from: request
+  path: [contract_version]
+  sort: string
+  optional: false
+  nullable: false
+ports:
+- port_ref: urn:l9:state:port:ScopeDecisions:1.0
+  operations:
+  - operation: decide
+    class: read
+    parameters:
+    - {name: tenant, sort: string, optional: false, nullable: false, role: value}
+    - {name: principal, sort: string, optional: false, nullable: false, role: value}
+    - {name: scope_ref, sort: string, optional: false, nullable: false, role: value}
+    - {name: action, sort: string, optional: false, nullable: false, role: value}
+    outcomes:
+    - outcome: decided
+      class: returned
+      fields:
+      - {name: allowed, sort: bool, optional: false, nullable: false}
+      - {name: authorization_ref, sort: string, optional: false, nullable: false}
+    - outcome: storage_unavailable
+      class: unavailable
+      fields: []
+    - outcome: deadline_exceeded
+      class: unavailable
+      fields: []
+    - outcome: outcome_unknown
+      class: unavailable
+      fields: []
+- port_ref: urn:l9:state:port:Records:1.0
+  operations:
+  - operation: read_operation
+    class: read
+    parameters:
+    - {name: tenant, sort: string, optional: false, nullable: false, role: value}
+    - {name: scope_ref, sort: string, optional: false, nullable: false, role: value}
+    - {name: operation_id, sort: string, optional: false, nullable: false, role: value}
+    - {name: budget_ms, sort: int, optional: false, nullable: false, role: value}
+    outcomes:
+    - outcome: looked_up
+      class: returned
+      fields:
+      - {name: request_digest, sort: digest, optional: true, nullable: false}
+      - {name: receipt, sort: opaque, optional: true, nullable: false}
+    - outcome: storage_unavailable
+      class: unavailable
+      fields: []
+    - outcome: deadline_exceeded
+      class: unavailable
+      fields: []
+    - outcome: outcome_unknown
+      class: unavailable
+      fields: []
+  - operation: commit_create
+    class: commit
+    parameters:
+    - {name: tenant, sort: string, optional: false, nullable: false, role: value}
+    - {name: scope_ref, sort: string, optional: false, nullable: false, role: value}
+    - {name: operation_id, sort: string, optional: false, nullable: false, role: identity}
+    - {name: request_digest, sort: digest, optional: false, nullable: false, role: value}
+    - {name: object_id, sort: string, optional: false, nullable: false, role: value}
+    - {name: budget_ms, sort: int, optional: false, nullable: false, role: value}
+    writes:
+    - record: revision
+      fields:
+      - {name: state_ref, sort: opaque, optional: false, nullable: false}
+      - {name: payload, sort: opaque, optional: false, nullable: false}
+      - {name: retention_policy_ref, sort: string, optional: false, nullable: false}
+      - {name: retention_policy_digest, sort: string, optional: false, nullable: false}
+    - record: event
+      fields:
+      - {name: body, sort: opaque, optional: false, nullable: false}
+    - record: receipt
+      fields:
+      - {name: body, sort: opaque, optional: false, nullable: false}
+    outcomes:
+    - outcome: committed
+      class: committed
+      fields: []
+    - outcome: identity_known
+      class: already_applied
+      fields:
+      - {name: receipt, sort: opaque, optional: false, nullable: false}
+    - outcome: identity_conflict
+      class: not_committed
+      fields: []
+    - outcome: storage_unavailable
+      class: not_committed
+      fields: []
+    - outcome: deadline_exceeded
+      class: not_committed
+      fields: []
+    - outcome: outcome_unknown
+      class: unknown
+      fields: []
+    - outcome: object_exists
+      class: not_committed
+      fields: []
+    - outcome: object_ended
+      class: not_committed
+      fields: []
+  - operation: commit_refusal
+    class: commit
+    parameters:
+    - {name: tenant, sort: string, optional: false, nullable: false, role: value}
+    - {name: scope_ref, sort: string, optional: false, nullable: false, role: value}
+    - {name: operation_id, sort: string, optional: false, nullable: false, role: identity}
+    - {name: request_digest, sort: digest, optional: false, nullable: false, role: value}
+    - {name: budget_ms, sort: int, optional: false, nullable: false, role: value}
+    writes:
+    - record: receipt
+      fields:
+      - {name: body, sort: opaque, optional: false, nullable: false}
+    outcomes:
+    - outcome: committed
+      class: committed
+      fields: []
+    - outcome: identity_known
+      class: already_applied
+      fields:
+      - {name: receipt, sort: opaque, optional: false, nullable: false}
+    - outcome: identity_conflict
+      class: not_committed
+      fields: []
+    - outcome: storage_unavailable
+      class: not_committed
+      fields: []
+    - outcome: deadline_exceeded
+      class: not_committed
+      fields: []
+    - outcome: outcome_unknown
+      class: unknown
+      fields: []
+- port_ref: urn:l9:state:port:ContractAdmission:1.0
+  operations:
+  - operation: judge
+    class: read
+    parameters:
+    - {name: schema_ref, sort: string, optional: false, nullable: false, role: value}
+    - {name: schema_digest, sort: string, optional: false, nullable: false, role: value}
+    - {name: payload, sort: opaque, optional: false, nullable: false, role: value}
+    - {name: retention_policy_ref, sort: string, optional: false, nullable: false, role: value}
+    - {name: retention_policy_digest, sort: string, optional: false, nullable: false, role: value}
+    outcomes:
+    - outcome: judged
+      class: returned
+      fields:
+      - {name: verdict, sort: verdict, optional: false, nullable: false}
+    - outcome: no_verdict
+      class: unavailable
+      fields: []
+- port_ref: urn:l9:state:port:Issuance:1.0
+  operations:
+  - operation: issue
+    class: read
+    parameters: []
+    outcomes:
+    - outcome: issued
+      class: returned
+      fields:
+      - {name: receipt_id, sort: string, optional: false, nullable: false}
+      - {name: event_id, sort: string, optional: false, nullable: false}
+      - {name: instant, sort: string, optional: false, nullable: false}
+    - outcome: nothing_issued
+      class: unavailable
+      fields: []
+invalid_input: invalid_request
+steps:
+- guard:
+    require:
+      op: and
+      args:
+      - {op: is_present, var: input.transport_key}
+      - op: eq
+        args:
+        - {var: input.transport_key}
+        - {var: input.operation_id}
+    otherwise: {outcome: key_mismatch}
+- read:
+    name: scope
+    port_ref: urn:l9:state:port:ScopeDecisions:1.0
+    operation: decide
+    arguments:
+      tenant: {var: input.tenant}
+      principal: {var: input.principal}
+      scope_ref: {var: input.scope_ref}
+      action: {const: state.create}
+    outcome_map:
+      decided: continue
+      storage_unavailable: {outcome: storage_unavailable}
+      deadline_exceeded: {outcome: deadline_exceeded}
+      outcome_unknown: {outcome: outcome_unknown}
+- guard:
+    require: {var: scope.allowed}
+    otherwise: {outcome: scope_forbidden}
+- derive:
+    name: request_digest
+    sort: digest
+    value:
+      op: digest
+      canonicalization: rfc8785
+      encoding: bare
+      of:
+        record:
+          action: {const: state.create}
+          domain_request:
+            record:
+              object_id: {var: input.object_id}
+              scope_ref: {var: input.scope_ref}
+              schema_ref: {var: input.schema_ref}
+              schema_digest: {var: input.schema_digest}
+              payload: {var: input.payload}
+              retention_policy_ref: {var: input.retention_policy_ref}
+              retention_policy_digest: {var: input.retention_policy_digest}
+              contract_version: {var: input.contract_version}
+    undigestible: {outcome: invalid_request}
+- read:
+    name: prior
+    port_ref: urn:l9:state:port:Records:1.0
+    operation: read_operation
+    arguments:
+      tenant: {var: input.tenant}
+      scope_ref: {var: input.scope_ref}
+      operation_id: {var: input.operation_id}
+      budget_ms: {var: input.budget_ms}
+    outcome_map:
+      looked_up: continue
+      storage_unavailable: {outcome: not_read}
+      deadline_exceeded: {outcome: read_late}
+      outcome_unknown: {outcome: read_undecided}
+- guard:
+    require:
+      op: or
+      args:
+      - op: not
+        args:
+        - {op: is_present, var: prior.receipt}
+      - op: and
+        args:
+        - {op: is_present, var: prior.request_digest}
+        - op: eq
+          args:
+          - {var: prior.request_digest}
+          - {var: request_digest}
+    otherwise: {outcome: collision}
+- guard:
+    require:
+      op: not
+      args:
+      - {op: is_present, var: prior.receipt}
+    otherwise: {outcome: replayed}
+- read:
+    name: new
+    port_ref: urn:l9:state:port:Issuance:1.0
+    operation: issue
+    arguments: {}
+    outcome_map:
+      issued: continue
+      nothing_issued: {outcome: not_read}
+- read:
+    name: contracts
+    port_ref: urn:l9:state:port:ContractAdmission:1.0
+    operation: judge
+    arguments:
+      schema_ref: {var: input.schema_ref}
+      schema_digest: {var: input.schema_digest}
+      payload: {var: input.payload}
+      retention_policy_ref: {var: input.retention_policy_ref}
+      retention_policy_digest: {var: input.retention_policy_digest}
+    outcome_map:
+      judged: continue
+      no_verdict: {outcome: not_read}
+- guard:
+    require:
+      op: ne
+      args:
+      - {var: contracts.verdict}
+      - {sym: SCHEMA_DIGEST_MISMATCH, sort: verdict}
+    otherwise: {effect: refuse_schema_digest_mismatch}
+- guard:
+    require:
+      op: ne
+      args:
+      - {var: contracts.verdict}
+      - {sym: SCHEMA_NOT_ADMITTED, sort: verdict}
+    otherwise: {effect: refuse_schema_not_admitted}
+- guard:
+    require:
+      op: ne
+      args:
+      - {var: contracts.verdict}
+      - {sym: INVALID_REQUEST, sort: verdict}
+    otherwise: {effect: refuse_invalid_request}
+- guard:
+    require:
+      op: ne
+      args:
+      - {var: contracts.verdict}
+      - {sym: RETENTION_POLICY_NOT_ADMITTED, sort: verdict}
+    otherwise: {effect: refuse_retention_policy_not_admitted}
+- derive:
+    name: state_digest
+    sort: digest
+    value:
+      op: digest
+      canonicalization: rfc8785
+      encoding: bare
+      of:
+        record:
+          schema_ref: {var: input.schema_ref}
+          schema_digest: {var: input.schema_digest}
+          lifecycle: {const: active}
+          payload: {var: input.payload}
+    undigestible: {outcome: invalid_request}
+finish: {effect: create}
+effects:
+- id: create
+  boundary: atomic
+  port_ref: urn:l9:state:port:Records:1.0
+  operation: commit_create
+  arguments:
+    tenant: {var: input.tenant}
+    scope_ref: {var: input.scope_ref}
+    operation_id: {var: input.operation_id}
+    budget_ms: {var: input.budget_ms}
+    request_digest: {var: request_digest}
+    object_id: {var: input.object_id}
+  writes:
+  - record: revision
+    fields:
+      state_ref:
+        record:
+          contract_version: {const: '1.0'}
+          object_id: {var: input.object_id}
+          scope_ref: {var: input.scope_ref}
+          revision: {const: 0}
+          state_digest: {var: state_digest}
+          schema_ref: {var: input.schema_ref}
+          schema_digest: {var: input.schema_digest}
+          lifecycle: {const: active}
+      payload: {var: input.payload}
+      retention_policy_ref: {var: input.retention_policy_ref}
+      retention_policy_digest: {var: input.retention_policy_digest}
+  - record: event
+    fields:
+      body:
+        record:
+          contract_version: {const: '1.0'}
+          event_id: {var: new.event_id}
+          event_kind: {const: created}
+          state_ref:
+            record:
+              contract_version: {const: '1.0'}
+              object_id: {var: input.object_id}
+              scope_ref: {var: input.scope_ref}
+              revision: {const: 0}
+              state_digest: {var: state_digest}
+              schema_ref: {var: input.schema_ref}
+              schema_digest: {var: input.schema_digest}
+              lifecycle: {const: active}
+          prior_revision: {const: null}
+          operation_id: {var: input.operation_id}
+          principal_ref: {var: input.principal}
+          committed_at: {var: new.instant}
+  - record: receipt
+    fields:
+      body:
+        record:
+          contract_version: {const: '1.0'}
+          receipt_id: {var: new.receipt_id}
+          action: {const: state.create}
+          operation_id: {var: input.operation_id}
+          request_digest: {var: request_digest}
+          scope_ref: {var: input.scope_ref}
+          principal_ref: {var: input.principal}
+          authorization_ref: {var: scope.authorization_ref}
+          status: {const: committed}
+          issued_at: {var: new.instant}
+          reason_codes:
+            list: []
+          state_ref:
+            record:
+              contract_version: {const: '1.0'}
+              object_id: {var: input.object_id}
+              scope_ref: {var: input.scope_ref}
+              revision: {const: 0}
+              state_digest: {var: state_digest}
+              schema_ref: {var: input.schema_ref}
+              schema_digest: {var: input.schema_digest}
+              lifecycle: {const: active}
+          event_ref: {var: new.event_id}
+  outcome_map: {committed: created, object_exists: already_exists, object_ended: reuse_forbidden, identity_known: replayed_in_commit, identity_conflict: collision,
+    storage_unavailable: not_stored, deadline_exceeded: too_late, outcome_unknown: undecided}
+  reconciled_by: state.operation.inspect
+- id: refuse_schema_digest_mismatch
+  boundary: atomic
+  port_ref: urn:l9:state:port:Records:1.0
+  operation: commit_refusal
+  arguments:
+    tenant: {var: input.tenant}
+    scope_ref: {var: input.scope_ref}
+    operation_id: {var: input.operation_id}
+    budget_ms: {var: input.budget_ms}
+    request_digest: {var: request_digest}
+  writes:
+  - record: receipt
+    fields:
+      body:
+        record:
+          contract_version: {const: '1.0'}
+          receipt_id: {var: new.receipt_id}
+          action: {const: state.create}
+          operation_id: {var: input.operation_id}
+          request_digest: {var: request_digest}
+          scope_ref: {var: input.scope_ref}
+          principal_ref: {var: input.principal}
+          authorization_ref: {var: scope.authorization_ref}
+          status: {const: refused}
+          issued_at: {var: new.instant}
+          reason_codes:
+            list:
+            - {const: SCHEMA_DIGEST_MISMATCH}
+  outcome_map: {committed: refused_schema_digest_mismatch, identity_known: replayed_in_commit, identity_conflict: collision, storage_unavailable: not_stored,
+    deadline_exceeded: too_late, outcome_unknown: undecided}
+  reconciled_by: state.operation.inspect
+- id: refuse_schema_not_admitted
+  boundary: atomic
+  port_ref: urn:l9:state:port:Records:1.0
+  operation: commit_refusal
+  arguments:
+    tenant: {var: input.tenant}
+    scope_ref: {var: input.scope_ref}
+    operation_id: {var: input.operation_id}
+    budget_ms: {var: input.budget_ms}
+    request_digest: {var: request_digest}
+  writes:
+  - record: receipt
+    fields:
+      body:
+        record:
+          contract_version: {const: '1.0'}
+          receipt_id: {var: new.receipt_id}
+          action: {const: state.create}
+          operation_id: {var: input.operation_id}
+          request_digest: {var: request_digest}
+          scope_ref: {var: input.scope_ref}
+          principal_ref: {var: input.principal}
+          authorization_ref: {var: scope.authorization_ref}
+          status: {const: refused}
+          issued_at: {var: new.instant}
+          reason_codes:
+            list:
+            - {const: SCHEMA_NOT_ADMITTED}
+  outcome_map: {committed: refused_schema_not_admitted, identity_known: replayed_in_commit, identity_conflict: collision, storage_unavailable: not_stored,
+    deadline_exceeded: too_late, outcome_unknown: undecided}
+  reconciled_by: state.operation.inspect
+- id: refuse_invalid_request
+  boundary: atomic
+  port_ref: urn:l9:state:port:Records:1.0
+  operation: commit_refusal
+  arguments:
+    tenant: {var: input.tenant}
+    scope_ref: {var: input.scope_ref}
+    operation_id: {var: input.operation_id}
+    budget_ms: {var: input.budget_ms}
+    request_digest: {var: request_digest}
+  writes:
+  - record: receipt
+    fields:
+      body:
+        record:
+          contract_version: {const: '1.0'}
+          receipt_id: {var: new.receipt_id}
+          action: {const: state.create}
+          operation_id: {var: input.operation_id}
+          request_digest: {var: request_digest}
+          scope_ref: {var: input.scope_ref}
+          principal_ref: {var: input.principal}
+          authorization_ref: {var: scope.authorization_ref}
+          status: {const: refused}
+          issued_at: {var: new.instant}
+          reason_codes:
+            list:
+            - {const: INVALID_REQUEST}
+  outcome_map: {committed: refused_invalid_request, identity_known: replayed_in_commit, identity_conflict: collision, storage_unavailable: not_stored, deadline_exceeded: too_late,
+    outcome_unknown: undecided}
+  reconciled_by: state.operation.inspect
+- id: refuse_retention_policy_not_admitted
+  boundary: atomic
+  port_ref: urn:l9:state:port:Records:1.0
+  operation: commit_refusal
+  arguments:
+    tenant: {var: input.tenant}
+    scope_ref: {var: input.scope_ref}
+    operation_id: {var: input.operation_id}
+    budget_ms: {var: input.budget_ms}
+    request_digest: {var: request_digest}
+  writes:
+  - record: receipt
+    fields:
+      body:
+        record:
+          contract_version: {const: '1.0'}
+          receipt_id: {var: new.receipt_id}
+          action: {const: state.create}
+          operation_id: {var: input.operation_id}
+          request_digest: {var: request_digest}
+          scope_ref: {var: input.scope_ref}
+          principal_ref: {var: input.principal}
+          authorization_ref: {var: scope.authorization_ref}
+          status: {const: refused}
+          issued_at: {var: new.instant}
+          reason_codes:
+            list:
+            - {const: RETENTION_POLICY_NOT_ADMITTED}
+  outcome_map: {committed: refused_retention_policy_not_admitted, identity_known: replayed_in_commit, identity_conflict: collision, storage_unavailable: not_stored,
+    deadline_exceeded: too_late, outcome_unknown: undecided}
+  reconciled_by: state.operation.inspect
+outcomes:
+- id: invalid_request
+  class: refusal
+  contract: problem
+  reason_code: INVALID_REQUEST
+  result:
+    record:
+      contract_version: {const: '1.0'}
+      status: {const: failed}
+      code: {const: INVALID_REQUEST}
+      retry_class: {const: 'no'}
+      reason_codes:
+        list:
+        - {const: INVALID_REQUEST}
+- id: scope_forbidden
+  class: refusal
+  contract: problem
+  reason_code: SCOPE_FORBIDDEN
+  result:
+    record:
+      contract_version: {const: '1.0'}
+      status: {const: failed}
+      code: {const: SCOPE_FORBIDDEN}
+      retry_class: {const: 'no'}
+      reason_codes:
+        list:
+        - {const: SCOPE_FORBIDDEN}
+      scope_ref: {var: input.scope_ref}
+- id: key_mismatch
+  class: refusal
+  contract: problem
+  reason_code: INVALID_REQUEST
+  result:
+    record:
+      contract_version: {const: '1.0'}
+      status: {const: failed}
+      code: {const: INVALID_REQUEST}
+      retry_class: {const: 'no'}
+      reason_codes:
+        list:
+        - {const: INVALID_REQUEST}
+      operation_id: {var: input.operation_id}
+      scope_ref: {var: input.scope_ref}
+- id: collision
+  class: refusal
+  contract: problem
+  reason_code: IDEMPOTENCY_COLLISION
+  result:
+    record:
+      contract_version: {const: '1.0'}
+      status: {const: failed}
+      code: {const: IDEMPOTENCY_COLLISION}
+      retry_class: {const: 'no'}
+      reason_codes:
+        list:
+        - {const: IDEMPOTENCY_COLLISION}
+      operation_id: {var: input.operation_id}
+      scope_ref: {var: input.scope_ref}
+- id: storage_unavailable
+  class: unavailable
+  contract: problem
+  reason_code: STORAGE_UNAVAILABLE
+  result:
+    record:
+      contract_version: {const: '1.0'}
+      status: {const: failed}
+      code: {const: STORAGE_UNAVAILABLE}
+      retry_class: {const: same_operation}
+      reason_codes:
+        list:
+        - {const: STORAGE_UNAVAILABLE}
+- id: deadline_exceeded
+  class: unavailable
+  contract: problem
+  reason_code: DEADLINE_EXCEEDED
+  result:
+    record:
+      contract_version: {const: '1.0'}
+      status: {const: failed}
+      code: {const: DEADLINE_EXCEEDED}
+      retry_class: {const: same_operation}
+      reason_codes:
+        list:
+        - {const: DEADLINE_EXCEEDED}
+- id: outcome_unknown
+  class: unavailable
+  contract: problem
+  reason_code: OUTCOME_UNKNOWN
+  result:
+    record:
+      contract_version: {const: '1.0'}
+      status: {const: failed}
+      code: {const: OUTCOME_UNKNOWN}
+      retry_class: {const: inspect_then_same_operation}
+      reason_codes:
+        list:
+        - {const: OUTCOME_UNKNOWN}
+- id: not_read
+  class: unavailable
+  contract: problem
+  reason_code: STORAGE_UNAVAILABLE
+  result:
+    record:
+      contract_version: {const: '1.0'}
+      status: {const: failed}
+      code: {const: STORAGE_UNAVAILABLE}
+      retry_class: {const: same_operation}
+      reason_codes:
+        list:
+        - {const: STORAGE_UNAVAILABLE}
+      operation_id: {var: input.operation_id}
+      scope_ref: {var: input.scope_ref}
+- id: read_late
+  class: unavailable
+  contract: problem
+  reason_code: DEADLINE_EXCEEDED
+  result:
+    record:
+      contract_version: {const: '1.0'}
+      status: {const: failed}
+      code: {const: DEADLINE_EXCEEDED}
+      retry_class: {const: same_operation}
+      reason_codes:
+        list:
+        - {const: DEADLINE_EXCEEDED}
+      operation_id: {var: input.operation_id}
+      scope_ref: {var: input.scope_ref}
+- id: read_undecided
+  class: unavailable
+  contract: problem
+  reason_code: OUTCOME_UNKNOWN
+  result:
+    record:
+      contract_version: {const: '1.0'}
+      status: {const: failed}
+      code: {const: OUTCOME_UNKNOWN}
+      retry_class: {const: inspect_then_same_operation}
+      reason_codes:
+        list:
+        - {const: OUTCOME_UNKNOWN}
+      operation_id: {var: input.operation_id}
+      scope_ref: {var: input.scope_ref}
+- id: not_stored
+  class: unavailable
+  contract: problem
+  reason_code: STORAGE_UNAVAILABLE
+  result:
+    record:
+      contract_version: {const: '1.0'}
+      status: {const: failed}
+      code: {const: STORAGE_UNAVAILABLE}
+      retry_class: {const: same_operation}
+      reason_codes:
+        list:
+        - {const: STORAGE_UNAVAILABLE}
+      operation_id: {var: input.operation_id}
+      scope_ref: {var: input.scope_ref}
+- id: too_late
+  class: unavailable
+  contract: problem
+  reason_code: DEADLINE_EXCEEDED
+  result:
+    record:
+      contract_version: {const: '1.0'}
+      status: {const: failed}
+      code: {const: DEADLINE_EXCEEDED}
+      retry_class: {const: same_operation}
+      reason_codes:
+        list:
+        - {const: DEADLINE_EXCEEDED}
+      operation_id: {var: input.operation_id}
+      scope_ref: {var: input.scope_ref}
+- id: undecided
+  class: unknown
+  contract: problem
+  reason_code: OUTCOME_UNKNOWN
+  result:
+    record:
+      contract_version: {const: '1.0'}
+      status: {const: failed}
+      code: {const: OUTCOME_UNKNOWN}
+      retry_class: {const: inspect_then_same_operation}
+      reason_codes:
+        list:
+        - {const: OUTCOME_UNKNOWN}
+      operation_id: {var: input.operation_id}
+      scope_ref: {var: input.scope_ref}
+- id: replayed
+  class: replay
+  contract: result
+  result: {var: prior.receipt}
+- id: replayed_in_commit
+  class: replay
+  contract: result
+  result: {var: effect.receipt}
+- id: created
+  class: success
+  contract: result
+  result:
+    record:
+      contract_version: {const: '1.0'}
+      receipt_id: {var: new.receipt_id}
+      action: {const: state.create}
+      operation_id: {var: input.operation_id}
+      request_digest: {var: request_digest}
+      scope_ref: {var: input.scope_ref}
+      principal_ref: {var: input.principal}
+      authorization_ref: {var: scope.authorization_ref}
+      status: {const: committed}
+      issued_at: {var: new.instant}
+      reason_codes:
+        list: []
+      state_ref:
+        record:
+          contract_version: {const: '1.0'}
+          object_id: {var: input.object_id}
+          scope_ref: {var: input.scope_ref}
+          revision: {const: 0}
+          state_digest: {var: state_digest}
+          schema_ref: {var: input.schema_ref}
+          schema_digest: {var: input.schema_digest}
+          lifecycle: {const: active}
+      event_ref: {var: new.event_id}
+- id: already_exists
+  class: refusal
+  contract: result
+  reason_code: OBJECT_ALREADY_EXISTS
+  result:
+    record:
+      contract_version: {const: '1.0'}
+      receipt_id: {var: new.receipt_id}
+      action: {const: state.create}
+      operation_id: {var: input.operation_id}
+      request_digest: {var: request_digest}
+      scope_ref: {var: input.scope_ref}
+      principal_ref: {var: input.principal}
+      authorization_ref: {var: scope.authorization_ref}
+      status: {const: conflict}
+      issued_at: {var: new.instant}
+      reason_codes:
+        list:
+        - {const: OBJECT_ALREADY_EXISTS}
+- id: reuse_forbidden
+  class: refusal
+  contract: result
+  reason_code: OBJECT_ID_REUSE_FORBIDDEN
+  result:
+    record:
+      contract_version: {const: '1.0'}
+      receipt_id: {var: new.receipt_id}
+      action: {const: state.create}
+      operation_id: {var: input.operation_id}
+      request_digest: {var: request_digest}
+      scope_ref: {var: input.scope_ref}
+      principal_ref: {var: input.principal}
+      authorization_ref: {var: scope.authorization_ref}
+      status: {const: refused}
+      issued_at: {var: new.instant}
+      reason_codes:
+        list:
+        - {const: OBJECT_ID_REUSE_FORBIDDEN}
+- id: refused_schema_digest_mismatch
+  class: refusal
+  contract: result
+  reason_code: SCHEMA_DIGEST_MISMATCH
+  result:
+    record:
+      contract_version: {const: '1.0'}
+      receipt_id: {var: new.receipt_id}
+      action: {const: state.create}
+      operation_id: {var: input.operation_id}
+      request_digest: {var: request_digest}
+      scope_ref: {var: input.scope_ref}
+      principal_ref: {var: input.principal}
+      authorization_ref: {var: scope.authorization_ref}
+      status: {const: refused}
+      issued_at: {var: new.instant}
+      reason_codes:
+        list:
+        - {const: SCHEMA_DIGEST_MISMATCH}
+- id: refused_schema_not_admitted
+  class: refusal
+  contract: result
+  reason_code: SCHEMA_NOT_ADMITTED
+  result:
+    record:
+      contract_version: {const: '1.0'}
+      receipt_id: {var: new.receipt_id}
+      action: {const: state.create}
+      operation_id: {var: input.operation_id}
+      request_digest: {var: request_digest}
+      scope_ref: {var: input.scope_ref}
+      principal_ref: {var: input.principal}
+      authorization_ref: {var: scope.authorization_ref}
+      status: {const: refused}
+      issued_at: {var: new.instant}
+      reason_codes:
+        list:
+        - {const: SCHEMA_NOT_ADMITTED}
+- id: refused_invalid_request
+  class: refusal
+  contract: result
+  reason_code: INVALID_REQUEST
+  result:
+    record:
+      contract_version: {const: '1.0'}
+      receipt_id: {var: new.receipt_id}
+      action: {const: state.create}
+      operation_id: {var: input.operation_id}
+      request_digest: {var: request_digest}
+      scope_ref: {var: input.scope_ref}
+      principal_ref: {var: input.principal}
+      authorization_ref: {var: scope.authorization_ref}
+      status: {const: refused}
+      issued_at: {var: new.instant}
+      reason_codes:
+        list:
+        - {const: INVALID_REQUEST}
+- id: refused_retention_policy_not_admitted
+  class: refusal
+  contract: result
+  reason_code: RETENTION_POLICY_NOT_ADMITTED
+  result:
+    record:
+      contract_version: {const: '1.0'}
+      receipt_id: {var: new.receipt_id}
+      action: {const: state.create}
+      operation_id: {var: input.operation_id}
+      request_digest: {var: request_digest}
+      scope_ref: {var: input.scope_ref}
+      principal_ref: {var: input.principal}
+      authorization_ref: {var: scope.authorization_ref}
+      status: {const: refused}
+      issued_at: {var: new.instant}
+      reason_codes:
+        list:
+        - {const: RETENTION_POLICY_NOT_ADMITTED}
+idempotency: {mode: operation_identity}
+unresolved: []

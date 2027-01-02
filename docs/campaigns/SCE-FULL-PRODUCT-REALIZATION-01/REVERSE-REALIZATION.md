@@ -35,7 +35,7 @@ Each was reproduced in the source and by a build before anything was changed.
 | G6 budget and ambiguity | A lowering gap for one call. What is left of a budget between two calls cannot be said | Repaired for one call, #305 (ADR-0048); the rest is a question for the Foundation |
 | G7 delegated context | A gap of the admitted context: its fields are a closed list | Open, the Foundation's |
 | G8 typed refusal at the entrance | Fact. The behavior contract names the answer, and the handler did not give it | Repaired, #306 ([ADR-0039](../../adr/0039-generated-request-contracts.md), amendment). That an operation id equals its transport key needs nothing new: a guard compares the two |
-| G3 provider | Fact. `l9.binding/provider/mongodb@1` is admitted, and no lowering used it | Repaired for a declared store ([ADR-0049](../../adr/0049-a-declared-store-in-mongodb.md)). The adapter of l9-state does more than such a store, and stays bound source |
+| G3 provider | Fact. `l9.binding/provider/mongodb@1` is admitted, and no lowering used it | Repaired for a declared store, #307 ([ADR-0049](../../adr/0049-a-declared-store-in-mongodb.md)). The adapter of l9-state does more than such a store, and stays bound source |
 
 ## Transfer to Advertising-Bot
 
@@ -51,3 +51,72 @@ Its source is unchanged in every run: `compile.sh` of the product, with the comp
 What moved from a person to the compiler: after a lost answer the service said `unknown`, and somebody had to call its reconciling
 operation. Now the answer is the true one. The primitive came from l9-state (G6), and nothing in it names a product. Three other primitives
 of ADR-0048 are there for the product to declare. They are not used in its source, so they are not counted as a transfer.
+
+A ninth gap was found by compiling l9-state: `port-realize` looked for behavior contracts only in a source group called `domain`, and l9-state
+calls it `state_domain`. Repaired, #308 (ADR-0036, amendment of 2027-01-02).
+
+## l9-state with generated behavior
+
+In a scratch copy of `d8b5c31d`, four actions were stated as behavior contracts: `state.get`, `state.create`, `state.transition` and
+`state.operation.inspect`. The other nine stayed bound. [`state-witness/`](state-witness/) holds the contracts, the adapter that puts the store,
+the catalog and the scope policy of l9-state behind their ports, and the two scripts that judged the node. The contracts are candidates of this
+campaign. Only the owner of l9-state can make them its own, and nothing of it changed.
+
+| Run | Result |
+| --- | --- |
+| The 78 cases of l9-state, all actions bound, as it is today | 78 pass |
+| The same cases on the mixed node, in memory | **78 pass**, with 180 calls of generated behavior |
+| The same on a replica set of MongoDB 9.0.9, with the store of l9-state | **78 pass** |
+| 3,830 further calls, answered by its own service and by the generated behavior | alike, but for 417: points 1 to 3 below, and `1.0` |
+| `state.get` and `state.create` on a generated MongoDB store ([declaration](state-witness/declared-store.yaml)) against its own adapter: 1,829 calls | alike, but for 159 of the same kinds |
+| Twelve callers at once, three times: one operation id, and one object | one receipt; one commit and eleven conflicts, from both stores |
+| Fourteen contracts with one rule broken, two actions or four | One is refused at compile time. Twelve fail cases. One fails none of the 78 and is noticed by the further calls |
+
+Identifiers, instants and the authorization reference are each side's own, and were not compared. The cases also found a mistake in a contract written here:
+a claim of another holder is a refusal, not a conflict.
+
+What the contracts of l9-state need and cannot say: who acted for whom and which packet was the cause (R21), and what is left of a budget after the first
+call (R42). In the witness every call gets the whole budget, and the authorization does not see the delegation. A commit that ran out of time has
+the same outcome as one that was interrupted, where l9-state names two codes with one retry class.
+
+### For the owner of l9-state
+
+Nothing was written there. Each was reproduced on `d8b5c31d`.
+
+1. **Its models accept what its published schemas refuse.** `StateReadRequest.revision` and `StateTransitionRequest.expected_revision` accept `"1"` and
+   `true` as 1. The JSON Schema of both says `integer`. The generated handler refuses them, as the schema does. Either is a decision of its owner.
+   For this compiler the schema is the contract, and the coercion was not copied.
+2. **An integer above 2^53 - 1 in a payload ends in an exception.** The digest (`src/l9_state/digests.py`, `rfc8785`) raises `IntegerDomainError` out of `state.create`,
+   and no `StateProblem` is returned. The contract has to name an answer (`undigestible`), so the generated behavior says `INVALID_REQUEST`.
+3. **A `revision` of 2^64 or more** is `OBJECT_NOT_FOUND` in memory and an `OverflowError` on MongoDB. Generated: `INVALID_REQUEST`.
+4. **No case repeats a refused `state.create`.** A receipt that is kept with another reason than the one that was returned passes all 78.
+5. **The port `ScopeAuthorization`** names no adapter in the topology, and is the one unresolved entry of its implementation record.
+
+`1.0` stands beside the first point. The published schema accepts it, and so does the structure of a request contract. The sort `int` of a behavior contract does not,
+so a request can satisfy its contract and still be answered as invalid. This is admitted as it is, and l9-state has no case for it.
+
+## Every obligation of l9-state
+
+Each has one disposition, for l9-state at `d8b5c31d` and this compiler. "Declaration missing" means that the compiler realizes it once it is
+stated, and the witness above is the proof.
+
+| Obligation | Disposition | Why, and what comes next |
+| --- | --- | --- |
+| Composition, entry point, runtime configuration, packaging, documents, Dockerfile | Generated | Byte for byte what is committed, with its own pins |
+| STATE-GATE-001 | Generated | The composition registers exactly the declared actions with the Gate SDK |
+| The conformance suite | Generated | From its 78 cases. The cases stay its own |
+| `state.get`, `state.create`, `state.transition`, `state.operation.inspect` | Declaration missing | Generated in the witness |
+| Their request contracts; STATE-SCHEMA-001, STATE-READ-001, STATE-PROBLEM-001, STATE-RETRY-001, STATE-OUTCOME-002 | Declaration missing | Each is a guard, an outcome or a shape of those contracts |
+| `state.tombstone`, `state.restore`, `state.claim`, `state.renew`, `state.release`, `state.ack` | Bound source of the product | Not tried as contracts. Their store takes the request and makes the receipt itself, and a contract states every write before the commit. They need a port as `state.transition` has it, which takes the receipt |
+| `state.list`, `state.events`, `state.history`; STATE-CURSOR-001 | Bound source of the product | A contract has no iteration. A page and its signed cursor can only be what a port returns |
+| The store; STATE-ATOMIC-001, STATE-IDEMP-001, STATE-TENANT-001, STATE-OUTCOME-001, STATE-OUTCOME-003, STATE-AMBIGUITY-001, STATE-RECOVERY-001 | Bound source of the product | A generated store keeps these for `state.get` and `state.create`. Its collections are others than those of l9-state, so replacing the store means moving data |
+| STATE-REV-001, STATE-LIFECYCLE-001, STATE-RESTORE-001, STATE-ERASE-001, STATE-FENCE-001, STATE-CLAIM-001, STATE-JOURNAL-001, STATE-EVENT-001, STATE-RETENTION-001, STATE-RETENTION-002 | Bound source of the product | They live in its store. Whether a declared store can keep them was not tried |
+| The catalog of payload schemas, the scope policy, the cursor codec, the startup, the client | Bound source of the product | |
+| STATE-BUDGET-001 | Bound source of the product | The Gate runtime ends the request. Its reserves are its own |
+| STATE-BUDGET-002 | Blocked, the Foundation | R42 |
+| Who acted for whom, and the packet as the cause | Blocked, the Foundation | R21 (G7) |
+| `ScopeAuthorization` without an adapter | Declaration missing | Its owner, point 5 above |
+| A change of the database schema under stored data | Unsupported lowering | [MANUAL-IMPLEMENTATION.md](MANUAL-IMPLEMENTATION.md). Nothing in this snapshot asks for it |
+| STATE-DOMAIN-001, STATE-PROVIDER-001, STATE-BIRTH-001, STATE-EVENT-OPT-001, STATE-RETRY-002 | Excluded, the product's own | They say what l9-state does not do, or advise a caller |
+
+Of its 31 invariants: 1 is generated, 5 wait for a declaration, 19 are kept by bound source, 1 is blocked, and 5 are excluded.

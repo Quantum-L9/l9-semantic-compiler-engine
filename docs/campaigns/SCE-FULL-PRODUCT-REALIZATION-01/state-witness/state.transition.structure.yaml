@@ -1,0 +1,60 @@
+schema: l9.structural-requirements-ir/v1
+contract:
+  ref: urn:l9:state:StateTransitionRequest:1.0
+  owner: l9-state
+  source: {artifact: contracts/schemas/StateTransitionRequest.schema.json, locator: $, revision: d8b5c31d260876be270ced6d538fa31055c16d47, digest: 'sha256:ef31d9447dbb5396167264f5042db1589d54a24609747405d46b6494f2e7470b'}
+root:
+  all_of:
+  - type: object
+    properties:
+      contract_version: {const: '1.0'}
+      object_id: {type: string, min_length: 1, max_length: 200, pattern: '^[A-Za-z0-9][A-Za-z0-9._:-]*$'}
+      scope_ref: {type: string, min_length: 1, max_length: 512}
+      expected_revision: {type: integer, minimum: 0}
+      expected_state_digest: {type: string, pattern: '^[a-f0-9]{64}$'}
+      expected_schema_ref: {type: string, min_length: 1, max_length: 512}
+      expected_schema_digest: {type: string, pattern: '^[a-f0-9]{64}$'}
+      payload:
+        type: object
+        max_properties: 1000
+        properties: {}
+        required: []
+        additional_properties: true
+      transition_label: {type: string, min_length: 1, max_length: 200, pattern: '^[A-Za-z0-9][A-Za-z0-9._:-]*$'}
+      operation_id: {type: string, min_length: 1, max_length: 200, pattern: '^[A-Za-z0-9][A-Za-z0-9._:-]*$'}
+      claim_id: {type: string, min_length: 1, max_length: 200, pattern: '^[A-Za-z0-9][A-Za-z0-9._:-]*$'}
+      fencing_token: {type: integer, minimum: 1}
+    required: [contract_version, object_id, scope_ref, expected_revision, expected_state_digest, expected_schema_ref, expected_schema_digest, payload, transition_label,
+      operation_id]
+    additional_properties: false
+  - when:
+      type: object
+      properties:
+        claim_id: {type: any}
+      required: [claim_id]
+      additional_properties: true
+    then:
+      type: object
+      properties:
+        fencing_token: {type: any}
+      required: [fencing_token]
+      additional_properties: true
+  - when:
+      type: object
+      properties:
+        fencing_token: {type: any}
+      required: [fencing_token]
+      additional_properties: true
+    then:
+      type: object
+      properties:
+        claim_id: {type: any}
+      required: [claim_id]
+      additional_properties: true
+definitions: {}
+unresolved: []
+provenance:
+  ir_transition: {from: l9.contract-ir/v1, to: l9.structural-requirements-ir/v1}
+  operations: [derivation]
+  authoring: candidate_formalization
+structural_requirements_digest: sha256:6ab00bc5528a450c01cff02485e4f2bdd5a490578554fbaf3dd529eecfd9859c

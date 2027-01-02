@@ -1,0 +1,84 @@
+schema: l9.record-store/v1
+port_ref: urn:l9:state:port:Records:1.0
+implementation_ref: src/l9_state/slice_store.py::StateSliceStore
+provider_binding_ref: l9.binding/provider/mongodb@1
+database_schema: state_slice
+scope: tenant
+records:
+  object:
+    key: [scope_ref, object_id]
+    columns:
+      lifecycle: {sort: string}
+      scope_ref: {sort: string}
+      object_id: {sort: string}
+  event:
+    key: [scope_ref, operation_id]
+    columns:
+      scope_ref: {sort: string}
+      operation_id: {sort: string}
+operations:
+  read_operation:
+    rows:
+      prior:
+        receipt_of: operations
+        identity:
+        - {parameter: scope_ref}
+        - {parameter: operation_id}
+        optional: true
+    found: looked_up
+    deadline: {parameter: budget_ms, reserve_ms: 100, late: deadline_exceeded}
+    fields:
+      request_digest:
+        record: [prior, request_digest]
+      receipt:
+        record: [prior, receipt]
+  read_revision:
+    rows:
+      object: {optional: true}
+    found: looked_up
+    deadline: {parameter: budget_ms, reserve_ms: 100, late: deadline_exceeded}
+    fields:
+      state_ref:
+        record: [object, state_ref]
+      lifecycle:
+        record: [object, lifecycle]
+      recorded_at:
+        record: [object, recorded_at]
+      payload:
+        record: [object, payload]
+      revision:
+        record: [object, revision]
+  commit_create:
+    identity_space: operations
+    identity_within: [scope_ref]
+    identity_says:
+      values:
+        request_digest: {parameter: request_digest}
+      otherwise: identity_conflict
+    answer:
+      receipt:
+        written: [receipt, body]
+    not_committed: storage_unavailable
+    interrupted: storage_unavailable
+    deadline: {parameter: budget_ms, reserve_ms: 600}
+    refused:
+    - condition: expected_revision
+      outcome: object_exists
+      kept: true
+      fields:
+        receipt_id: {parameter: receipt_id}
+        issued_at: {parameter: issued_at}
+        authorization_ref: {parameter: authorization_ref}
+  commit_refusal:
+    identity_space: operations
+    identity_within: [scope_ref]
+    identity_says:
+      values:
+        request_digest: {parameter: request_digest}
+      otherwise: identity_conflict
+    answer:
+      receipt:
+        written: [receipt, body]
+    not_committed: storage_unavailable
+    interrupted: storage_unavailable
+    deadline: {parameter: budget_ms, reserve_ms: 600}
