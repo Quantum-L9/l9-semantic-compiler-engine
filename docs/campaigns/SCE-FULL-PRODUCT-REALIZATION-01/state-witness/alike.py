@@ -61,7 +61,8 @@ class Side:
                 P % "Records": store if MONGO else bp.StateRecordsAdapter(store),
                 P % "ScopeDecisions": bp.ScopeDecisionsAdapter(None),
                 P % "ContractAdmission": bp.ContractAdmissionAdapter(k),
-                P % "Issuance": bp.IssuanceAdapter(),
+                P % "Issuance": bp.IssuanceAdapter(store),
+                P % "Cursors": bp.CursorsAdapter(self.service._cursors),
             }
             for a, f in [
                 (g[0], getattr(c, f"_handle_behavior_{n}"))
