@@ -126,14 +126,6 @@ Everything above is in a released version. What follows belongs to the section o
     it. `record_store_runtime.py` still has `Database`, `Reader`, `Store` and `Transaction`.
 - `port-realize` finds a behavior contract in every group of `source_surfaces.authoritative` (`docs/adr/0036`, amendment of 2027-01-02). It read only the
   group called `domain`. A list of mappings in any group is read now, so a contract that was overlooked before is found.
-- **Generated stores: run `port-realize` again** (`docs/adr/0050`, and the repairs of #314). Every generated store module and its runtime have other bytes. A store that
-  says nothing new keeps its schema, its digest and its answers.
-  - New in an operation that commits, and each optional: `committed`, which says where the fields of the first answer come from, and `every`, which writes
-    columns of every row with a part of the key.
-  - In MongoDB `every` adds an index to the schema, and so another digest. In PostgreSQL the digest stays.
-  - A `committed` outcome with a needed field was refused. It is accepted when the declaration states it and a repeat is answered with it too.
-  - **Refused now:** an optional field of the `committed` outcome that the declaration states only under `answer`. It was missing in the first answer and there in
-    the repeat. State it under `committed` instead. No declaration in this repository, its witnesses or Advertising-Bot does this.
 - **Three of the distributions that a generated adapter needs have a higher floor.** `port-realize` names them under `requires`, and nothing installs them for you: raise
   them in `packaging.runtime_dependencies` and in the lock. Each floor is the first version without a known defect of high severity. None has a repair for an older line.
   - `pymongo>=4.18.3` (was `>=4.13`), for a store in MongoDB: CVE-2026-106435, CVE-2026-96749 and CVE-2026-96748.
@@ -142,3 +134,11 @@ Everything above is in a released version. What follows belongs to the section o
   - What of it reached the generated code: on Python 3.11 with a PyJWT before 2.14, a token with a deeply nested header made the sign-in raise `RecursionError`, where it
     should refuse the token (CVE-2026-102265, moderate). No signature is needed for that. The defects of high severity need what the generated modules do not do: a
     symmetric key for a token, `PyJWKClient`, or a document decoded from a memory map. Other code of the same service may do it.
+- **Generated stores: run `port-realize` again** (`docs/adr/0050`, and the repairs of #314). Every generated store module and its runtime have other bytes. A store that
+  says nothing new keeps its schema, its digest and its answers.
+  - New in an operation that commits, and each optional: `committed`, which says where the fields of the first answer come from, and `every`, which writes
+    columns of every row with a part of the key.
+  - In MongoDB `every` adds an index to the schema, and so another digest. In PostgreSQL the digest stays.
+  - A `committed` outcome with a needed field was refused. It is accepted when the declaration states it and a repeat is answered with it too.
+  - **Refused now:** an optional field of the `committed` outcome that the declaration states only under `answer`. It was missing in the first answer and there in
+    the repeat. State it under `committed` instead. No declaration in this repository, its witnesses or Advertising-Bot does this.
