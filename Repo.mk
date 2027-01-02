@@ -105,8 +105,10 @@ REPO_TEST_SLOW += tests/test_consumed_package_commands.py
 REPO_TEST_SLOW += tests/test_generated_behavior_conformance.py
 # Expense, 133 s: dependency package: generated public surfaces built, installed and called.
 REPO_TEST_SLOW += tests/test_generated_behavior_dependency.py
-# Expense, 104 s: node-birth: Gate Nodes with generated behavior compiled end to end; two cases also need an external runtime (L9_GATE_RUNTIME_PYTHON).
+# Expense, 25 s: node-birth: Gate Nodes with generated behavior compiled end to end; two cases also need an external runtime (L9_GATE_RUNTIME_PYTHON).
 REPO_TEST_SLOW += tests/test_generated_behavior_node.py
+# Expense, 19 s: node-birth: the names and malformed fields of such a node, each compiled from a product of its own.
+REPO_TEST_SLOW += tests/test_generated_behavior_node_names.py
 # Expense, 19 s: node-birth: conformance harness roots over generated nodes.
 REPO_TEST_SLOW += tests/test_harness_roots.py
 # Expense, 23 s: end-to-end product: Stage 14 ImplementationIR over resolved manifests.

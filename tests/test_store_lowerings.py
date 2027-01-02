@@ -52,7 +52,7 @@ def test_the_record_says_what_a_commit_answers_and_writes(given, provider):
     assert found["add_book"]["answers_with"] == ["back", "hint", "number"]
     assert "writes_every_row" not in found["add_book"]
     assert found["clear_shelf"]["writes_every_row"] == {"book": {"most": 5}}
-    assert found["dust_shelf"]["writes_every_row"] == {"book": {"most": 2000}}
+    assert found["dust_shelf"]["writes_every_row"] == {"book": {"most": 2**63 - 2}}
 
 
 def test_every_statement_names_the_tenant_and_the_part(given):
@@ -98,6 +98,32 @@ def test_the_answer_of_a_commit_is_an_admitted_form():
     called = pr._port_operations([document, sbn.document("slot.reconcile")], sss.PORT)
     with pytest.raises(pr._Problem, match="the answer to a repeat"):
         pr._record_store(store, called, "")
+
+
+def _also_by_its_key(g: SimpleNamespace) -> None:
+    """The commit that marks every book of a shelf also marks the one it names, and answers its count."""
+    number = {"name": "number", "role": "value", "sort": "int"}
+    text = {"name": "mark", "sort": "string", "optional": False, "nullable": False}
+    called = g.called["clear_shelf"]
+    called["parameters"].append({**number, "optional": False, "nullable": False})
+    called["writes"].insert(0, {"record": "book", "fields": [text]})
+    turned = {
+        "op": "add",
+        "args": [
+            {"record": ["book", "turns"], "otherwise": {"const": 0}},
+            {"const": 1},
+        ],
+    }
+    g.store["operations"]["clear_shelf"]["committed"]["books"] = turned
+
+
+def test_a_row_without_a_counter_may_be_written_both_ways(given):
+    """Then the one by its key comes after the others, and nothing of it is counted twice."""
+    _also_by_its_key(given)
+    del given.store["records"]["book"]["counter"]
+    given.store["operations"]["clear_shelf"]["committed"]["books"] = {"wrote": "book"}
+    for provider in PROVIDERS:
+        _build(given, provider)
 
 
 Change = Callable[[SimpleNamespace], Any]
@@ -149,6 +175,30 @@ REFUSED: dict[str, tuple[Change, str]] = {
             answer={"number": {"const": 1}}
         ),
         "is stated under answer too",
+    ),
+    "an answer with a field only a repeat has": (
+        lambda g: g.store["operations"]["add_book"].update(
+            answer={"hint": g.store["operations"]["add_book"]["committed"].pop("hint")}
+        ),
+        "add_book.committed.hint: is stated only under answer",
+    ),
+    "a counter of a row the contract writes by its key": (
+        lambda g: _also_by_its_key(g),
+        "clear_shelf.every.book: this commit also writes a row of it by its key, and turns would",
+    ),
+    "a counter of a row the store writes by its key": (
+        lambda g: g.store["operations"]["add_book"].update(
+            every={"book": {**_every(g), "optional": True}}
+        ),
+        "add_book.every.book: this commit also writes a row of it by its key, and turns would",
+    ),
+    "a part that is unique": (
+        lambda g: g.store["records"]["book"].update(unique=[["shelf"]]),
+        "clear_shelf.every.book.by: is unique, which names one row at most",
+    ),
+    "a limit no server counts to": (
+        lambda g: _every(g).update(most=shelves.MOST_ROWS + 1),
+        "clear_shelf.every.book.most: no server counts beyond 9223372036854775806",
     ),
     "a part that is the whole key": (
         lambda g: _every(g)["by"].update(number={"const": 1}),
