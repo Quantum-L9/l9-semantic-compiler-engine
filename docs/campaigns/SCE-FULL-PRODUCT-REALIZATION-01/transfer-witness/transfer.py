@@ -52,7 +52,7 @@ INVENTORY = {
     "operations of the ledger port": 22,
     "operations of the sign-in port": 2,
     "commits whose lost answer the behavior calls unknown": 17,
-    "of these asked by a person and not by the schedule": 6,
+    "of these asked by a person and not by the schedule": 7,
 }
 CASES = "cases 124 calls 1852 checks 9274 wrong 0"
 WITNESSES = "witnesses 56, requirements broken on purpose 46, failed 0"
@@ -553,7 +553,7 @@ def words(node):
     elif isinstance(node, str):
         yield node.split(" ")[0]
 scheduled = set(words(load("spec/service/schedule.yaml")["jobs"]))
-by_person = {operation for operation, _ in unknown if operation.split(".")[-1] not in scheduled}
+by_person = {(operation, effect) for operation, effect in unknown if operation.split(".")[-1] not in scheduled}
 repository = load("spec/service/repository-spec.yaml")
 topology = load("spec/service/product-topology.yaml")
 print(json.dumps({

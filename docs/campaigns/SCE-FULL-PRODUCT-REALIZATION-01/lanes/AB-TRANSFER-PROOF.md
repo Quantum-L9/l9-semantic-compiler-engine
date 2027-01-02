@@ -105,9 +105,9 @@ now says which port is the sign-in (#302). l9-conformance reads that.
 
 | Obligation | Before | After |
 | --- | --- | --- |
-| Find out what became of a commit whose answer was lost, by asking the same again | 17 commits of its service: 6 that a person asked for, 11 of its schedule | 0, as long as the server can be asked within the time of the call, 10 seconds |
+| Find out what became of a commit whose answer was lost, by asking the same again | 17 commits of its service: 7 that a person asked for, 10 of its schedule | 0, as long as the server can be asked within the time of the call, 10 seconds |
 
-That is one named obligation in 17 places. Nothing runs the schedule yet, so until something does, its 11 are also a person's.
+That is one named obligation in 17 places. Nothing runs the schedule yet, so until something does, its 10 are also a person's.
 No line written by hand went away: the five functions that add up money and the adapter to SEO-Bot are still needed.
 
 ## No special case
