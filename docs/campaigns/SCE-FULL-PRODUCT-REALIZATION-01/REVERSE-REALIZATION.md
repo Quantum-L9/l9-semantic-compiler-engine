@@ -50,10 +50,12 @@ Its source is unchanged in every run: `compile.sh` of the product, with the comp
 
 After #304 to #309 the first two rows were run once more with `922afdd4`: 124 cases, 56 witnesses and 135,708 calls, all as before.
 
-**The audit of 2027-01-02 found three defects in two of these repairs**, each of which could answer or do something wrong. They were on `main` from the merge on and in
-no release, and are repaired (ADR-0048, point 9; ADR-0049, points 3, 8 and 9):
+**The audit of 2027-01-02 found three defects in two of these repairs**, each of which could answer or do something wrong. They were on `main` from the merge on and are
+repaired (ADR-0048, point 9; ADR-0049, points 3, 8 and 9). **One half of F305-1 is also in v0.27.0**, published on 2027-01-01, and in no release before it. The rest is in
+no release:
 
-- F305-1: a store that held data started with another identity space, and a repeat was committed a second time.
+- F305-1: a store that held data started with another identity space, and a repeat was committed a second time. In v0.27.0 the same happens when `identity_within`
+  is changed. [CONSUMER-CHANGES.md](CONSUMER-CHANGES.md) says what a user of that release does.
 - F307-1: a MongoDB primary without its majority answered a repeat, or refused one, by what was gone after the failover.
 - F307-2: the clock of a MongoDB store was off by the time zone of the process.
 
@@ -125,7 +127,7 @@ stated, and the witness above is the proof.
 | `state.tombstone`, `state.restore`, `state.claim`, `state.renew`, `state.release`, `state.ack` | Bound source of the product | Not tried as contracts. Their store takes the request and makes the receipt itself, and a contract states every write before the commit. They need a port as `state.transition` has it, which takes the receipt |
 | `state.list`, `state.events`, `state.history`; STATE-CURSOR-001 | Bound source of the product | A contract has no iteration. A page and its signed cursor can only be what a port returns |
 | The store; STATE-ATOMIC-001, STATE-IDEMP-001, STATE-TENANT-001, STATE-OUTCOME-001, STATE-OUTCOME-003, STATE-AMBIGUITY-001, STATE-RECOVERY-001 | Bound source of the product | A generated store keeps these for `state.get` and `state.create`. Its collections are others than those of l9-state, so replacing the store means moving data |
-| STATE-REV-001, STATE-LIFECYCLE-001, STATE-RESTORE-001, STATE-FENCE-001, STATE-CLAIM-001, STATE-JOURNAL-001, STATE-EVENT-001, STATE-RETENTION-001, STATE-RETENTION-002 | Declaration missing | A declared store keeps each on PostgreSQL, and on MongoDB once the defects F307-1 and F307-2 are repaired ([STATE-STORE-INVARIANTS](lanes/STATE-STORE-INVARIANTS.md)). Here they live in its store, and replacing that means moving data |
+| STATE-REV-001, STATE-LIFECYCLE-001, STATE-RESTORE-001, STATE-FENCE-001, STATE-CLAIM-001, STATE-JOURNAL-001, STATE-EVENT-001, STATE-RETENTION-001, STATE-RETENTION-002 | Declaration missing | A declared store keeps each on PostgreSQL, and on MongoDB ([STATE-STORE-INVARIANTS](lanes/STATE-STORE-INVARIANTS.md)). Here they live in its store, and replacing that means moving data |
 | STATE-ERASE-001 | Unsupported lowering | The own store of l9-state keeps it today. A declared store keeps it when one row holds every payload. With a row for each revision, as here, no commit can clear them all (the same lane, GAP-1) |
 | The catalog of payload schemas, the scope policy, the cursor codec, the startup, the client | Bound source of the product | |
 | STATE-BUDGET-001 | Bound source of the product | The Gate runtime ends the request. Its reserves are its own |

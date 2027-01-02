@@ -35,6 +35,7 @@ digest, so a store that holds data still starts.
    connection. Every outcome of class `not_committed` has to be answered by something, or the declaration is refused.
    - With `kept: true` the receipt of the refusal is committed and nothing else. A repeat gets the same outcome and the same fields,
      whatever changed since. `no write took effect` stays true: the receipt is the store's own, as that of a success is.
+   - In MongoDB also a refusal that is not kept waits for its COMMIT, and is `undecided` when that gets no answer (ADR-0049, point 8).
    - A refusal that is kept in a space needs its outcome in every operation of that space, because each can be asked to repeat it.
 4. **After a lost COMMIT the server is asked what became of that one transaction** (`pg_xact_status`, by the number the transaction had).
    Nothing is sent twice. Committed: the answer that was lost. Aborted: `interrupted`, if the operation declares it. Otherwise, and when
@@ -54,12 +55,15 @@ digest, so a store that holds data still starts.
      was committed a second time.
    - A store that declares none of it keeps the digest it has. Its schema writes one more line for each commit into `l9_store`, which the digest does
      not cover: what the identity of that operation counts within. At startup the line has to be the same. A database that has no such
-     line opens.
+     line opens, and the store logs a warning that names the operations and the statements that are missing.
+   - In a store of the first kind the digest covers every operation that commits. So one new operation also keeps the store from opening its data, although
+     nothing old means something else. Its owner then decides, as with every other change of the schema.
 
 ## What this does not do
 
-- **Protect a database that was created before point 9** from a later change of `identity_within`. It has no line that says what it was. Its owner
-  can add it: the statements stand at the end of the schema. The same holds for an operation that was added after the database was created.
+- **Protect a database that was created before point 9** from a later change of `identity_within`. It has no line that says what it was. Refusing it
+  would lock out everybody who holds data, so it is only said, at each start, until its owner adds the line: the statements are in the warning and at the end of the
+  schema. The same holds for an operation that was added after the database was created.
 - **Notice an operation that got another name** in a store that declares no space. Its name is the space of its identities, and it is the name in the
   behavior contract.
 
@@ -74,7 +78,7 @@ digest, so a store that holds data still starts.
   store. 400 random calls answer as the adapter in memory that the fixture wrote by hand. Twelve racing calls with one identity, from three
   processes, leave one effect. A connection lost before and after COMMIT, one lost earlier, a server that cannot say, a kept refusal after
   the world changed, and a budget that ends while another holds the lock.
-- Point 9: `test_a_store_that_holds_data_does_not_open_with_another_identity_space` on PostgreSQL, and the same for each part of it as a digest. The register
+- Point 9: the missing line, its warning and the statements in it, on both databases, in `tests/slot_store_probe.py`. `test_a_store_that_holds_data_does_not_open_with_another_identity_space` on PostgreSQL, and the same for each part of it as a digest. The register
   service keeps the digest it had before.
 - `tests/test_slot_store.py`: 25 declarations that are refused, each with its reason.
 - `tests/register_probe.py`: of the two lost answers, the one that took effect is answered now. Before, both were undecided.

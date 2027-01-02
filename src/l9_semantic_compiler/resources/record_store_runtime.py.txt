@@ -126,7 +126,13 @@ class Database:
             if found:
                 cursor = await connection.execute(f'SELECT digest FROM "{schema}".l9_store')
                 kept = [row["digest"] for row in await cursor.fetchall()]
-                found = is_kept_by(kept, digest, identities)
+                found = is_kept_by(
+                    kept,
+                    digest,
+                    identities,
+                    f"schema {schema}",
+                    f"INSERT INTO \"{schema}\".l9_store VALUES ('{{}}');".format,
+                )
             if not found:
                 raise StoreNotReady(f"schema {schema} is not the one this store was generated with")
 

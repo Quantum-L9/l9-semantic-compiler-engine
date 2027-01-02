@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from typing import Any
@@ -52,6 +53,12 @@ class Behind:
             slot_id,
         )
         return row
+
+    @staticmethod
+    def statements(warning: str) -> list[str]:
+        """The lines that the statements of a warning write down."""
+        line = r'INSERT INTO "example_slots"\.l9_store VALUES \(\'(.*?)\'\);'
+        return re.findall(line, warning)
 
     async def write_down(self, text: str) -> None:
         await self.sql("INSERT INTO example_slots.l9_store VALUES (%s)", text)

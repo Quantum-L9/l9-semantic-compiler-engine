@@ -12,6 +12,7 @@ from __future__ import annotations
 import asyncio
 import importlib
 import json
+import logging
 import random
 import sys
 import time
@@ -447,10 +448,18 @@ async def a_refusal_is_given_when_what_it_rests_on_is_certain(store: Any) -> Non
 async def an_identity_that_counts_within_something_else_now_is_refused(
     store: Any,
 ) -> None:
-    """Of a store whose digest does not say it. A database from before it was written down opens."""
-    meant = {"commit_x": 'identity commit_x ["tenant", "operation_id"]'}
+    """Of a store whose digest does not say it. A database from before it was written down opens, with a warning."""
+    meant = {
+        "commit_x": 'identity commit_x ["tenant", "operation_id"]',
+        "commit_z": 'identity commit_z ["tenant"]',
+    }
+    said: list[str] = []
+    listener = logging.Handler(logging.WARNING)
+    listener.emit = lambda record: said.append(record.getMessage())  # type: ignore[method-assign]
+    logging.getLogger("example_slots").addHandler(listener)
 
     async def starts() -> bool:
+        said.clear()
         database = behind.database()
         database.expect("example_slots", type(store).DIGEST, meant)
         try:
@@ -461,10 +470,18 @@ async def an_identity_that_counts_within_something_else_now_is_refused(
         return True
 
     assert await starts(), "nothing was written down"
+    (warned,) = said
+    assert "commit_x, commit_z" in warned and "identity_within" in warned, warned
+    assert behind.statements(warned) == [*meant.values()], warned
     await behind.write_down('identity commit_y ["tenant"]')
+    await behind.write_down(meant["commit_z"])
     assert await starts(), "of another operation"
-    await behind.write_down(meant["commit_x"])
-    assert await starts(), "the same"
+    (warned,) = said
+    assert "commit_z" not in warned, warned
+    # What the warning says to write down is what the store wants to read.
+    (missing,) = behind.statements(warned)
+    await behind.write_down(missing)
+    assert await starts() and not said, "the same"
     await behind.forget(meant["commit_x"])
     await behind.write_down('identity commit_x ["tenant", "slot_id", "operation_id"]')
     assert not await starts(), "another meaning"

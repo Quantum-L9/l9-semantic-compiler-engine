@@ -31,7 +31,7 @@ None is needed to start a service.
 | What | State |
 |---|---|
 | Changing the schema of a store that holds data | A store refuses a schema it was not generated with. Nothing writes the change. |
-| Noticing that `identity_within` changed under a database from before 2027-01-02 | Such a database does not say what its identities count within. Its owner can add the lines that the schema ends with (ADR-0048, point 9) |
+| Noticing that `identity_within` changed under a database from before 2027-01-02 | Such a database does not say what its identities count within. The store warns at each start, and its owner runs the statements in the warning (ADR-0048, point 9) |
 | Running a declared schedule | Needs a port that lists what the jobs are for, which a product has to declare first |
 | One HTTPS request with one limit and no redirect | Part of one product's adapter. Shared once a second product needs it. |
 | A readiness claim for a service | `--birth-ready` lists what the admitted rules ask of it and refuses. No admitted rule says when it is ready (ADR-0044) |

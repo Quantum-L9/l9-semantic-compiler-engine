@@ -24,8 +24,9 @@ from __future__ import annotations
 import asyncio
 import copy
 import json
+import logging
 import random
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
 Answer = tuple[str, dict[str, Any]]
@@ -38,15 +39,34 @@ class StoreNotReady(RuntimeError):
     """The database is not the one this store was generated for."""
 
 
-def is_kept_by(kept: Sequence[str], digest: str, identities: Mapping[str, str]) -> bool:
+def is_kept_by(
+    kept: Sequence[str],
+    digest: str,
+    identities: Mapping[str, str],
+    where: str,
+    statement: Callable[[str], str],
+) -> bool:
     """Whether a database that wrote down *kept* is the one of a store with *digest* and *identities*.
 
     A database from before identities were written down says nothing of them, and neither does one of an
-    operation that came later. Where it says something, it has to be the same: with another meaning an
-    identity that was used would count as new.
+    operation that came later. It opens, with a warning that has the *statement* of each missing line.
+    Where it says something, it has to be the same: with another meaning an identity that was used would
+    count as new.
     """
     said = {text.split(" ", 2)[1]: text for text in kept if text.startswith("identity ")}
-    return digest in kept and all(said.get(name, text) == text for name, text in identities.items())
+    if digest not in kept or any(said.get(n, text) != text for n, text in identities.items()):
+        return False
+    missing = {name: text for name, text in identities.items() if name not in said}
+    if missing:
+        logging.getLogger(__name__).warning(
+            "%s does not say what the identity of %s counts within. Nobody notices when identity_within was"
+            " changed under its data, and then an identity that was used takes effect a second time. If it"
+            " was not changed since the first commit, the owner of the database writes it down: %s",
+            where,
+            ", ".join(missing),
+            " ".join(map(statement, missing.values())),
+        )
+    return True
 
 
 class _NotCommitted(Exception):
