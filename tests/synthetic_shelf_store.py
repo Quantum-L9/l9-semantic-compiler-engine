@@ -15,6 +15,8 @@ from l9_semantic_compiler.passes import port_realization as pr
 
 PORT = "example.port/shelf-store"
 SOURCE = "src/example_shelves"
+# The most a commit may be allowed: the servers of both probes count up to it.
+MOST_ROWS = pr._MOST_ROWS
 STORE_FILE = f"{SOURCE}/shelf_store.py"
 QUERIES = '''"""What a book is called on its back: the product's own rule."""
 
@@ -203,7 +205,7 @@ STORE: dict[str, Any] = {
                         "dusted_at": {"clock": "now"},
                         "title": {"parameter": ["words", "title"]},
                     },
-                    "most": 2000,
+                    "most": MOST_ROWS,
                     "optional": True,
                 }
             },

@@ -25,7 +25,8 @@ It says where each field of the `committed` outcome comes from, with the express
 - **One value, kept once.** It is computed in the commit, kept in its receipt, and returned. A repeat reads the receipt. So the first answer and
   that of every repeat are the same: also after a lost COMMIT, for racing callers, and when the value has moved on since.
 - **So a repeat has to be able to say it.** The `already_applied` outcome needs the same field with the same form, or the declaration is refused.
-  A field stated here is not stated again under `answer`.
+  A field stated here is not stated again under `answer`. An optional one stated only under `answer` is refused: the first answer would be
+  without it, and a caller would read that as none.
 - **It is judged before COMMIT.** A needed value that is missing, or one of another sort, rolls the commit back. Otherwise the caller could not read the
   answer, and would take a commit that took effect for one nobody knows the end of.
 
@@ -37,7 +38,7 @@ It writes named columns of every row that has a part of the key, inside the same
 | --- | --- |
 | `by` | the part: some columns of the key, each with an expression. Never none and never the whole key |
 | `set`, `clear` | columns with one new value for all of these rows, and columns that lose theirs |
-| `most` | how many rows one commit may write. It has to be stated |
+| `most` | how many rows one commit may write. It has to be stated. It is a limit on what the product can do: a part with more rows is refused whole, every time |
 | `optional: true` | no row is fine too |
 
 - **They are counted first**, before the commit writes anything, and it holds its scope, so no other commit adds one meanwhile. The count is
@@ -46,28 +47,30 @@ It writes named columns of every row that has a part of the key, inside the same
   entry they have the outcome `not_committed`. Nothing is written, so nothing is half done.
 - **They are the rows that were there.** A row that the same commit writes by its key comes after them.
 - **Nothing else is reached.** Every statement names the scope of the call, and in PostgreSQL row security holds as well.
-- A record with a `counter` has it raised in each row.
+- A record with a `counter` has it raised in each row, once for a commit. So `every` on such a record is refused when the same commit also writes a row
+  of it by its key. That row can be one of these, and on PostgreSQL it counted one change twice: the commit answered 2 and the row said 3 (audit of #316,
+  F316-1). Without a `counter` a record can be written both ways.
 - In MongoDB the schema gets an index for each part, because a document's key is no index for a part of it. So a store there that begins to
   use the word has another digest. In PostgreSQL the digest stays.
 
 ### 3. What is refused, by name
 
 A field the outcome does not have, a needed one nobody states, one a repeat does not have, and a value that is none of this commit. A part that is
-empty, the whole key, or not of the key, and one that a function of the product names. A written column that is of the key, unique, missing, or needed and
-cleared. A record that is kept once. No limit. `{wrote: …}` where nothing is written so, in a condition, or in a refusal. Either word on an operation
+empty, the whole key, unique, or not of the key, and one that a function of the product names. A written column that is of the key, unique, missing, or needed and
+cleared. A record that is kept once, or whose `counter` the same commit raises by a key. No limit, or one above 2^63 - 2, which is as far as both servers count. `{wrote: …}` where nothing is written so, in a condition, or in a refusal. Either word on an operation
 that only reads.
 
 ## Why not
 
 - **A value for each row of its own.** Then a declaration would hold a program. That stays a function of the product and single rows.
-- **A limit of the compiler for `most`.** The providers state none in rows. MongoDB ends a transaction after 60 seconds by default, and a call ends at its
+- **A lower limit of the compiler for `most`.** The providers state none in rows. MongoDB ends a transaction after 60 seconds by default, and a call ends at its
   own limit. Both roll it back whole. How many rows that allows depends on the rows, so the product states it.
 - **A new form of the contract.** The records a commit changes beyond what its contract names are the store's already (`set`, ADR-0036).
 
 ## Evidence
 
 - `tests/test_store_lowerings.py`: what is generated, and every refusal above, for both databases.
-- `tests/test_store_lowerings_postgres.py` and `tests/test_store_lowerings_mongodb.py`: thirteen checks on a real server each. Ninety racing calls with thirty
+- `tests/test_store_lowerings_postgres.py` and `tests/test_store_lowerings_mongodb.py`: fifteen checks on a real server each. Ninety racing calls with thirty
   identities, a COMMIT lost before and after it took effect, another tenant and another part untouched, a limit that is met and one that is passed by
   one row, a connection that dies after every row was written, writers of one part at once, and 2,000 rows in one commit.
 - [`state-witness/store/`](../campaigns/SCE-FULL-PRODUCT-REALIZATION-01/state-witness/store/): an erasure of a row for each revision, and a claim that answers with its

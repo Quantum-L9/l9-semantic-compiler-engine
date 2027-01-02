@@ -9,7 +9,7 @@ day ([below](#repeated-after-the-repair)). One of them, STATE-ERASE-001, it cann
 were found. GAP-2 was closed the same day.
 
 > Since then GAP-1 and GAP-3 are closed too, by [STORE-LOWERINGS](STORE-LOWERINGS.md) (ADR-0050), and a declared store keeps STATE-ERASE-001 also with a row for
-> each revision. `state-witness/store/` shows what is true now. What is said of these two gaps below is the record of the day they were found.
+> each revision, up to the number of rows that it declares as `most`. `state-witness/store/` shows what is true now. What is said of these two gaps below is the record of the day they were found.
 
 | | Gap | Reason | Used by Advertising-Bot | State |
 | --- | --- | --- | --- | --- |
