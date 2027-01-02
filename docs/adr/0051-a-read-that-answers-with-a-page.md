@@ -89,8 +89,8 @@ nor where it ended.** A page in an operation that commits. A page that does not 
 - **Order by a unique alternative of the key.** Such a column can be written. A record of its own with that key does it, as `change` in the witness.
 - **Rows that every scope shares.** A page is of the scope of its call, and no other. So a list of the tenants has to come from elsewhere.
 - **Sign a position.** Who gives it to a stranger signs it, as `CursorCodec` of l9-state does.
-- **Bring the index into a database that holds data.** A store that begins to use the word has another digest, on both databases. Changing a schema under data is not built
-  ([MANUAL-IMPLEMENTATION](../campaigns/SCE-FULL-PRODUCT-REALIZATION-01/MANUAL-IMPLEMENTATION.md)).
+- **Bring the index into a database that holds data.** A store that begins to use the word has another digest, on both databases. `store-upgrade` writes the script for it
+  ([ADR-0052](0052-a-store-that-holds-data-gets-what-its-declaration-adds.md)).
 
 ## Evidence
 

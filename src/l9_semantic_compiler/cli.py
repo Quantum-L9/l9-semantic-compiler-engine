@@ -81,6 +81,7 @@ from .passes.repository_projection import (
     declared_without_output,
     repository_projection_gate,
 )
+from .passes.store_upgrade import compile_upgrades, write_upgrades
 from .passes.topology_inputs import (
     TOPOLOGY_INPUTS_PENDING_ADMISSION_GATE,
     TopologyInputsCandidate,
@@ -289,6 +290,37 @@ def _port_realize_command(args: argparse.Namespace) -> int:
     }
     print(yaml.safe_dump(report, sort_keys=False))
     return 1 if args.check and stale else 0
+
+
+def _store_upgrade_command(args: argparse.Namespace) -> int:
+    def read(root: Path) -> tuple[Any, Any, Path]:
+        topology, repository = (
+            load_document(root / f"{name}.yaml").document
+            for name in ("product-topology", "repository-spec")
+        )
+        return topology, repository, root
+
+    try:
+        upgrades = compile_upgrades(
+            read(Path(args.deployed_root)), read(Path(args.source_root)), args.retired
+        )
+        files = write_upgrades(upgrades, Path(args.output_dir))
+    except SemanticCompilerError as exc:
+        refused = {
+            "status": "refused",
+            "typed_failure": exc.typed_ref,
+            "message": str(exc),
+            "diagnostics": exc.diagnostics,
+        }
+        print(yaml.safe_dump(refused, sort_keys=True))
+        return 2
+    report = {
+        "status": "written" if files else "nothing_to_run",
+        "files": files,
+        "stores": [u.record() for u in upgrades if u.needed],
+    }
+    print(yaml.safe_dump(report, sort_keys=False))
+    return 0
 
 
 def _local_call_module_command(args: argparse.Namespace) -> int:
@@ -1129,6 +1161,30 @@ def _main(argv, reads):
     )
     pr.add_argument("--source-root", default=".", help=_SOURCE_ROOT_HELP)
     pr.add_argument("--check", action="store_true")
+    su = sub.add_parser(
+        "store-upgrade",
+        help="write what a database that holds data needs when the declaration of its store adds something",
+        description=(
+            "Compare the stores that <deployed-root> declares with those of <source-root> (docs/adr/0052), and write two "
+            "scripts for each whose schema changes: one that adds, for the owner of the database to run while the old "
+            "program goes on, and one that lets the old program start no more. It runs nothing itself. A change that does "
+            "not only add is refused by name, above all one that would make a used identity usable again."
+        ),
+    )
+    su.add_argument("--source-root", default=".", help=_SOURCE_ROOT_HELP)
+    su.add_argument(
+        "--deployed-root",
+        required=True,
+        help="the source root of what runs now, such as a checkout of the released commit",
+    )
+    su.add_argument("--output-dir", required=True)
+    su.add_argument(
+        "--retired",
+        action="append",
+        default=[],
+        metavar="COMMIT",
+        help="an operation that commits and is gone for good, by its exact name. Repeat it for each",
+    )
     lm = sub.add_parser(
         "local-call-module",
         help="write the module a product's conformance cases call",
@@ -1199,6 +1255,8 @@ def _main(argv, reads):
         return _schema_synthesis_diagnose_command(args)
     if args.cmd == "schema-derive":
         return _schema_derive_command(args)
+    if args.cmd == "store-upgrade":
+        return _store_upgrade_command(args)
     if args.cmd == "port-realize":
         return _port_realize_command(args)
     if args.cmd == "local-call-module":

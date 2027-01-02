@@ -30,7 +30,7 @@ None is needed to start a service.
 
 | What | State |
 |---|---|
-| Changing the schema of a store that holds data | A store refuses a schema it was not generated with. Nothing writes the change. A store that begins to use `pages`, or `every` in MongoDB, needs one |
+| A change of a store that holds data and does not only add: taking away, renaming, filling in | `store-upgrade` writes the script for what is added, and refuses the rest by name (ADR-0052). A value for rows that are there is a decision about data |
 | Noticing that `identity_within` changed under a database from before 2027-01-02 | Such a database does not say what its identities count within. The store warns at each start, and its owner runs the statements in the warning (ADR-0048, point 9) |
 | Another value for each of many rows in one commit | `every` gives all rows of a part one value (ADR-0050). A value of its own for each needs a program, which a declaration is not |
 | Running a declared schedule | Needs a port that lists what the jobs are for. A product can declare it now, as a read that answers with a page (ADR-0051), and has to. A list of the tenants is none: a page is of one scope |

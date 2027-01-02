@@ -132,7 +132,7 @@ class _DocumentLowering(_Lowering):
             [(c, 1 + columns.index(c)) for c in watched],
         )
 
-    def schema(self) -> str:
+    def statements(self) -> list[str]:
         """The collections and their indexes, as a script for mongosh."""
         out = [f"db = db.getSiblingDB({json.dumps(self.document['database_schema'])});"]
         for name in ("l9_scope", "l9_receipt", *self.records):
@@ -177,7 +177,7 @@ class _DocumentLowering(_Lowering):
         }
         # No collection states its fields, so the digest of this script has to cover them.
         out.append(f"// {json.dumps(columns)}")
-        return "\n".join(out) + "\n"
+        return out
 
     def ready(self, digest: str) -> str:
         return "".join(
