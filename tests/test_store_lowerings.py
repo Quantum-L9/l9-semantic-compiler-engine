@@ -7,6 +7,8 @@ Documents only; nothing is run. The store runs on real databases in ``tests/test
 from __future__ import annotations
 
 import copy
+import subprocess
+import sys
 from collections.abc import Callable
 from types import SimpleNamespace
 from typing import Any
@@ -124,6 +126,47 @@ def test_a_row_without_a_counter_may_be_written_both_ways(given):
     given.store["operations"]["clear_shelf"]["committed"]["books"] = {"wrote": "book"}
     for provider in PROVIDERS:
         _build(given, provider)
+
+
+NUMBERS = """
+import sys
+from record_store_core import _NotCommitted, _is_of, _stored
+
+class Number(int):
+    "What a driver or a function of the product may give: not exactly an int."
+
+def taken(value):
+    try:
+        return _stored(value, "int") == value
+    except _NotCommitted:
+        return False
+
+edge = 2**63
+for kind in (int, Number):
+    for value in (0, 5, 2**31 - 1, 2**31, 2**53 + 1, edge - 1, -edge):
+        assert taken(kind(value)), (kind, value)
+    for value in (edge, -edge - 1, 2**70):
+        assert not taken(kind(value)), (kind, value)
+    assert _is_of(kind(2**40), {"least": 1}) and not _is_of(kind(0), {"least": 1})
+assert not taken(True) and not taken(1.0)
+"""
+
+
+def test_a_number_that_is_not_exactly_an_int_is_judged_at_once(given, tmp_path):
+    """``value in range(...)`` counts up to such a value from the lower end, and nothing interrupts it."""
+    files, _ = shelves.build(given.store, given.called, "mongodb")
+    core = files[f"{shelves.SOURCE}/record_store_core.py"]
+    (tmp_path / "record_store_core.py").write_bytes(core)
+    (tmp_path / "numbers_probe.py").write_text(NUMBERS)
+    done = subprocess.run(
+        [sys.executable, "numbers_probe.py"],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        timeout=20,
+        check=False,
+    )
+    assert done.returncode == 0, done.stderr[-2000:]
 
 
 Change = Callable[[SimpleNamespace], Any]
@@ -370,8 +413,9 @@ def test_a_store_that_says_neither_word_keeps_its_schema_and_its_plans(provider)
     """So a store that holds data still opens."""
     store = copy.deepcopy(shelves.STORE)
     called = shelves.operations()
-    for name in ("clear_shelf", "dust_shelf"):
+    for name in ("clear_shelf", "dust_shelf", "weigh"):
         del store["operations"][name], called[name]
+    del store["records"]["weight"]
     del store["operations"]["add_book"]["committed"], store["functions"]
     for outcome in called["add_book"]["outcomes"]:
         outcome["fields"] = [f for f in outcome["fields"] if f["name"] == "body"]

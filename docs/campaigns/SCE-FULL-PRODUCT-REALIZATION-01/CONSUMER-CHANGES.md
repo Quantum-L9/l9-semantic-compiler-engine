@@ -134,3 +134,7 @@ Everything above is in a released version. What follows belongs to the section o
   - A `committed` outcome with a needed field was refused. It is accepted when the declaration states it and a repeat is answered with it too.
   - **Refused now:** an optional field of the `committed` outcome that the declaration states only under `answer`. It was missing in the first answer and there in
     the repeat. State it under `committed` instead. No declaration in this repository, its witnesses or Advertising-Bot does this.
+- **A store in MongoDB came to a stop at a large number.** A commit that used a number of 2^31 or more, or below -2^31, which it had read from the database, never came back.
+  It blocked the whole process, and no deadline ended it. It is repaired, and no release has it: 0.27.0 has no store in MongoDB. Run `port-realize` again.
+  - 0.27.0 has the same line in its store for PostgreSQL. A number that is read there is a plain `int`, so nothing stops. It would for an `int` of another class, such as an
+    `IntEnum`, that a function of the product returns or a caller passes in.

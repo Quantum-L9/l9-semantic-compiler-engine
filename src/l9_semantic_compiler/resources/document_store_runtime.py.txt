@@ -22,6 +22,7 @@ from datetime import UTC, datetime
 from typing import Any
 from weakref import WeakValueDictionary
 
+from bson.int64 import Int64
 from pymongo import AsyncMongoClient, ReadPreference, ReturnDocument
 from pymongo.errors import (
     ConfigurationError,
@@ -255,7 +256,7 @@ class Transaction:
         )
         if found is None:
             return None
-        row = {name: found.get(name) for name, _ in columns}
+        row = _plain({name: found.get(name) for name, _ in columns})
         for name, packed in columns:
             if packed and row[name] is not None:
                 row[name] = json.loads(row[name])
@@ -350,7 +351,7 @@ class Transaction:
             limit=limit,
             session=self._session,
         )
-        return [dict(row) async for row in cursor]
+        return [_plain(row) async for row in cursor]
 
 
 class _Reading:
@@ -388,6 +389,11 @@ class Reader:
         if self._transaction is None:
             raise RuntimeError("the operation this function was asked for has gone on")
         return await self._transaction.find(database, collection, wanted, sort, limit)
+
+
+def _plain(row: Mapping[str, Any]) -> dict[str, Any]:
+    """The values of a document as the product knows them: the driver has a kind of its own for a large int."""
+    return {name: int(v) if isinstance(v, Int64) else v for name, v in row.items()}
 
 
 def _seconds(moment: datetime) -> int:
