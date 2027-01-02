@@ -124,6 +124,10 @@ Everything above is in a released version. What follows belongs to the section o
 - **A store can be in MongoDB** (`docs/adr/0049`): `provider_binding_ref: l9.binding/provider/mongodb@1`. The declaration is the same.
   - **Every generated store has one file more**, `record_store_core.py`, and `port-realize` writes it. A product that lists its sources file by file adds
     it. `record_store_runtime.py` still has `Database`, `Reader`, `Store` and `Transaction`.
+  - **It came to a stop at a large number.** A commit that used a number of 2^31 or more, or below -2^31, which it had read from the database, never came back.
+    It blocked the whole process, and no deadline ended it. It is repaired, and no release has it: 0.27.0 has no store in MongoDB. Run `port-realize` again.
+    - 0.27.0 has the same line in its store for PostgreSQL. A number that is read there is a plain `int`, so nothing stops. It would for an `int` of another class, such as an
+      `IntEnum`, that a function of the product returns or a caller passes in.
 - `port-realize` finds a behavior contract in every group of `source_surfaces.authoritative` (`docs/adr/0036`, amendment of 2027-01-02). It read only the
   group called `domain`. A list of mappings in any group is read now, so a contract that was overlooked before is found.
 - **Generated stores: run `port-realize` again** (`docs/adr/0050`, and the repairs of #314). Every generated store module and its runtime have other bytes. A store that
