@@ -289,6 +289,12 @@ def _one_more(code: Any, alias: str, column: str) -> int | None:
     return int(step[1])
 
 
+def _otherwise(code: Any) -> Any:
+    """What such a number counts from where the row has none. None where it does not say."""
+    base = code[1]
+    return base[2][1] if base[0] == "else" else None
+
+
 def _agree(have: str | None, want: str) -> bool:
     return have is None or have == want or want == "opaque" or {have, want} <= _TEXTS
 
@@ -1528,7 +1534,7 @@ class _Lowering:
                     f"{where}: no operation of this store writes {name}, so nothing says that its numbers "
                     "come in their order"
                 )
-            counters: set[_Counter] = set()
+            counters: dict[tuple[str, str], list[dict[str, set[str]]]] = {}
             for operation, written in writers.items():
                 counter = self._counted(written, name, column)
                 if counter is None:
@@ -1536,14 +1542,27 @@ class _Lowering:
                         f"{where}: {operation} does not take {name}.{column} from a counter of these rows "
                         "that it raises, so a smaller number can come after a greater one"
                     )
-                counters.add(counter)
-            if len(counters) != 1:
+                counted, number, place = counter
+                counters.setdefault((counted, number), []).append(place)
+            # One row of the counter for all rows of a page, so each writer has to find it by the same columns.
+            if len(counters) != 1 or any(
+                not set.intersection(*(place[key] for place in places))
+                for places in counters.values()
+                for key in places[0]
+            ):
                 raise _Problem(
                     f"{where}: {name}.{column} comes from more than one counter"
                 )
-            counter = counters.pop()
-            self.counted[name, column] = counter
-            counted, number = counter.record, counter.column
+            ((counted, number),) = counters
+            (places,) = counters.values()
+            self.counted[name, column] = _Counter(
+                counted,
+                number,
+                tuple(
+                    (key, min(set.intersection(*(place[key] for place in places))))
+                    for key in places[0]
+                ),
+            )
             for operation, written in self.written_by.items():
                 given = written.values.get(counted, {})
                 grows = (
@@ -1555,35 +1574,49 @@ class _Lowering:
                         f"{where}: {operation} sets {counted}.{number}, which has to grow"
                     )
 
-    def _counted(self, written: _Written, name: str, column: str) -> _Counter | None:
-        """The counter from which a commit takes this number, and which it raises."""
+    def _counted(
+        self, written: _Written, name: str, column: str
+    ) -> tuple[str, str, dict[str, set[str]]] | None:
+        """The counter from which a commit takes this number, and which it raises.
+
+        Its record and column, and for each column of its key those of the numbered row that have the same value.
+        """
         value = written.values[name].get(column)
-        for alias, (counted, _) in written.rows.items():
-            counter = self.records[counted]
+        for counted, (read, needed) in written.rows.items():
+            counter, found_by = self.records[read], written.row_keys.get(counted, {})
+            # Found by its key, which never changes. A unique alternative can move to another row.
+            if read != counted or set(found_by) != set(counter.key):
+                continue
             for number in counter.stored:
-                if alias != counted or _one_more(value, alias, number) is None:
+                if _one_more(value, counted, number) is None:
                     continue
-                own = written.values.get(counted, {})
-                kept = own.get(number) == value or (
-                    number == counter.counter
-                    and _one_more(value, alias, number) == 1
-                    and (counted in own or counted in written.raised)
+                own = written.values.get(counted)
+                raised = own is not None or counted in written.raised
+                # Without a row the store begins at what `absent` says, or at 0, whatever else the number says.
+                begins = needed or (
+                    counter.absent.get(number, _otherwise(value))
+                    == counter.absent.get(number, 0)
                 )
-                # Every row of a page has to be numbered by the same row of the counter.
-                place = written.row_keys.get(alias, {"": None})
-                part = {
-                    c: written.values[name].get(c)
-                    for c in self.records[name].key
-                    if c != column
-                }
-                named = [
-                    (key, next((c for c, v in part.items() if v == of), None))
-                    for key, of in place.items()
-                ]
-                if kept and all(c is not None for _, c in named):
-                    return _Counter(
-                        counted, number, tuple((k, str(c)) for k, c in named)
+                if not (
+                    (own is not None and own.get(number) == value)
+                    or (
+                        number == counter.counter
+                        and raised
+                        and _one_more(value, counted, number) == 1
+                        and begins
                     )
+                ):
+                    continue
+                place = {
+                    key: {
+                        c
+                        for c in self.records[name].key
+                        if written.values[name].get(c) == of
+                    }
+                    for key, of in found_by.items()
+                }
+                if all(place.values()):
+                    return counted, number, place
         return None
 
     def _every(

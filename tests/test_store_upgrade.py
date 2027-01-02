@@ -423,6 +423,24 @@ def test_what_is_followed_was_numbered_alike_by_the_old_program():
     )
 
 
+def test_the_old_program_found_the_counter_by_the_same_columns():
+    """Otherwise the rows of one page were numbered by one row of it before, and by another one now."""
+    old, new = upgrades.before(), _follows()
+    for given in (old, new):
+        given.store["records"]["entry"]["key"] = ["project", "task", "number"]
+    for page in new.store["operations"]["read_journal"]["pages"].values():
+        page["by"] = {"project": {"parameter": "project"}, "task": {"const": "a"}}
+    assert upgrades.refusal(old, new, "postgresql") == []
+    put = old.store["operations"]["put_task"]
+    put["set"]["entry"] = {
+        **put["set"]["entry"],
+        "project": {"parameter": "task"},
+        "task": {"parameter": "project"},
+    }
+    (problem,) = upgrades.refusal(old, new, "postgresql")
+    assert "entry.number had another counter" in problem
+
+
 def test_what_the_old_program_numbers_freely_is_not_followed():
     old = upgrades.before()
     number = {"parameter": "number"}

@@ -116,7 +116,7 @@ def test_a_script_that_is_stopped_after_any_step_is_run_again(database, tmp_path
         steps = [
             n
             for n, line in enumerate(lines)
-            if re.match(r"  (create|write|db\.getCollection)\(", line)
+            if re.match(r"  (write|db\.createCollection|db\.getCollection)\(", line)
         ]
         assert len(steps) == 1 + 3 + 2, "a record, three indexes, a line and the digest"
         for at in steps:

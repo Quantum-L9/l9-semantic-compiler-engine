@@ -10,7 +10,7 @@ What was decided, and why, is [ADR-0052](../../../adr/0052-a-store-that-holds-da
 | 4 | The script never guesses | `another_database_is_left_alone`, `a_database_that_does_not_say_what_an_identity_means_is_asked_for_it`, `an_identity_that_counts_within_something_else_stops_it`, `receipts_under_the_name_of_a_new_commit_stop_it` |
 | 5 | Run twice, by several at once, cut off, or without its turn | `a_second_run_and_one_beside_it_change_nothing` also compares the result with a database made from nothing. PostgreSQL: a connection that is cut, and a commit that hangs. MongoDB: stopped before each of its six steps and run again |
 | 6 | Nothing that does not only add | 17 changes in `tests/test_store_upgrade.py`, each for both databases, and the ones about receipts, scopes, rights to read and followed numbers |
-| 7 | Each check matters | MUTANTS |
+| 7 | Each check matters | 60 checks and parts of a check were taken out or turned, one at a time, in a copy of the tree. Ten survived at first, among them three about receipts and three about followed numbers, and each has its test now. One is left: `row_security = off` beside `NO FORCE`. It is there so that a table which still hides its rows ends the script, and does not look empty |
 
 The checks with long names stand in `tests/store_upgrade_checks.py`.
 

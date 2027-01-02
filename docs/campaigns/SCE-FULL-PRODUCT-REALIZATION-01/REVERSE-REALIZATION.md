@@ -39,13 +39,16 @@ Each was reproduced in the source and by a build before anything was changed.
 
 ## Transfer to Advertising-Bot
 
-Its source is unchanged in every run: `compile.sh` of the product, with the compiler before and after.
+Its source is unchanged in every run: `compile.sh` of the product, with the compiler before and after. One command repeats the table
+([AB-TRANSFER-PROOF](lanes/AB-TRANSFER-PROOF.md)). It measured the same numbers on 2027-01-02 with `v0.27.0` and `afc96b19`.
 
 | Run | Store of 0.27.0 | Store of ADR-0048 |
 | --- | --- | --- |
 | Its 124 cases and 56 witnesses on ports in memory | all pass | all pass |
 | The witnesses with the ledger and the sign-in on PostgreSQL 16 beside the ports in memory | 135,708 calls answered alike | the same number, alike |
 | The same, and the connection dies after every third COMMIT took effect | **53 of 56 witnesses fail**: the ledger has no answer where the port in memory has one | **none fails**, 135,708 calls answered alike |
+| The server is killed and started again after every tenth COMMIT, 3 witnesses | **3 of 3 fail** | **none fails** |
+| A database that the store of 0.27.0 filled: 35 commits sent again | each answered as a repeat | the same answers, and no row changes |
 | Digest of the database schema of the ledger | `DIGEST` of `ledger_store.py` | the same, so a ledger that holds data still starts |
 
 After #304 to #309 the first two rows were run once more with `922afdd4`: 124 cases, 56 witnesses and 135,708 calls, all as before.
@@ -65,9 +68,15 @@ of the five concerned Advertising-Bot: its store is on PostgreSQL, declares no s
 Its generated sign-in was also asked by the probe of l9-conformance (l9-conformance#64), with an issuer and a PostgreSQL of the run: **`qualified`**. A
 copy that compares no audience is `failed`. The product has no `uv.lock`, so one was made for the run, in scratch.
 
-What moved from a person to the compiler: after a lost answer the service said `unknown`, and somebody had to call its reconciling
-operation. Now the answer is the true one. The primitive came from l9-state (G6), and nothing in it names a product. Three other primitives
-of ADR-0048 are there for the product to declare. They are not used in its source, so they are not counted as a transfer.
+What moved from a person to the compiler: after a lost answer the service said `unknown`, and somebody had to ask the same again. That is one
+obligation at 17 commits of its service. Now the answer is the true one, as long as the server can be asked within the time of the call. The
+primitive came from l9-state (G6), and nothing in it names a product. Three other primitives of ADR-0048 are there for the product to declare.
+They are not used in its source, so they are not counted as a transfer. #304, #306, #307 and #308 change nothing for it: it is no node, its
+provider is PostgreSQL, and its contracts stand in the group that was always read.
+
+#314 does concern it. Its ledger declares `identity_within` for two commits. With 0.27.0 a later change of that opens the stored data, and an
+identity that was used is no longer known. The store of today refuses to start. In the run nothing took effect twice, because the commit also
+compares a revision. A database that 0.27.0 created makes the store of today log a warning until its owner adds the lines the warning names.
 
 A ninth gap was found by compiling l9-state: `port-realize` looked for behavior contracts only in a source group called `domain`, and l9-state
 calls it `state_domain`. Repaired, #308 (ADR-0036, amendment of 2027-01-02).

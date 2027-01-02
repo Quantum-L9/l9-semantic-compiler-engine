@@ -609,17 +609,9 @@ def _mongodb(upgrade: Upgrade) -> tuple[str, str]:
     script += [
         "  // Each step can be done twice. Until the last one the new program does not start, so a run that was stopped is",
         "  // run again from the beginning.",
-        "  const create = (name) => {",
-        "    try {",
-        "      db.createCollection(name);",
-        "    } catch (error) {",
-        '      if (error.codeName !== "NamespaceExists") throw error;',
-        "    }",
-        "  };",
         '  const write = (line) => store.updateOne({_id: line}, {$setOnInsert: {}}, {upsert: true, writeConcern: {w: "majority"}});',
     ]
-    steps = [s.replace("db.createCollection(", "create(") for s in created]
-    steps += indexed
+    steps = [*created, *indexed]
     steps += [f"write({json.dumps(line)});" for line in added.values()]
     steps.append(f"write({json.dumps(upgrade.new.digest)});")
     script += [f"  {s}" for s in steps]
