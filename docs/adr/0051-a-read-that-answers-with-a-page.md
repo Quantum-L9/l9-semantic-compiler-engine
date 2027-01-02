@@ -58,8 +58,12 @@ list_open:
      The next round finds it, from the beginning.
    - **`follow`:** a reader can keep the place, come back at any time, and misses nothing. This is a feed. The compiler proves it or refuses the declaration:
      - the order is one number, and every operation that writes the record takes it from one counter: what the counter has and a constant, and the same commit leaves the counter at it;
+     - that is one row of the counter for all rows of a page: each operation finds it by its key, with the values of the same columns of the record, and writes the row it read. A unique
+       column does not do, because another operation can give it to another row;
+     - where there is no row yet, the number and the counter begin at the same value;
      - the counter numbers all rows of a page, and no operation sets it in another way;
-     - no wanted value can come later: no `where`, or a record that is kept once.
+     - no wanted value can come later: no `where`, or a record that is kept once. A set that the caller gives (`one_of: {parameter: …}`) is the caller's to keep: one that asks for more
+       values later has to begin again.
    - **Why that is enough.** A commit holds its scope before it reads the counter, and until it ends. So the next number is given only when the commit with the one before has ended, and nobody sees a number
      without all smaller ones. l9-state does the same: it takes each number of its journal from a counter in the transaction that writes the event.
    - **Who writes into the database behind the store** has to keep this too. The store does not see it.

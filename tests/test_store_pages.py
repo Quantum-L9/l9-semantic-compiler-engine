@@ -203,6 +203,113 @@ def test_a_number_of_the_counter_that_the_store_raises_can_be_followed(given, pr
     assert page["position"] == "follow"
 
 
+def _numbered_in_two_parts(g: SimpleNamespace) -> None:
+    """A page of the journal has the rows of a project and a task, and the counter is one for each project."""
+    entry = g.store["records"]["entry"]
+    entry["key"] = ["project", "task", "number"]
+    journal = g.store["operations"]["read_journal"]
+    for page in journal["pages"].values():
+        page["by"] = {"project": {"parameter": "project"}, "task": {"const": "a"}}
+
+
+def _the_other_way_round(g: SimpleNamespace) -> None:
+    """A second writer finds the counter by the same value, and writes it in the other column of the entry."""
+    _numbered_in_two_parts(g)
+    _another_writer(g)
+    g.store["operations"]["move_task"]["set"]["entry"] |= {
+        "project": {"parameter": "task"},
+        "task": {"parameter": "project"},
+    }
+
+
+def _by_a_name_that_moves(g: SimpleNamespace, key: str = "task") -> None:
+    """The counter is found by a unique column and not by its key."""
+    g.store["records"]["project"] = {
+        "key": [key],
+        "unique": [["project"]],
+        "columns": {"newest": {"sort": "int"}, "project": {"sort": "string"}},
+    }
+    put = g.store["operations"]["put_task"]
+    put["rows"]["project"] = {"by": {"project": {"parameter": "project"}}}
+    put["set"]["project"]["project"] = {"parameter": "project"}
+    g.store["operations"]["read_journal"]["rows"]["project"] = {
+        "by": {"project": {"parameter": "project"}},
+        "optional": True,
+    }
+
+
+def _begins_elsewhere(g: SimpleNamespace, **absent: Any) -> None:
+    """The number of the first row is 6, and the store raises its counter to 1."""
+    _counter_of_the_store(g)
+    g.store["records"]["ledger"]["absent"] = absent
+    before = {"record": ["ledger", "revision"], "otherwise": {"const": 5}}
+    _entry(g)["number"] = {"op": "add", "args": [before, {"const": 1}]}
+
+
+def _steps_differ(g: SimpleNamespace) -> None:
+    """Two writers of one counter that the store raises by 1, and the second one goes 3 ahead of it."""
+    _counter_of_the_store(g)
+    _another_writer(g)
+    _, by = g.store["operations"]["move_task"]["set"]["entry"]["number"]["args"]
+    by["const"] = 3
+
+
+def _reads_another_counter(g: SimpleNamespace) -> None:
+    """The row has the name of the counter that is raised, and is of another one."""
+    _counter_of_the_store(g)
+    g.store["records"]["other"] = {"counter": "revision", "absent": {"revision": 0}}
+    g.store["operations"]["put_task"]["rows"]["ledger"] = {
+        "of": "other",
+        "optional": True,
+    }
+
+
+def _reads_another_row(g: SimpleNamespace) -> None:
+    """The counter of one project is read, and that of another one is written."""
+    rows = g.store["operations"]["put_task"]["rows"]
+    rows["project"] = {"by": {"project": {"parameter": "task"}}, "optional": True}
+
+
+@pytest.mark.parametrize("provider", PROVIDERS)
+def test_writers_that_find_the_counter_alike_can_be_followed(given, provider):
+    _numbered_in_two_parts(given)
+    _another_writer(given)
+    _, record = _build(given, provider)
+    page = record["operations"]["read_journal"]["pages"]["entry"]
+    assert page["position"] == "follow"
+
+
+@pytest.mark.parametrize("provider", PROVIDERS)
+def test_a_counter_of_a_record_that_is_written_by_its_key_can_be_followed(
+    given, provider
+):
+    """The store raises it with each write of the project."""
+    given.store["records"]["project"]["counter"] = "turns"
+    turn = {"record": ["project", "turns"], "otherwise": {"const": 0}}
+    _entry(given)["number"] = {"op": "add", "args": [turn, {"const": 1}]}
+    _, record = _build(given, provider)
+    page = record["operations"]["read_journal"]["pages"]["entry"]
+    assert page["position"] == "follow"
+
+
+@pytest.mark.parametrize("provider", PROVIDERS)
+def test_a_counter_that_has_to_be_there_can_be_followed(given, provider):
+    _begins_elsewhere(given)
+    given.store["operations"]["put_task"]["rows"]["ledger"] = {}
+    _, record = _build(given, provider)
+    page = record["operations"]["read_journal"]["pages"]["entry"]
+    assert page["position"] == "follow"
+
+
+@pytest.mark.parametrize("provider", PROVIDERS)
+def test_a_counter_that_says_twice_where_it_begins_can_be_followed(given, provider):
+    """What `absent` says is what the row has, so `otherwise` is never asked."""
+    _begins_elsewhere(given, revision=0)
+    _, record = _build(given, provider)
+    page = record["operations"]["read_journal"]["pages"]["entry"]
+    assert page["position"] == "follow"
+
+
 Change = Callable[[SimpleNamespace], Any]
 REFUSED: dict[str, tuple[Change, str]] = {
     "pages of a commit": (
@@ -292,6 +399,30 @@ REFUSED: dict[str, tuple[Change, str]] = {
     "a followed number of two counters": (
         lambda g: (_another_writer(g), _second_counter(g)),
         "comes from more than one counter",
+    ),
+    "a followed number of two rows of one counter": (
+        _the_other_way_round,
+        "comes from more than one counter",
+    ),
+    "a followed number of a counter that is found by what can change": (
+        _by_a_name_that_moves,
+        "put_task does not take entry.number from a counter of these rows",
+    ),
+    "a followed number that begins elsewhere than its counter": (
+        _begins_elsewhere,
+        "put_task does not take entry.number from a counter",
+    ),
+    "a followed number of a counter that is read for one row and raised for another": (
+        _reads_another_row,
+        "is not the row of project this commit is about",
+    ),
+    "a followed number that goes ahead of its counter": (
+        _steps_differ,
+        "move_task does not take entry.number from a counter",
+    ),
+    "a followed number of a row with the name of the counter": (
+        _reads_another_counter,
+        "put_task does not take entry.number from a counter",
     ),
     "a followed number of a counter that is set back": (
         lambda g: (
