@@ -67,6 +67,11 @@ _IDENTITY_RULE = (
     "whoever issues the identity binds it to the content"
 )
 
+_IDENTITY_SAYS = (
+    ". An operation with identity_says compares what it names there, and refuses the identity when a repeat "
+    "says something else"
+)
+
 
 def _refuse(source: str, problems: Sequence[str]) -> InvalidSpec:
     return InvalidSpec(
@@ -76,6 +81,36 @@ def _refuse(source: str, problems: Sequence[str]) -> InvalidSpec:
 
 
 # ── what the product's behaviors say of a port ───────────────────────────────
+
+
+def _read_by_both(
+    one: Mapping[str, Any], other: Mapping[str, Any]
+) -> dict[str, Any] | None:
+    """The read that answers two behaviors that name different fields of one outcome, or None.
+
+    "A returned field the outcome does not declare is not read" (l9.schema/behavior-contract@1), so an answer
+    with the fields of both serves each. A field both name is the same in both, but for one that only one of
+    them can do without: then it is always there.
+    """
+
+    def plain(operation: Mapping[str, Any]) -> Any:
+        return {
+            **operation,
+            "outcomes": [{**o, "fields": []} for o in operation["outcomes"]],
+        }
+
+    if one["class"] != "read" or plain(one) != plain(other):
+        return None
+    outcomes = []
+    for first, second in zip(one["outcomes"], other["outcomes"], strict=True):
+        fields = {f["name"]: f for f in first["fields"]}
+        for f in second["fields"]:
+            held = fields.setdefault(f["name"], f)
+            if {**held, "optional": None} != {**f, "optional": None}:
+                return None
+            fields[f["name"]] = {**f, "optional": held["optional"] and f["optional"]}
+        outcomes.append({**first, "fields": list(fields.values())})
+    return {**one, "outcomes": outcomes}
 
 
 def _port_operations(
@@ -110,6 +145,10 @@ def _port_operations(
                 }
                 known = found.setdefault(operation["operation"], stated)
                 if known != stated:
+                    both = _read_by_both(known, stated)
+                    if both is not None:
+                        found[operation["operation"]] = both
+                        continue
                     raise InvalidSpec(
                         "two behaviors declare one port operation differently",
                         diagnostics={
@@ -127,6 +166,8 @@ def _port_operations(
 class _Column:
     sort: str
     optional: bool = False
+    # A null that is written is read back as absent. A column holds one of the two, so the product says so.
+    null_is_absent: bool = False
 
 
 @dataclass
@@ -212,6 +253,9 @@ class _Lowering:
         # Of the operation being lowered.
         self.operation: Mapping[str, Any] = {}
         self.rows: dict[str, tuple[str, bool]] = {}
+        # Identity space -> the sort of each column of its receipts, for the operations that read one.
+        self.receipts: dict[str, dict[str, str]] = {}
+        self.receipt_rows: dict[str, str] = {}
         self.queried: list[str] = []
         self.located: set[str] = set()
 
@@ -236,9 +280,16 @@ class _Lowering:
                 absent=dict(body.get("absent") or {}),
             )
             for column, spec in (body.get("columns") or {}).items():
-                spec = _keys(spec, f"{where}.{column}", {"sort", "optional"}, {"sort"})
+                spec = _keys(
+                    spec,
+                    f"{where}.{column}",
+                    {"sort", "optional", "null_is_absent"},
+                    {"sort"},
+                )
                 record.columns[column] = _Column(
-                    spec["sort"], spec.get("optional", False)
+                    spec["sort"],
+                    spec.get("optional", False),
+                    spec.get("null_is_absent", False) is True,
                 )
             self.records[name] = record
         for operation in self.operations.values():
@@ -251,11 +302,11 @@ class _Lowering:
                         f"records.{record.name}: a record a commit writes cannot be kept once"
                     )
                 for f in write["fields"]:
-                    if f["nullable"] and f["optional"]:
+                    known = record.columns.setdefault(f["name"], _Column(f["sort"]))
+                    if f["nullable"] and f["optional"] and not known.null_is_absent:
                         raise _Problem(
                             f"{write['record']}.{f['name']}: absent and null cannot be told apart"
                         )
-                    known = record.columns.setdefault(f["name"], _Column(f["sort"]))
                     if known.sort != f["sort"]:
                         raise _Problem(
                             f"{write['record']}.{f['name']}: written with two sorts"
@@ -401,6 +452,13 @@ class _Lowering:
 
     def _on_record(self, raw: Mapping[str, Any], where: str) -> _Typed:
         alias, column, *path = self._path(raw["record"], where, 2)
+        if alias in self.receipt_rows:
+            sorts = self.receipts[self.receipt_rows[alias]]
+            if column not in sorts:
+                raise _Problem(f"{where}: a receipt does not hold {column}")
+            # Never certain: the receipt of a refusal that was kept holds another answer.
+            sort, _ = self._reached(sorts[column], path, True, where)
+            return _Typed(("row", alias, column, *path), sort, True)
         if alias not in self.rows:
             raise _Problem(f"{where}: the operation reads no row {alias}")
         name, needed = self.rows[alias]
@@ -414,7 +472,7 @@ class _Lowering:
         return _Typed(("row", alias, column, *path), found, absent)
 
     def _on_exists(self, raw: Mapping[str, Any], where: str) -> _Typed:
-        if raw["exists"] not in self.rows:
+        if raw["exists"] not in self.rows and raw["exists"] not in self.receipt_rows:
             raise _Problem(f"{where}: the operation reads no row {raw['exists']}")
         return _Typed(("exists", raw["exists"]), "bool", False)
 
@@ -567,7 +625,51 @@ class _Lowering:
                 raise _Problem(f"{where}: nothing says the {column} of {record.name}")
         return keys
 
+    def receipt_row(self, alias: str, raw: Any, where: str) -> tuple[Any, ...]:
+        """What was kept under an identity: what its call said and what it was answered."""
+        spec = _keys(
+            raw,
+            where,
+            {"receipt_of", "identity", "optional"},
+            {"receipt_of", "identity"},
+        )
+        space = str(spec["receipt_of"])
+        if space not in self.receipts:
+            raise _Problem(
+                f"{where}: {space} is no identity space whose receipts hold what was said"
+            )
+        if spec.get("optional") is not True or not isinstance(spec["identity"], list):
+            raise _Problem(
+                f"{where}: a receipt is optional, and its identity is a list"
+            )
+        parts = [self.expression(p, f"{where}.identity") for p in spec["identity"]]
+        said, answer = self.receipt_columns[space]
+        if len(parts) != self.identity_parts[space]:
+            raise _Problem(
+                f"{where}: an identity of {space} has {self.identity_parts[space]} parts"
+            )
+        columns = ", ".join(
+            f"{source}->'{c}' AS \"{c}\""
+            for source, names in (("said::json", said), ("answer", answer))
+            for c in names
+        )
+        self.receipt_rows[alias] = space
+        return (
+            alias,
+            f"SELECT {columns} FROM {self._table('l9_receipt')}"
+            " WHERE scope = %s AND operation = %s AND identity = %s",
+            [
+                (("parameter", self.scope), "string"),
+                (("const", space), "string"),
+                (("identity", *(p.code for p in parts)), "string"),
+            ],
+            False,
+            {},
+        )
+
     def row(self, alias: str, raw: Any, where: str) -> tuple[Any, ...]:
+        if isinstance(raw, Mapping) and "receipt_of" in raw:
+            return self.receipt_row(alias, raw, where)
         spec = _keys(raw or {}, where, {"of", "by", "optional", "shared"})
         record = self._record(spec.get("of", alias), where)
         by = spec.get("by") or {}
@@ -610,6 +712,7 @@ class _Lowering:
             "set": raw.get("set"),
         }
         self.rows, self.queried, self.located = {}, [], set()
+        self.receipt_rows = {}
         parameters = self._parameters()
         if self.scope not in parameters or parameters[self.scope]["optional"]:
             raise _Problem(f"{operation['operation']}: does not name its {self.scope}")
@@ -624,7 +727,7 @@ class _Lowering:
         raw = _keys(
             raw or {},
             name,
-            {"rows", "found", "missing", "fields", "credential"},
+            {"rows", "found", "missing", "fields", "credential", "deadline"},
             {"found"},
         )
         self.begin(operation, raw)
@@ -683,15 +786,42 @@ class _Lowering:
             if value.absent and value.sort is not None and not spec["optional"]:
                 raise _Problem(f"{where}: is needed, and its value can be absent")
             fields[slot] = value.code
+        deadline, late = self._deadline(raw.get("deadline"), name, {"late"})
+        if late is not None and late not in {
+            o["outcome"] for o in self._by_class(operation, "unavailable")
+        }:
+            raise _Problem(f"{name}: {late} is no outcome that says no answer")
         return {
             "scope": self.scope,
             "credential": credential,
+            "deadline": deadline,
+            "late": late,
             "rows": rows,
             "queries": list(self.queried),
             "found": found,
             "missing": missing,
             "fields": fields,
         }
+
+    def _deadline(
+        self, raw: Any, name: str, more: Collection[str] = ()
+    ) -> tuple[tuple[str, int] | None, str | None]:
+        """The parameter that says how long the call may take, and how much of that is kept back."""
+        if raw is None:
+            return None, None
+        needed = {"parameter", "reserve_ms"}
+        spec = _keys(raw, f"{name}.deadline", needed | set(more), needed)
+        parameter = self._parameters().get(spec["parameter"])
+        if (
+            parameter is None
+            or parameter["sort"] != "int"
+            or parameter["optional"]
+            or parameter["nullable"]
+        ):
+            raise _Problem(f"{name}: the deadline names no int that is always there")
+        if type(spec["reserve_ms"]) is not int or spec["reserve_ms"] < 1:
+            raise _Problem(f"{name}: reserve_ms is no positive number of milliseconds")
+        return (spec["parameter"], spec["reserve_ms"]), spec.get("late")
 
     # -- a commit --------------------------------------------------------------
 
@@ -856,6 +986,13 @@ class _Lowering:
             "raises",
             "raises_when_changed",
             "in_shared_scope",
+            "identity_space",
+            "identity_says",
+            "not_committed",
+            "refused",
+            "interrupted",
+            "deadline",
+            "answer",
         }
         raw = _keys(raw or {}, name, allowed)
         self.begin(operation, raw)
@@ -866,14 +1003,13 @@ class _Lowering:
         if len(identities) != 1:
             raise _Problem(f"{name}: a commit has one identity")
         outcomes = {}
-        for kind in ("committed", "already_applied", "not_committed", "unknown"):
+        for kind in ("committed", "already_applied", "unknown"):
             found = self._by_class(operation, kind)
             if len(found) != 1:
                 raise _Problem(f"{name}: one outcome of class {kind} is needed")
             outcomes[kind] = found[0]
-        for kind in ("committed", "not_committed"):
-            if any(not f["optional"] for f in outcomes[kind]["fields"]):
-                raise _Problem(f"{name}: {kind} has a field no declaration gives")
+        if any(not f["optional"] for f in outcomes["committed"]["fields"]):
+            raise _Problem(f"{name}: committed has a field no declaration gives")
         rows = {
             a: self.row(a, r, f"{name}.rows.{a}")
             for a, r in (raw.get("rows") or {}).items()
@@ -970,14 +1106,10 @@ class _Lowering:
         if in_shared and not isinstance(self.shared, str):
             raise _Problem(f"{name}: no shared_scope is declared")
         repeated = outcomes["already_applied"]
-        answer = {}
-        for f in repeated["fields"]:
-            answer[f["name"]] = self._on_written(
-                {"written": [self.receipt, f["name"]]},
-                f"{name}.{repeated['outcome']}",
-            ).code
+        answer = self._answer(repeated, raw.get("answer") or {}, name)
+        refusals = self._refusals(operation, raw, list(rows), compared, name)
+        space = raw.get("identity_space", name)
         return {
-            "operation": name,
             "scope": self.scope,
             "in_shared_scope": in_shared,
             # A function of the product can read every row its scope may see.
@@ -995,8 +1127,255 @@ class _Lowering:
             "answer": answer,
             "committed": outcomes["committed"]["outcome"],
             "already_applied": repeated["outcome"],
-            "not_committed": outcomes["not_committed"]["outcome"],
+            "identity_space": space,
+            **refusals,
         }
+
+    def _answer(
+        self, outcome: Mapping[str, Any], stated: Any, name: str
+    ) -> dict[str, tuple[Any, ...]]:
+        """What a repeat is answered: of the receipt this commit writes, or as the declaration says."""
+        where = f"{name}.{outcome['outcome']}"
+        slots = {f["name"]: f for f in outcome["fields"]}
+        stated = _keys(stated, f"{name}.answer", set(slots))
+        answer = {}
+        for slot, spec in slots.items():
+            if slot not in stated:
+                answer[slot] = self._on_written(
+                    {"written": [self.receipt, slot]}, where
+                ).code
+                continue
+            value = self.expression(stated[slot], f"{where}.{slot}")
+            if not _agree(value.sort, spec["sort"]) or (
+                value.absent and not spec["optional"]
+            ):
+                raise _Problem(f"{where}.{slot}: its value does not fit it")
+            answer[slot] = value.code
+        return answer
+
+    def _refusals(
+        self,
+        operation: Mapping[str, Any],
+        raw: Mapping[str, Any],
+        rows: Sequence[str],
+        compared: Sequence[Mapping[str, Any]],
+        name: str,
+    ) -> dict[str, Any]:
+        """Which outcome each reason for writing nothing has, and which of them are kept."""
+        possible = {o["outcome"]: o for o in self._by_class(operation, "not_committed")}
+        default = raw.get(
+            "not_committed", next(iter(possible)) if len(possible) == 1 else None
+        )
+        if default is None:
+            raise _Problem(
+                f"{name}: not_committed says which of {sorted(possible)} is the answer where no other is"
+            )
+        interrupted = raw.get("interrupted")
+        said, otherwise = self._said(raw.get("identity_says"), name)
+        if raw.get("identity_space") is not None and said is None:
+            raise _Problem(
+                f"{name}: an identity that counts for several operations says what a repeat says again"
+            )
+        deadline, _ = self._deadline(raw.get("deadline"), name)
+        if deadline is not None and interrupted is None:
+            raise _Problem(
+                f"{name}: a deadline needs interrupted, the answer of a call that ran out of time"
+            )
+        for outcome in filter(None, (default, interrupted, otherwise)):
+            if outcome not in possible or any(
+                not f["optional"] for f in possible[outcome]["fields"]
+            ):
+                raise _Problem(
+                    f"{name}: {outcome} is no outcome of class not_committed without a field it needs"
+                )
+        refused: dict[str, tuple[Any, ...]] = {}
+        conditions = {p["name"] for p in compared}
+        for index, entry in enumerate(raw.get("refused") or []):
+            where = f"{name}.refused[{index}]"
+            spec = _keys(
+                entry,
+                where,
+                {"row", "condition", "outcome", "kept", "fields"},
+                {"outcome"},
+            )
+            kind = "row" if "row" in spec else "condition"
+            cause = spec.get(kind)
+            if ("row" in spec) == ("condition" in spec) or cause not in (
+                [a for a in rows if self.rows.get(a, ("", False))[1]]
+                if kind == "row"
+                else conditions
+            ):
+                raise _Problem(f"{where}: names one needed row or one condition")
+            if spec["outcome"] not in possible:
+                raise _Problem(
+                    f"{where}: {spec['outcome']} is no outcome of class not_committed"
+                )
+            if f"{kind}:{cause}" in refused:
+                raise _Problem(f"{where}: {cause} has an outcome already")
+            # A row that is not there ends the loading, so only the rows before it have been read.
+            read = self.rows
+            if kind == "row":
+                self.rows = {a: read[a] for a in rows[: rows.index(cause)] if a in read}
+            try:
+                stated = self._answer_of(possible[spec["outcome"]], spec, where)
+            finally:
+                self.rows = read
+            refused[f"{kind}:{cause}"] = (
+                spec["outcome"],
+                spec.get("kept", False) is True,
+                stated,
+            )
+        answered = {default, interrupted, otherwise, *(r[0] for r in refused.values())}
+        answered |= self.kept_in[raw.get("identity_space", name)]
+        if idle := sorted(set(possible) - answered):
+            raise _Problem(f"{name}: nothing answers {idle}")
+        return {
+            "not_committed": default,
+            "interrupted": interrupted,
+            "content": said,
+            "said_otherwise": otherwise,
+            "refused": refused,
+            "deadline": deadline,
+        }
+
+    def _answer_of(
+        self, outcome: Mapping[str, Any], spec: Mapping[str, Any], where: str
+    ) -> dict[str, tuple[Any, ...]]:
+        slots = {f["name"]: f for f in outcome["fields"]}
+        stated = _keys(spec.get("fields") or {}, f"{where}.fields", set(slots))
+        fields = {}
+        for slot, form in slots.items():
+            if slot not in stated:
+                if form["optional"]:
+                    continue
+                raise _Problem(f"{where}.{slot}: nothing says where it comes from")
+            value = self.expression(stated[slot], f"{where}.{slot}")
+            if not _agree(value.sort, form["sort"]):
+                raise _Problem(
+                    f"{where}.{slot}: is {form['sort']}, and its value is {value.sort}"
+                )
+            if value.absent and value.sort is not None and not form["optional"]:
+                raise _Problem(
+                    f"{where}.{slot}: is needed, and its value can be absent"
+                )
+            if _reads(value.code, ("query",)):
+                raise _Problem(
+                    f"{where}.{slot}: no function of the product is asked before a refusal"
+                )
+            fields[slot] = value.code
+        return fields
+
+    def _said(
+        self, raw: Any, name: str
+    ) -> tuple[dict[str, tuple[Any, str]] | None, str | None]:
+        """What a repeat of the identity has to say again, and the answer when it says something else."""
+        if raw is None:
+            return None, None
+        spec = _keys(
+            raw,
+            f"{name}.identity_says",
+            {"values", "otherwise"},
+            {"values", "otherwise"},
+        )
+        if not isinstance(spec["values"], Mapping) or not spec["values"]:
+            raise _Problem(f"{name}: identity_says names no value")
+        values = {}
+        for column, of in spec["values"].items():
+            where = f"{name}.identity_says.{column}"
+            if not _NAME.fullmatch(str(column)):
+                raise _Problem(f"{where}: is not a column name")
+            value = self.expression(of, where)
+            if value.sort in (None, "opaque"):
+                raise _Problem(
+                    f"{where}: is compared, so it is a value of one sort, such as a digest"
+                )
+            if not _reads(value.code, ("parameter",), ("const",)) or _reads(
+                value.code, ("row",), ("exists",), ("query",), ("clock",), ("setting",)
+            ):
+                raise _Problem(f"{where}: is not what the caller said")
+            values[str(column)] = (value.code, value.sort)
+        return values, str(spec["otherwise"])
+
+    # -- identities that several operations share ------------------------------
+
+    def declare_receipts(self, mapped: Mapping[str, Any]) -> None:
+        """What the receipts of each identity space hold. Runs before any operation is lowered."""
+        self.receipt_columns: dict[str, tuple[list[str], list[str]]] = {}
+        self.identity_parts: dict[str, int] = {}
+        self.kept_in: dict[str, set[str]] = {}
+        members: dict[str, list[str]] = {}
+        for name, operation in self.operations.items():
+            raw = mapped[name]
+            if operation["class"] != "commit" or not isinstance(raw, Mapping):
+                continue
+            space = str(raw.get("identity_space", name))
+            if space != name and (
+                not _NAME.fullmatch(space) or space in self.operations
+            ):
+                raise _Problem(f"{name}: {space} is not the name of an identity space")
+            members.setdefault(space, []).append(name)
+        for space, names in members.items():
+            held = [self._receipt_of(name, mapped[name]) for name in names]
+            if any(h != held[0] for h in held):
+                raise _Problem(
+                    f"{names}: one identity counts for them, so what is said and the answer to a repeat "
+                    "have to be the same"
+                )
+            said, answer, parts = held[0]
+            self.kept_in[space] = self._kept_refusals(names, mapped)
+            if said:
+                if both := sorted(set(said) & set(answer)):
+                    raise _Problem(f"{space}: {both} is said and answered")
+                self.receipts[space] = {**said, **answer}
+                self.receipt_columns[space] = (list(said), list(answer))
+                self.identity_parts[space] = parts
+
+    def _receipt_of(
+        self, name: str, raw: Mapping[str, Any]
+    ) -> tuple[dict[str, str], dict[str, str], int]:
+        operation = self.operations[name]
+        self.begin(operation, raw)
+        said, _ = self._said(raw.get("identity_says"), name)
+        return (
+            {column: sort for column, (_, sort) in (said or {}).items()},
+            {
+                f["name"]: f["sort"]
+                for o in self._by_class(operation, "already_applied")
+                for f in o["fields"]
+            },
+            1 + len(raw.get("identity_within") or []),
+        )
+
+    def _kept_refusals(
+        self, names: Sequence[str], mapped: Mapping[str, Any]
+    ) -> set[str]:
+        """The refusals a receipt of these operations can hold. Each of them can be asked to repeat one."""
+        kept = {
+            str(e.get("outcome"))
+            for name in names
+            for e in mapped[name].get("refused") or []
+            if isinstance(e, Mapping) and e.get("kept") is True
+        }
+        for outcome in sorted(kept):
+            forms = [
+                [
+                    o["fields"]
+                    for o in self._by_class(self.operations[n], "not_committed")
+                    if o["outcome"] == outcome
+                ]
+                for n in names
+            ]
+            if any(form != forms[0] or not form for form in forms):
+                raise _Problem(
+                    f"{names}: {outcome} is kept under an identity that counts for them, so each of them "
+                    "has this outcome, with the same fields"
+                )
+        return kept
+
+    @property
+    def receipts_say_more(self) -> bool:
+        """Whether a receipt holds more than the answer. Only then does the schema of the store have a place."""
+        return bool(self.receipts) or any(self.kept_in.values())
 
     # -- the schema ------------------------------------------------------------
 
@@ -1012,6 +1391,7 @@ class _Lowering:
                     "operation text NOT NULL",
                     "identity text NOT NULL",
                     "answer json NOT NULL",
+                    *(["said text", "refused text"] if self.receipts_say_more else []),
                     "PRIMARY KEY (scope, operation, identity)",
                 ],
                 False,
@@ -1291,6 +1671,7 @@ def _record_store(
     }
     if any(p.parent != path.parent for p, _ in functions.values()):
         raise _Problem("functions: a function stands beside the generated module")
+    lowering.declare_receipts(mapped)
     plans: dict[str, dict[str, Any]] = {}
     owned: dict[str, list[str]] = {}
     for name, operation in operations.items():
@@ -1378,6 +1759,11 @@ def _record_store(
                         else []
                     ),
                     *([_assign("SHARED_SCOPE", shared)] if shared is not None else []),
+                    *(
+                        [_assign("RECEIPTS_SAY_MORE", True)]
+                        if lowering.receipts_say_more
+                        else []
+                    ),
                     *(_store_method(o) for o in operations.values()),
                 ],
                 decorator_list=[],
@@ -1403,7 +1789,10 @@ def _record_store(
         "database_schema_digest": digest,
         "requires": requires,
         **(
-            {"commit_identity": _IDENTITY_RULE}
+            {
+                "commit_identity": _IDENTITY_RULE
+                + (_IDENTITY_SAYS if lowering.receipts else "")
+            }
             if any(o["class"] == "commit" for o in operations.values())
             else {}
         ),
@@ -1430,9 +1819,39 @@ def _record_store(
                     if o["class"] == "commit"
                     else {}
                 ),
+                **_what_a_commit_adds(plans[n], n),
             }
             for n, o in operations.items()
         },
+    }
+
+
+def _what_a_commit_adds(plan: Mapping[str, Any], name: str) -> dict[str, Any]:
+    """For the manifest: what of an operation goes beyond the plain commit protocol. Empty for most."""
+    kept = sorted({r[0] for r in (plan.get("refused") or {}).values() if r[1]})
+    space = plan.get("identity_space", name)
+    return {
+        **(
+            {
+                "identity_says": {
+                    "values": sorted(plan["content"]),
+                    "otherwise": plan["said_otherwise"],
+                }
+            }
+            if plan.get("content")
+            else {}
+        ),
+        **({"identity_space": space} if space != name else {}),
+        **({"kept_refusals": kept} if kept else {}),
+        **(
+            {
+                "deadline": dict(
+                    zip(("parameter", "reserve_ms"), plan["deadline"], strict=True)
+                )
+            }
+            if plan["deadline"]
+            else {}
+        ),
     }
 
 

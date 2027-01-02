@@ -96,3 +96,10 @@ Everything above is in a released version. What follows belongs to the section o
 - **`node-build --stage-store DIR`** records the node, and `birth-closure --stage-store DIR` takes it in place of Stages 14 and 15
   (`docs/adr/0043`, amendment of 2027-01-01). Without the option nothing changes. A declaration with a date without quotes can be
   recorded now, for a package too.
+- **Generated stores: run `port-realize` again.** The runtime module has other bytes (`docs/adr/0048`). The database schema and its digest
+  do not change unless a store declares something new, so a store that holds data still starts.
+  - After a connection lost during COMMIT the server is asked what became of the transaction. A commit that took effect is answered as
+    such now; before, it was `unknown`. One nobody can answer for is `unknown` as before.
+  - New in the declaration, and each optional: `identity_says`, `identity_space`, `not_committed`, `refused`, `interrupted`, `deadline`,
+    `answer`, a row that is a receipt, and `null_is_absent`.
+  - **Accepted now:** a commit with several outcomes of class `not_committed`, and two behaviors that read different fields of one answer.

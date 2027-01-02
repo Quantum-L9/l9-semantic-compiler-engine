@@ -6,9 +6,12 @@ comes from. This module states no product rule. It keeps the commit protocol of 
 * a commit runs in one transaction that holds the lock of its scope, so the commits of a scope happen one
   after another and every condition is compared with what is stored when the writes are applied. A commit
   that reads the rows every scope shares also keeps those from changing until it ends;
-* its identity is looked up first. A repeat writes nothing and returns the kept answer;
+* its identity is looked up first. A repeat writes nothing and returns the kept answer. Where the operation
+  says what a repeat has to say again, an identity that comes with something else is refused;
 * it answers "not committed" only when the transaction was rolled back. When the connection is lost while
-  it commits, the error leaves this module, and the caller must treat the call as unanswered;
+  it commits, the server is asked what became of that one transaction. When it cannot say so in time, the
+  error leaves this module, and the caller must treat the call as unanswered. Nothing is written twice;
+* a refusal that is kept writes its receipt and nothing else. A repeat gets it again, whatever changed;
 * a read sees one moment of the database, and the one clock is the database's.
 
 Every statement runs under row security for the scope of its call. Needs psycopg and psycopg_pool. Do not
@@ -28,7 +31,7 @@ from weakref import WeakValueDictionary
 import psycopg
 from psycopg.conninfo import conninfo_to_dict
 from psycopg.rows import dict_row
-from psycopg_pool import AsyncConnectionPool
+from psycopg_pool import AsyncConnectionPool, PoolTimeout
 
 Answer = tuple[str, dict[str, Any]]
 
@@ -46,6 +49,13 @@ _ROLLED_BACK = (
     psycopg.errors.DeadlockDetected,
     psycopg.errors.SerializationFailure,
 )
+# Of those, the ones that say nothing of what was asked: the same call can succeed later.
+_INTERRUPTED = (
+    psycopg.errors.LockNotAvailable,
+    psycopg.errors.QueryCanceled,
+    psycopg.errors.DeadlockDetected,
+    psycopg.errors.SerializationFailure,
+)
 
 
 class StoreNotReady(RuntimeError):
@@ -54,6 +64,43 @@ class StoreNotReady(RuntimeError):
 
 class _NotCommitted(Exception):
     """Rolls the transaction back and answers that nothing was written."""
+
+    def __init__(self, outcome: str | None = None, fields: dict[str, Any] | None = None) -> None:
+        super().__init__(outcome)
+        self.outcome = outcome
+        self.fields = fields or {}
+
+
+class _Limits:
+    """The moments at which one call stops working, stops waiting for its COMMIT, and stops asking about it.
+
+    Without a deadline of its own a call has the limits of its connection, and as long again to ask.
+    """
+
+    def __init__(self, timeout_seconds: int, deadline: Any, parameters: Mapping[str, Any]) -> None:
+        self.begun = asyncio.get_running_loop().time()
+        self.work: float | None = None
+        self.commit: float | None = None
+        self.ask: float | None = None
+        self.timeout = timeout_seconds
+        if deadline is not None:
+            parameter, reserve = deadline
+            end = self.begun + parameters[parameter] / 1000
+            self.work = end - reserve / 1000
+            self.commit = end - reserve / 2000
+            self.ask = end - reserve / 6000
+
+    def asking(self) -> float:
+        return asyncio.get_running_loop().time() + self.timeout if self.ask is None else self.ask
+
+
+class _Attempt:
+    """One transaction of a commit: its number, and what it answers if it took effect."""
+
+    def __init__(self) -> None:
+        self.number = ""
+        self.answer: Answer | None = None  # set when the next thing sent is COMMIT
+        self.repeated = False  # the answer was kept before this call, which wrote nothing
 
 
 class Database:
@@ -92,7 +139,7 @@ class Database:
                 "options": " ".join(f"-c {k}={v}" for k, v in options.items()),
             },
         )
-        self._timeout = timeout_seconds
+        self._timeout = self.timeout_seconds = timeout_seconds
         self._expected: dict[str, str] = {}
         self._turns: WeakValueDictionary[tuple[str, str], asyncio.Lock] = WeakValueDictionary()
 
@@ -145,6 +192,29 @@ class Database:
             yield
         finally:
             turn.release()
+
+    async def outcome(self, number: str, until: float) -> str | None:
+        """What became of a transaction whose COMMIT got no answer: committed, aborted, or None.
+
+        The server keeps it by the number of the transaction. Nothing is sent again. None says that it could
+        not be asked in time, or is still at it.
+        """
+        try:
+            async with asyncio.timeout_at(until):
+                while True:
+                    try:
+                        async with self._pool.connection() as connection:
+                            cursor = await connection.execute(
+                                "SELECT pg_xact_status(%s::xid8) AS status", [number]
+                            )
+                            status = (await cursor.fetchone())["status"]
+                    except (psycopg.OperationalError, PoolTimeout):
+                        status = "in progress"  # the server may be back before the time is up
+                    if status != "in progress":
+                        return status if status in ("committed", "aborted") else None
+                    await asyncio.sleep(0.025)
+        except (TimeoutError, psycopg.Error):
+            return None
 
     @asynccontextmanager
     async def transaction(self, scope: str, first: str) -> AsyncIterator[Transaction]:
@@ -281,6 +351,10 @@ class _Call:
     def _parameter(self, name: str, *path: str) -> Any:
         return _member(self.parameters.get(name, _ABSENT), path)
 
+    def _identity(self, *parts: Sequence[Any]) -> Any:
+        values = [self.value(part) for part in parts]
+        return json.dumps(values) if _known(*values) else _ABSENT
+
     def _written(self, record: str, *path: str) -> Any:
         return _member(self.written[record], path)
 
@@ -374,6 +448,8 @@ class Store:
     DIGEST = ""
     SETTINGS: Mapping[str, Any] = {}
     SHARED_SCOPE: str | None = None
+    # Whether a receipt also holds what its call said, and the refusal it kept.
+    RECEIPTS_SAY_MORE = False
 
     def __init__(
         self,
@@ -393,8 +469,8 @@ class Store:
         self._credentials = credentials
         database.expect(self.SCHEMA, self.DIGEST)
 
-    async def _load(self, tx: Transaction, call: _Call, rows: Sequence[Any]) -> bool:
-        """Read the rows an operation names, in order. False when one it needs is not there."""
+    async def _load(self, tx: Transaction, call: _Call, rows: Sequence[Any]) -> str | None:
+        """Read the rows an operation names, in order. The first one it needs and that is not there, or None."""
         for alias, statement, keys, needed, absent in rows:
             call.absent[alias] = absent
             try:
@@ -404,8 +480,8 @@ class Store:
             row = None if None in values else await tx.fetch_one(statement, values)
             call.rows[alias] = row
             if row is None and needed:
-                return False
-        return True
+                return str(alias)
+        return None
 
     async def _ask(self, tx: Transaction, call: _Call, queries: Mapping[str, Any]) -> None:
         """The answers of the product's functions. They get copies, so their answer is all they can change."""
@@ -417,6 +493,16 @@ class Store:
                 call.answers[name] = await function(reader, *copy.deepcopy(given))
 
     async def _read(self, plan: Mapping[str, Any], parameters: Mapping[str, Any]) -> Answer:
+        limits = _Limits(0, plan["deadline"], parameters)
+        try:
+            async with asyncio.timeout_at(limits.work):
+                return await self._answer(plan, parameters)
+        except TimeoutError:
+            if plan["late"] is None:
+                raise
+            return plan["late"], {}
+
+    async def _answer(self, plan: Mapping[str, Any], parameters: Mapping[str, Any]) -> Answer:
         call = _Call(self, parameters)
         if plan["credential"] is not None:
             presented, refused = plan["credential"]
@@ -430,7 +516,7 @@ class Store:
         ) as tx:
             await tx.read_clock()
             call.now = tx.now
-            if not await self._load(tx, call, plan["rows"]):
+            if await self._load(tx, call, plan["rows"]) is not None:
                 return plan["missing"], {}
             await self._ask(tx, call, plan["queries"])
             fields = {name: call.value(of) for name, of in plan["fields"].items()}
@@ -441,24 +527,96 @@ class Store:
     ) -> Answer:
         call = _Call(self, parameters)
         call.written = dict(writes)
-        scope = parameters[plan["scope"]]
+        attempt = _Attempt()
+        limits = _Limits(self._database.timeout_seconds, plan["deadline"], parameters)
         try:
-            _stored(scope, "string")
-            if scope == self.SHARED_SCOPE and not plan["in_shared_scope"]:
-                raise _NotCommitted
-            identity = json.dumps([call.value(of) for of in plan["identity"]])
-            async with (
-                self._database.turn(self.SCHEMA, scope),
-                self._database.transaction(
-                    scope, "SET TRANSACTION ISOLATION LEVEL READ COMMITTED"
-                ) as tx,
-            ):
-                try:
-                    return await self._apply(tx, call, plan, scope, identity)
-                except _ROLLED_BACK as exc:
-                    raise _NotCommitted from exc
-        except _NotCommitted:
-            return plan["not_committed"], {}
+            return await self._transact(call, plan, attempt, limits)
+        except _NotCommitted as refused:
+            return refused.outcome or plan["not_committed"], refused.fields
+        except (psycopg.Error, PoolTimeout, TimeoutError, OSError):
+            # Without an answer COMMIT was never sent, so the server rolled back, or will.
+            outcome: str | None = "aborted"
+            if attempt.answer is not None:
+                if attempt.repeated:
+                    return attempt.answer
+                outcome = await self._database.outcome(attempt.number, limits.asking())
+                if outcome == "committed":
+                    return attempt.answer
+            if outcome == "aborted" and plan["interrupted"] is not None:
+                return plan["interrupted"], {}
+            raise
+
+    async def _transact(
+        self, call: _Call, plan: Mapping[str, Any], attempt: _Attempt, limits: _Limits
+    ) -> Answer:
+        scope = call.parameters[plan["scope"]]
+        _stored(scope, "string")
+        if scope == self.SHARED_SCOPE and not plan["in_shared_scope"]:
+            raise _NotCommitted
+        identity = json.dumps([call.value(of) for of in plan["identity"]])
+        async with (
+            asyncio.timeout_at(limits.work) as limit,
+            self._database.turn(self.SCHEMA, scope),
+            self._database.transaction(
+                scope, "SET TRANSACTION ISOLATION LEVEL READ COMMITTED"
+            ) as tx,
+        ):
+            try:
+                answer = await self._apply(tx, call, plan, scope, identity, attempt)
+            except _ROLLED_BACK as exc:
+                later = plan["interrupted"] if isinstance(exc, _INTERRUPTED) else None
+                raise _NotCommitted(later) from exc
+            attempt.answer = answer
+            limit.reschedule(limits.commit)
+        return answer
+
+    def _said(self, call: _Call, plan: Mapping[str, Any]) -> str | None:
+        """What a repeat of this call has to say again, or None where nobody asks."""
+        if plan["content"] is None:
+            return None
+        values = {name: call.value(of) for name, (of, _) in plan["content"].items()}
+        return json.dumps(
+            {
+                name: _stored(value, plan["content"][name][1])
+                for name, value in values.items()
+                if value is not _ABSENT
+            },
+            sort_keys=True,
+        )
+
+    async def _refuse(
+        self,
+        tx: Transaction,
+        call: _Call,
+        plan: Mapping[str, Any],
+        cause: str,
+        key: Sequence[str],
+        said: str | None,
+    ) -> Answer:
+        """Answer that *cause* refuses the commit. A refusal that is kept is all this transaction writes."""
+        if cause not in plan["refused"]:
+            raise _NotCommitted
+        outcome, kept, stated = plan["refused"][cause]
+        values = {name: call.value(of) for name, of in stated.items()}
+        fields = {name: value for name, value in values.items() if value is not _ABSENT}
+        if not kept:
+            raise _NotCommitted(outcome, fields)
+        await self._keep(tx, key, fields, said, outcome)
+        return outcome, fields
+
+    async def _keep(
+        self,
+        tx: Transaction,
+        key: Sequence[str],
+        answer: Mapping[str, Any],
+        said: str | None,
+        refused: str | None,
+    ) -> None:
+        more = [said, refused] if self.RECEIPTS_SAY_MORE else []
+        await tx.execute(
+            f'INSERT INTO "{self.SCHEMA}".l9_receipt VALUES ({", ".join(["%s"] * (4 + len(more)))})',
+            [*key, _stored(answer, "opaque"), *more],
+        )
 
     async def _apply(
         self,
@@ -467,6 +625,7 @@ class Store:
         plan: Mapping[str, Any],
         scope: str,
         identity: str,
+        attempt: _Attempt,
     ) -> Answer:
         if scope == self.SHARED_SCOPE:
             # Long enough for the server to end a silent session that holds a lock on it.
@@ -478,10 +637,13 @@ class Store:
             f'INSERT INTO "{self.SCHEMA}".l9_scope VALUES (%s) ON CONFLICT DO NOTHING',
             [scope],
         )
-        await tx.fetch(
-            f'SELECT 1 FROM "{self.SCHEMA}".l9_scope WHERE scope = %s FOR UPDATE',
+        # The number of this transaction, by which the server says later what became of it.
+        own = await tx.fetch_one(
+            f'SELECT pg_current_xact_id()::text AS number FROM "{self.SCHEMA}".l9_scope'
+            " WHERE scope = %s FOR UPDATE",
             [scope],
         )
+        attempt.number = own["number"] if own else ""
         # After the lock of the own scope, so that a commit that only waits for its turn holds up nobody.
         if scope == self.SHARED_SCOPE or plan["reads_shared"]:
             how = "" if scope == self.SHARED_SCOPE else "_shared"
@@ -489,22 +651,28 @@ class Store:
                 f"SELECT pg_advisory_xact_lock{how}(hashtextextended(%s, 0))",
                 [f"{self.SCHEMA}.{self.SHARED_SCOPE}"],
             )
-        key = [scope, plan["operation"], identity]
+        key = [scope, plan["identity_space"], identity]
+        more = ", said, refused" if self.RECEIPTS_SAY_MORE else ""
         kept = await tx.fetch_one(
-            f'SELECT answer FROM "{self.SCHEMA}".l9_receipt'
+            f'SELECT answer{more} FROM "{self.SCHEMA}".l9_receipt'
             " WHERE scope = %s AND operation = %s AND identity = %s",
             key,
         )
+        said = self._said(call, plan)
         if kept is not None:
-            return plan["already_applied"], kept["answer"]
+            if said is not None and kept["said"] != said:
+                raise _NotCommitted(plan["said_otherwise"])
+            attempt.repeated = True
+            return kept.get("refused") or plan["already_applied"], kept["answer"]
         await tx.read_clock()
         call.now = tx.now
-        if not await self._load(tx, call, plan["rows"]):
-            raise _NotCommitted
+        missing = await self._load(tx, call, plan["rows"])
+        if missing is not None:
+            return await self._refuse(tx, call, plan, f"row:{missing}", key, said)
         for parameter, of in plan["conditions"]:
             stored, expected = call.value(of), call.parameters.get(parameter, _ABSENT)
             if _known(stored) != _known(expected) or (_known(stored) and stored != expected):
-                raise _NotCommitted
+                return await self._refuse(tx, call, plan, f"condition:{parameter}", key, said)
         await self._ask(tx, call, plan["queries"])
         before = dict(call.rows)
         changed = False
@@ -525,8 +693,5 @@ class Store:
                 await tx.execute(statement, [scope])
         answer = {name: call.value(of) for name, of in plan["answer"].items()}
         answer = {name: value for name, value in answer.items() if value is not _ABSENT}
-        await tx.execute(
-            f'INSERT INTO "{self.SCHEMA}".l9_receipt VALUES (%s, %s, %s, %s)',
-            [*key, _stored(answer, "opaque")],
-        )
+        await self._keep(tx, key, answer, said, None)
         return plan["committed"], {}

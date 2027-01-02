@@ -137,6 +137,11 @@ Source: the reverse realization audit of 2027-01-01, finding G1.
 
 Evidence: `tests/test_generated_behavior_node.py`.
 
+## Amendment 2027-01-01, second
+
+[ADR-0048](0048-what-a-store-can-promise-about-one-identity.md) changes point 5: a connection lost while it commits no longer always
+raises, and a repeat can be held to what its call said.
+
 ## Consequences
 
 - The generated store needs `psycopg[binary,pool]`, and sign-in `PyJWT>=2.12` and `cryptography`. The product

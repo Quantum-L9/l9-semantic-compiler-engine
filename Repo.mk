@@ -125,6 +125,8 @@ REPO_TEST_SLOW += tests/test_http_service_package.py
 REPO_TEST_SLOW += tests/test_local_call_module_closure.py
 # External runtime: a synthetic service with declared adapters on a real PostgreSQL (L9_STORE_PYTHON, L9_POSTGRES_BIN); skips without them, 25 s when provisioned. The declarations themselves are in tests/test_port_realization.py.
 REPO_TEST_SLOW += tests/test_port_realization_postgres.py
+# External runtime: two contracts of the Foundation on a generated store, on a real PostgreSQL (L9_STORE_PYTHON, L9_POSTGRES_BIN); skips without them, 15 s when provisioned. The declarations themselves are in tests/test_slot_store.py.
+REPO_TEST_SLOW += tests/test_slot_store_postgres.py
 # Expense, 2.1 s: two conformance closures of a synthetic service. The emitters themselves are in tests/test_node_deploy.py.
 REPO_TEST_SLOW += tests/test_service_deploy.py
 # Expense, 3.5 s: the same service with an adapter generated from a composition, against a second synthetic package.
@@ -357,6 +359,7 @@ repo-test-fast: ## Run the bounded pull-request test selection
 		tests/test_phase_f2_declaration_claims.py \
 		tests/test_port_obligation_ir_conformance.py \
 		tests/test_port_realization.py \
+		tests/test_slot_store.py \
 		tests/test_port_substitution.py \
 		tests/test_post_build_conformance_gates.py \
 		tests/test_product_authored_source.py \
