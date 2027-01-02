@@ -1,0 +1,676 @@
+schema: l9.behavior-contract/v1
+contract:
+  ref: urn:l9:state:behavior:state.history:1.0
+  owner: l9-state
+  status: candidate
+  statement: Read the retained events of one object after a revision. A gap in what is retained is said, never skipped.
+  source:
+    artifact: contracts/STATE_OPERATION_SEMANTICS.yaml
+    locator: state.history
+    revision: scratch-witness
+operation:
+  kind: interface_action
+  ref: state.history
+  request_contract_ref: urn:l9:state:StateHistoryRequest:1.0
+  result_contract_ref: urn:l9:state:StateHistoryPage:1.0
+  problem_contract_ref: urn:l9:state:StateProblem:1.0
+enums:
+- id: cursor_verdict
+  values:
+  - VALID
+  - CURSOR_INVALID
+  - CURSOR_SCOPE_MISMATCH
+inputs:
+- name: tenant
+  from: context
+  path:
+  - tenant_ref
+  sort: string
+  optional: false
+  nullable: false
+- name: principal
+  from: context
+  path:
+  - principal_ref
+  sort: string
+  optional: false
+  nullable: false
+- name: budget_ms
+  from: context
+  path:
+  - budget_ms
+  sort: int
+  optional: false
+  nullable: false
+- name: contract_version
+  from: request
+  path:
+  - contract_version
+  sort: string
+  optional: false
+  nullable: false
+- name: object_id
+  from: request
+  path:
+  - object_id
+  sort: string
+  optional: false
+  nullable: false
+- name: scope_ref
+  from: request
+  path:
+  - scope_ref
+  sort: string
+  optional: false
+  nullable: false
+- name: limit
+  from: request
+  path:
+  - limit
+  sort: int
+  optional: false
+  nullable: false
+- name: cursor
+  from: request
+  path:
+  - cursor
+  sort: string
+  optional: true
+  nullable: false
+ports:
+- port_ref: urn:l9:state:port:ScopeDecisions:1.0
+  operations:
+  - operation: decide
+    class: read
+    parameters:
+    - name: tenant
+      sort: string
+      optional: false
+      nullable: false
+      role: value
+    - name: principal
+      sort: string
+      optional: false
+      nullable: false
+      role: value
+    - name: scope_ref
+      sort: string
+      optional: false
+      nullable: false
+      role: value
+    - name: action
+      sort: string
+      optional: false
+      nullable: false
+      role: value
+    outcomes:
+    - outcome: decided
+      class: returned
+      fields:
+      - name: allowed
+        sort: bool
+        optional: false
+        nullable: false
+      - name: authorization_ref
+        sort: string
+        optional: false
+        nullable: false
+    - &id001
+      outcome: storage_unavailable
+      class: unavailable
+      fields: []
+    - &id002
+      outcome: deadline_exceeded
+      class: unavailable
+      fields: []
+    - &id003
+      outcome: outcome_unknown
+      class: unavailable
+      fields: []
+- port_ref: urn:l9:state:port:Records:1.0
+  operations:
+  - operation: read_history
+    class: read
+    parameters:
+    - name: tenant
+      sort: string
+      optional: false
+      nullable: false
+      role: value
+    - name: scope_ref
+      sort: string
+      optional: false
+      nullable: false
+      role: value
+    - name: object_id
+      sort: string
+      optional: false
+      nullable: false
+      role: value
+    - name: after_revision
+      sort: int
+      optional: false
+      nullable: false
+      role: value
+    - name: limit
+      sort: int
+      optional: false
+      nullable: false
+      role: value
+    - name: budget_ms
+      sort: int
+      optional: false
+      nullable: false
+      role: value
+    outcomes:
+    - outcome: looked_up
+      class: returned
+      fields:
+      - name: events
+        sort: opaque
+        optional: true
+        nullable: false
+      - name: last_revision
+        sort: int
+        optional: true
+        nullable: false
+      - name: oldest_available_revision
+        sort: int
+        optional: true
+        nullable: false
+      - name: latest_revision
+        sort: int
+        optional: true
+        nullable: false
+    - *id001
+    - *id002
+    - *id003
+- port_ref: urn:l9:state:port:Cursors:1.0
+  operations:
+  - operation: open_history_cursor
+    class: read
+    parameters:
+    - name: tenant
+      sort: string
+      optional: false
+      nullable: false
+      role: value
+    - name: scope_ref
+      sort: string
+      optional: false
+      nullable: false
+      role: value
+    - name: cursor
+      sort: string
+      optional: true
+      nullable: false
+      role: value
+    - name: object_id
+      sort: string
+      optional: false
+      nullable: false
+      role: value
+    outcomes:
+    - outcome: opened
+      class: returned
+      fields:
+      - name: verdict
+        sort: cursor_verdict
+        optional: false
+        nullable: false
+      - name: position
+        sort: int
+        optional: true
+        nullable: false
+    - outcome: not_opened
+      class: unavailable
+      fields: []
+  - operation: seal_history_cursor
+    class: read
+    parameters:
+    - name: tenant
+      sort: string
+      optional: false
+      nullable: false
+      role: value
+    - name: scope_ref
+      sort: string
+      optional: false
+      nullable: false
+      role: value
+    - name: object_id
+      sort: string
+      optional: false
+      nullable: false
+      role: value
+    - name: position
+      sort: int
+      optional: false
+      nullable: false
+      role: value
+    outcomes:
+    - outcome: sealed
+      class: returned
+      fields:
+      - name: cursor
+        sort: string
+        optional: false
+        nullable: false
+    - outcome: not_sealed
+      class: unavailable
+      fields: []
+- port_ref: urn:l9:state:port:Issuance:1.0
+  operations:
+  - operation: issue
+    class: read
+    parameters: []
+    outcomes:
+    - outcome: issued
+      class: returned
+      fields:
+      - name: receipt_id
+        sort: string
+        optional: false
+        nullable: false
+      - name: event_id
+        sort: string
+        optional: false
+        nullable: false
+      - name: instant
+        sort: string
+        optional: false
+        nullable: false
+    - outcome: nothing_issued
+      class: unavailable
+      fields: []
+invalid_input: invalid_request
+steps:
+- read:
+    name: scope
+    port_ref: urn:l9:state:port:ScopeDecisions:1.0
+    operation: decide
+    arguments:
+      tenant:
+        var: input.tenant
+      principal:
+        var: input.principal
+      scope_ref:
+        var: input.scope_ref
+      action:
+        const: state.history
+    outcome_map:
+      decided: continue
+      storage_unavailable:
+        outcome: storage_unavailable
+      deadline_exceeded:
+        outcome: deadline_exceeded
+      outcome_unknown:
+        outcome: outcome_unknown
+- guard:
+    require:
+      var: scope.allowed
+    otherwise:
+      outcome: scope_forbidden
+- read:
+    name: opened
+    port_ref: urn:l9:state:port:Cursors:1.0
+    operation: open_history_cursor
+    arguments:
+      tenant:
+        var: input.tenant
+      scope_ref:
+        var: input.scope_ref
+      cursor:
+        var: input.cursor
+      object_id:
+        var: input.object_id
+    outcome_map:
+      opened: continue
+      not_opened:
+        outcome: storage_unavailable
+- guard:
+    require:
+      op: ne
+      args:
+      - var: opened.verdict
+      - sym: CURSOR_INVALID
+        sort: cursor_verdict
+    otherwise:
+      outcome: cursor_invalid
+- guard:
+    require:
+      op: ne
+      args:
+      - var: opened.verdict
+      - sym: CURSOR_SCOPE_MISMATCH
+        sort: cursor_verdict
+    otherwise:
+      outcome: cursor_scope_mismatch
+- derive:
+    name: after_revision
+    sort: int
+    value:
+      op: ite
+      args:
+      - op: is_present
+        var: opened.position
+      - var: opened.position
+      - const: -1
+- read:
+    name: found
+    port_ref: urn:l9:state:port:Records:1.0
+    operation: read_history
+    arguments:
+      tenant:
+        var: input.tenant
+      scope_ref:
+        var: input.scope_ref
+      budget_ms:
+        var: input.budget_ms
+      object_id:
+        var: input.object_id
+      limit:
+        var: input.limit
+      after_revision:
+        var: after_revision
+    outcome_map:
+      looked_up: continue
+      storage_unavailable:
+        outcome: storage_unavailable
+      deadline_exceeded:
+        outcome: deadline_exceeded
+      outcome_unknown:
+        outcome: outcome_unknown
+- guard:
+    require:
+      op: and
+      args:
+      - op: is_present
+        var: found.events
+      - op: is_present
+        var: found.oldest_available_revision
+      - op: is_present
+        var: found.latest_revision
+    otherwise:
+      outcome: not_found
+- read:
+    name: seen
+    port_ref: urn:l9:state:port:Issuance:1.0
+    operation: issue
+    arguments: {}
+    outcome_map:
+      issued: continue
+      nothing_issued:
+        outcome: storage_unavailable
+- guard:
+    require:
+      op: and
+      args:
+      - op: ge
+        args:
+        - var: after_revision
+        - op: sub
+          args:
+          - var: found.oldest_available_revision
+          - const: 1
+      - op: or
+        args:
+        - op: is_present
+          var: found.last_revision
+        - op: ge
+          args:
+          - var: after_revision
+          - var: found.latest_revision
+    otherwise:
+      outcome: gone
+- derive:
+    name: position
+    sort: int
+    value:
+      op: ite
+      args:
+      - op: is_present
+        var: found.last_revision
+      - var: found.last_revision
+      - var: after_revision
+- guard:
+    require:
+      op: lt
+      args:
+      - var: position
+      - var: found.latest_revision
+    otherwise:
+      outcome: whole
+- read:
+    name: next
+    port_ref: urn:l9:state:port:Cursors:1.0
+    operation: seal_history_cursor
+    arguments:
+      tenant:
+        var: input.tenant
+      scope_ref:
+        var: input.scope_ref
+      object_id:
+        var: input.object_id
+      position:
+        var: position
+    outcome_map:
+      sealed: continue
+      not_sealed:
+        outcome: storage_unavailable
+finish:
+  outcome: a_page
+effects: []
+outcomes:
+- id: invalid_request
+  class: refusal
+  contract: problem
+  reason_code: INVALID_REQUEST
+  result:
+    record:
+      contract_version:
+        const: '1.0'
+      status:
+        const: failed
+      code:
+        const: INVALID_REQUEST
+      retry_class:
+        const: 'no'
+      reason_codes:
+        list:
+        - const: INVALID_REQUEST
+- id: scope_forbidden
+  class: refusal
+  contract: problem
+  reason_code: SCOPE_FORBIDDEN
+  result:
+    record:
+      contract_version:
+        const: '1.0'
+      status:
+        const: failed
+      code:
+        const: SCOPE_FORBIDDEN
+      retry_class:
+        const: 'no'
+      reason_codes:
+        list:
+        - const: SCOPE_FORBIDDEN
+      scope_ref:
+        var: input.scope_ref
+- id: storage_unavailable
+  class: unavailable
+  contract: problem
+  reason_code: STORAGE_UNAVAILABLE
+  result:
+    record:
+      contract_version:
+        const: '1.0'
+      status:
+        const: failed
+      code:
+        const: STORAGE_UNAVAILABLE
+      retry_class:
+        const: later
+      reason_codes:
+        list:
+        - const: STORAGE_UNAVAILABLE
+- id: deadline_exceeded
+  class: unavailable
+  contract: problem
+  reason_code: DEADLINE_EXCEEDED
+  result:
+    record:
+      contract_version:
+        const: '1.0'
+      status:
+        const: failed
+      code:
+        const: DEADLINE_EXCEEDED
+      retry_class:
+        const: later
+      reason_codes:
+        list:
+        - const: DEADLINE_EXCEEDED
+- id: outcome_unknown
+  class: unavailable
+  contract: problem
+  reason_code: OUTCOME_UNKNOWN
+  result:
+    record:
+      contract_version:
+        const: '1.0'
+      status:
+        const: failed
+      code:
+        const: OUTCOME_UNKNOWN
+      retry_class:
+        const: later
+      reason_codes:
+        list:
+        - const: OUTCOME_UNKNOWN
+- id: cursor_invalid
+  class: refusal
+  contract: problem
+  reason_code: CURSOR_INVALID
+  result:
+    record:
+      contract_version:
+        const: '1.0'
+      status:
+        const: failed
+      code:
+        const: CURSOR_INVALID
+      retry_class:
+        const: 'no'
+      reason_codes:
+        list:
+        - const: CURSOR_INVALID
+      scope_ref:
+        var: input.scope_ref
+- id: cursor_scope_mismatch
+  class: refusal
+  contract: problem
+  reason_code: CURSOR_SCOPE_MISMATCH
+  result:
+    record:
+      contract_version:
+        const: '1.0'
+      status:
+        const: failed
+      code:
+        const: CURSOR_SCOPE_MISMATCH
+      retry_class:
+        const: 'no'
+      reason_codes:
+        list:
+        - const: CURSOR_SCOPE_MISMATCH
+      scope_ref:
+        var: input.scope_ref
+- id: not_found
+  class: refusal
+  contract: problem
+  reason_code: OBJECT_NOT_FOUND
+  result:
+    record:
+      contract_version:
+        const: '1.0'
+      status:
+        const: failed
+      code:
+        const: OBJECT_NOT_FOUND
+      retry_class:
+        const: 'no'
+      reason_codes:
+        list:
+        - const: OBJECT_NOT_FOUND
+      scope_ref:
+        var: input.scope_ref
+- id: gone
+  class: success
+  contract: result
+  result:
+    record:
+      contract_version:
+        const: '1.0'
+      scope_ref:
+        var: input.scope_ref
+      observed_at:
+        var: seen.instant
+      events:
+        list: []
+      coverage:
+        const: history_unavailable
+      object_id:
+        var: input.object_id
+      oldest_available_revision:
+        var: found.oldest_available_revision
+      latest_revision:
+        var: found.latest_revision
+- id: whole
+  class: success
+  contract: result
+  result:
+    record:
+      contract_version:
+        const: '1.0'
+      scope_ref:
+        var: input.scope_ref
+      observed_at:
+        var: seen.instant
+      events:
+        var: found.events
+      coverage:
+        const: complete
+      object_id:
+        var: input.object_id
+      oldest_available_revision:
+        var: found.oldest_available_revision
+      latest_revision:
+        var: found.latest_revision
+- id: a_page
+  class: success
+  contract: result
+  result:
+    record:
+      contract_version:
+        const: '1.0'
+      scope_ref:
+        var: input.scope_ref
+      observed_at:
+        var: seen.instant
+      events:
+        var: found.events
+      coverage:
+        const: bounded
+      next_cursor:
+        var: next.cursor
+      object_id:
+        var: input.object_id
+      oldest_available_revision:
+        var: found.oldest_available_revision
+      latest_revision:
+        var: found.latest_revision
+idempotency:
+  mode: none
+unresolved: []

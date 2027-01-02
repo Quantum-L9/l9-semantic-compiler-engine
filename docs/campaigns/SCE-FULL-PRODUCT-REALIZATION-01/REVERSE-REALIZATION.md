@@ -84,6 +84,33 @@ What the contracts of l9-state need and cannot say: who acted for whom and which
 call (R42). In the witness every call gets the whole budget, and the authorization does not see the delegation. A commit that ran out of time has
 the same outcome as one that was interrupted, where l9-state names two codes with one retry class.
 
+### The other nine actions
+
+The nine actions that stayed bound above were then stated the same way, so **all 13 actions of the witness node are generated**, and nothing calls
+`StateService` or its Gate module any more. The compiler is `6ea0fa53`, unchanged.
+
+| Run | Result |
+| --- | --- |
+| The 78 cases, in memory and on a replica set of MongoDB 9.0.9 | **78 pass** on both, and every action is called |
+| 10,321 further calls in memory ([`alike_nine.py`](state-witness/alike_nine.py)), with one clock for both, so times were compared as well; the same with three other seeds | alike, but for 59: points 1 and 2 above, and `1.0` |
+| 1,073 further calls on MongoDB, with the store of l9-state under both; the same with three other seeds | alike, but for 13 of the same kinds |
+| Twelve callers at once, three times, on MongoDB: one claim operation, and then twelve claims around one release | one receipt; never two claims, and never a fence used twice, from both |
+| The first four actions once more, on this node | 3,830 calls, alike but for the same 417 |
+| Nineteen contracts of the nine with one rule broken | Two are refused at compile time. Fourteen fail cases. Two fail none of the 78 and are noticed by the further calls. One was noticed by nothing until a call was added for it |
+
+What had to be written by hand for it: three commits of its store that take their receipt ([`receipt_commits.py`](state-witness/receipt_commits.py), for restore, for claim,
+and one for renew and release), and ports over what l9-state has. A claim gets its time from the clock of the store, through a port, because
+l9-state says that the caller's clock decides nothing. The packet that caused an event (`causation_ref`) is missing from the generated events (R21), and was
+left out of the comparison.
+
+Three things cannot be said. None was repaired.
+
+| What | Smallest witness | What it costs | Would Advertising-Bot use a repair? |
+| --- | --- | --- | --- |
+| A value that only the commit can know, in a record that the contract writes | The fence of `state.claim` is the highest one and one more. It has to be read first, and the commit then holds only if it still is the highest ([`fence_moved.py`](state-witness/fence_moved.py)) | When somebody takes and releases the claim between the two, l9-state answers `claimed`, and the generated action answers that the same operation can be tried again. Nothing was kept, and the next try gets the fence. It did not happen in the races above and was forced. The sequence number of a journal event is the same gap: the store puts it in after the contract wrote the event | No. Its ledger reads a revision and commits if it still holds, and every job of it can be repeated |
+| Something about each entry of a list | A page of `state.events`: that it is in order, holds at most `limit` entries and starts after the position. The contract gets the list and the last position, and trusts both | The store keeps these rules, and the 78 cases check them | Not for an action. Its `schedule.yaml` runs a job for each tenant and operation, and nothing generates that yet ([MANUAL-IMPLEMENTATION.md](MANUAL-IMPLEMENTATION.md)). Stating it needs a port that lists them, which it does not have |
+| Signing and opening a cursor | `CursorCodec` of l9-state: an HMAC with a secret | It stays a port. A secret has no place in a contract | No. It has no cursor |
+
 ### For the owner of l9-state
 
 Nothing was written there. Each was reproduced on `d8b5c31d`.
@@ -96,6 +123,8 @@ Nothing was written there. Each was reproduced on `d8b5c31d`.
 3. **A `revision` of 2^64 or more** is `OBJECT_NOT_FOUND` in memory and an `OverflowError` on MongoDB. Generated: `INVALID_REQUEST`.
 4. **No case repeats a refused `state.create`.** A receipt that is kept with another reason than the one that was returned passes all 78.
 5. **The port `ScopeAuthorization`** names no adapter in the topology, and is the one unresolved entry of its implementation record.
+6. **Three rules of the nine actions have no case.** A tombstoned revision whose `state_digest` was made with `active`, a second page of `state.list` whose resume cursor
+   stands at the present end of the journal and not where the first page stood, and a `state.ack` of a signed cursor from ahead of the journal each pass all 78.
 
 `1.0` stands beside the first point. The published schema accepts it, and so does the structure of a request contract. The sort `int` of a behavior contract does not,
 so a request can satisfy its contract and still be answered as invalid. This is admitted as it is, and l9-state has no case for it.
@@ -112,8 +141,8 @@ stated, and the witness above is the proof.
 | The conformance suite | Generated | From its 78 cases. The cases stay its own |
 | `state.get`, `state.create`, `state.transition`, `state.operation.inspect` | Declaration missing | Generated in the witness |
 | Their request contracts; STATE-SCHEMA-001, STATE-READ-001, STATE-PROBLEM-001, STATE-RETRY-001, STATE-OUTCOME-002 | Declaration missing | Each is a guard, an outcome or a shape of those contracts |
-| `state.tombstone`, `state.restore`, `state.claim`, `state.renew`, `state.release`, `state.ack` | Bound source of the product | Not tried as contracts. Their store takes the request and makes the receipt itself, and a contract states every write before the commit. They need a port as `state.transition` has it, which takes the receipt |
-| `state.list`, `state.events`, `state.history`; STATE-CURSOR-001 | Bound source of the product | A contract has no iteration. A page and its signed cursor can only be what a port returns |
+| `state.tombstone`, `state.restore`, `state.claim`, `state.renew`, `state.release`, `state.ack` | Declaration missing | Generated in the witness, behind a port whose commits take the receipt. `state.tombstone` and `state.ack` use a commit that l9-state has. The other four need one that takes the receipt, as its `transition` does |
+| `state.list`, `state.events`, `state.history`; STATE-CURSOR-001 | Declaration missing for the actions. The page and the signature stay bound source | Generated in the witness: where a page starts and ends, what it says about its coverage, and when there is a next one. The port returns the entries and the last position, and the codec signs |
 | The store; STATE-ATOMIC-001, STATE-IDEMP-001, STATE-TENANT-001, STATE-OUTCOME-001, STATE-OUTCOME-003, STATE-AMBIGUITY-001, STATE-RECOVERY-001 | Bound source of the product | A generated store keeps these for `state.get` and `state.create`. Its collections are others than those of l9-state, so replacing the store means moving data |
 | STATE-REV-001, STATE-LIFECYCLE-001, STATE-RESTORE-001, STATE-ERASE-001, STATE-FENCE-001, STATE-CLAIM-001, STATE-JOURNAL-001, STATE-EVENT-001, STATE-RETENTION-001, STATE-RETENTION-002 | Bound source of the product | They live in its store. Whether a declared store can keep them was not tried |
 | The catalog of payload schemas, the scope policy, the cursor codec, the startup, the client | Bound source of the product | |
