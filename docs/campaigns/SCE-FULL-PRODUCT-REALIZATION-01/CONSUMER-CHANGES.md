@@ -107,6 +107,14 @@ Everything above is in a released version. What follows belongs to the section o
   do not change unless a store declares something new, so a store that holds data still starts.
   - After a connection lost during COMMIT the server is asked what became of the transaction. A commit that took effect is answered as
     such now; before, it was `unknown`. One nobody can answer for is `unknown` as before.
+  - **Who used 0.27.0 with a database has one thing to do.** There, a changed `identity_within` opened a database that held data, and an identity that was used
+    before could take effect a second time. Nothing said so. Now the schema ends with one line for each commit that says what its identity counts within, and a
+    store whose line differs does not start. A database from before has no such lines: it opens, with a warning that names the operations and the statements.
+    - `identity_within` was never changed under the data: run those statements as the owner of the database, before you change it.
+    - It was changed: look in `l9_receipt` for one operation and identity that stands there with the parts of before and with those of after. Each such pair took
+      effect twice. Then run the statements; from there on a change is refused.
+    - 0.26.0 and before do not have `identity_within`.
+  - In a store that shares an identity space or keeps a refusal, a new operation that commits also changes the digest.
   - New in the declaration, and each optional: `identity_says`, `identity_space`, `not_committed`, `refused`, `interrupted`, `deadline`,
     `answer`, a row that is a receipt, and `null_is_absent`.
   - **Accepted now:** a commit with several outcomes of class `not_committed`, and two behaviors that read different fields of one answer.

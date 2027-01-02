@@ -12,7 +12,7 @@ edit: regenerate.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Mapping
 from contextlib import asynccontextmanager
 from typing import Any
 from weakref import WeakValueDictionary
@@ -22,7 +22,7 @@ from psycopg.conninfo import conninfo_to_dict
 from psycopg.rows import dict_row
 from psycopg_pool import AsyncConnectionPool, PoolTimeout
 
-from .record_store_core import _ABSENT, Answer, Store, StoreNotReady
+from .record_store_core import _ABSENT, Answer, Store, StoreNotReady, is_kept_by
 
 __all__ = ["_ABSENT", "Answer", "Database", "Reader", "Store", "StoreNotReady", "Transaction"]
 
@@ -53,6 +53,8 @@ class Database:
     ROLLED_BACK = _ROLLED_BACK
     INTERRUPTED = _INTERRUPTED
     BROKEN = (psycopg.Error, PoolTimeout)
+    # A statement sees what was committed, and one primary server does not take that back.
+    READS_ARE_CERTAIN = True
 
     def __init__(self, dsn: str, *, connections: int = 10, timeout_seconds: int = 10) -> None:
         try:
@@ -88,11 +90,11 @@ class Database:
             },
         )
         self._timeout = self.timeout_seconds = timeout_seconds
-        self._expected: dict[str, str] = {}
+        self._expected: dict[str, tuple[str, dict[str, str]]] = {}
         self._turns: WeakValueDictionary[tuple[str, str], asyncio.Lock] = WeakValueDictionary()
 
-    def expect(self, schema: str, digest: str) -> None:
-        self._expected[schema] = digest
+    def expect(self, schema: str, digest: str, identities: Mapping[str, str] | None = None) -> None:
+        self._expected[schema] = digest, dict(identities or {})
 
     async def startup(self) -> None:
         await self._pool.open(wait=True, timeout=self._timeout)
@@ -116,14 +118,21 @@ class Database:
         )
         if (await cursor.fetchone())["free"]:
             raise StoreNotReady("the role of this connection is not bound by row security")
-        for schema, digest in self._expected.items():
+        for schema, (digest, identities) in self._expected.items():
             cursor = await connection.execute(
                 "SELECT to_regclass(%s) IS NOT NULL AS found", [f'"{schema}".l9_store']
             )
             found = (await cursor.fetchone())["found"]
             if found:
                 cursor = await connection.execute(f'SELECT digest FROM "{schema}".l9_store')
-                found = (await cursor.fetchone() or {}).get("digest") == digest
+                kept = [row["digest"] for row in await cursor.fetchall()]
+                found = is_kept_by(
+                    kept,
+                    digest,
+                    identities,
+                    f"schema {schema}",
+                    f"INSERT INTO \"{schema}\".l9_store VALUES ('{{}}');".format,
+                )
             if not found:
                 raise StoreNotReady(f"schema {schema} is not the one this store was generated with")
 

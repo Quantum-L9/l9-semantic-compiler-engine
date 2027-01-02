@@ -28,7 +28,7 @@ provider it goes back to the Foundation, as ADR-0036 said it would: request
    | A read of one moment | `snapshot_isolation`. Also a read is committed by the majority, which is the precondition the fact names |
    | One commit of a scope after another | `unique_key` and the write conflict of `snapshot_isolation`: each commit first writes the document of its scope. The one that loses is rolled back and run again, while its time lasts |
    | What became of a COMMIT without an answer | `commit_outcome_unknown_signal`: the same COMMIT is asked for again, which the server carries out once |
-   | One clock | `server_authoritative_time_in_update_expressions`: `$$NOW` of the write that takes the scope |
+   | One clock | `server_authoritative_time_in_update_expressions`: `$$NOW` of the write that takes the scope. The driver gives it without a zone, and it is UTC |
    | A server the facts are stated for | `server_version_range`: 9.0. Another is refused at startup |
 
 4. **A record is one document**, its `_id` the scope and the key. So the server keeps keys unique without an index somebody has to create. A value
@@ -39,6 +39,16 @@ provider it goes back to the Foundation, as ADR-0036 said it would: request
 6. **`shared_scope` is refused** for this provider. A commit that reads a row every scope shares has to keep it from changing, and a transaction here
    holds only what it writes.
 7. The schema is a script for `mongosh`. Its digest also covers the columns, because no collection states its fields.
+8. **An answer waits for the COMMIT of the transaction it was read in** (added 2027-01-02, after the audit of #307, F307-1). A primary that has lost its majority
+   goes on answering for some seconds, and reads what it wrote alone. After the failover that is gone. So here every answer of a commit waits for a
+   COMMIT by the majority: a repeat, another request under the identity, a condition that does not hold, a row that is not there, a key another tenant
+   has, and a value that is there already. A call that gets no such COMMIT is unanswered,
+   also one that was to be refused and wrote nothing: its behavior answers `undecided`, and a caller sees that more often than with PostgreSQL. For that, whether a write can be carried out is asked before
+   the first one, because a transaction that wrote can only be rolled back. PostgreSQL keeps its way: on its one primary a statement sees only what
+   was committed.
+   The same question covers a value that always has to be there and that the call does not give. PostgreSQL refuses it by `NOT NULL`. Here nothing did, and
+   the commit took effect with a null.
+9. **Waiting for the majority has a limit** also where a call declares none: the timeout of the connection, for the COMMIT and once more for asking about it.
 
 ## What this does not do
 
@@ -49,7 +59,10 @@ provider it goes back to the Foundation, as ADR-0036 said it would: request
 ## Evidence
 
 - `tests/test_slot_store_mongodb.py`, on a replica set of MongoDB 9.0.9: the product, the contracts and the nineteen checks of ADR-0048, with one name
-  changed. A lost COMMIT is tried three ways: after it took effect, before it arrived, and with the whole transaction gone.
+  changed. A lost COMMIT is tried three ways: after it took effect, before it arrived, and with the whole transaction gone. Also in the zone
+  `America/New_York`, where the clock was five hours ahead until F307-2 was repaired.
+- The same file, on a replica set of three members: two of them are killed, the primary is asked seven things and answers none of them, and another
+  member takes over. Nothing is left, and the same call is committed once. Before the repair the repeat was told `identity_known`.
 - Six changes of the runtime, one at a time, and a check noticed each: the scope is not written, a rolled back commit is not run again, a lost
   COMMIT is not asked for, a refusal is not kept, a repeat is not compared, and a transaction that is gone is not told from one that is
   undecided.

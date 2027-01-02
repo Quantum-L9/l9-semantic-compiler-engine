@@ -61,12 +61,13 @@ schema, then what is only reported. The order is a judgment about work, and no c
 | [R40](#r40-whether-a-product-may-leave-final-conformance-out) | Whether a product may leave final conformance out | how the field is to be read | yes or no | no |
 | [R41](#r41-the-form-of-a-declared-store) | The form of a declared store | nothing is blocked; two providers read one form that only this compiler knows | a form, or whose it is | no |
 | [R42](#r42-what-is-left-of-a-budget) | What is left of a budget | a behavior with several calls that has to end in time | one source for a parameter | no |
+| [R43](#r43-a-value-that-only-the-commit-can-know) | A value that only the commit can know | nothing; a busy counter would be tried again more often than it has to | one source for a field of a write | no |
 
 R17 to R35 were added after the audit (F290-1, F290-2). They come from older records of this repository and stand in the order in which they
 were found, not by what waits. The largest of them are R17 with R18, and R24. R36 came on 2027-01-01 from the audit F296,
 and R37 on the same day from the requirement list of #294. R38 to R40 came that day from the specification of what l9-conformance has to
 check before a service can be born. R41 and R42, and the additions to R10, R19 and R21, came that day from the reverse realization of l9-state
-([record](REVERSE-REALIZATION.md)).
+([record](REVERSE-REALIZATION.md)), and R43 on 2027-01-02 from its other nine actions.
 
 R1 and R2 help R6: a composition names its product. R3 needs R10 when several processes run one schedule.
 
@@ -869,6 +870,25 @@ R1 and R2 help R6: a composition names its product. R3 needs R10 when several pr
   repeat.
 - **Until then.** Each call of a generated store ends within the number it is given. The Gate runtime ends the whole request.
 - **Waits for it.** A consequential action that reads before it commits, and has to answer in time what became of the commit. Every mutation of l9-state is one.
+
+## R43. A value that only the commit can know
+
+- **From:** [REVERSE-REALIZATION.md](REVERSE-REALIZATION.md), "The other nine actions", with the witness `state-witness/fence_moved.py`. A second witness is the store of
+  [STATE-STORE-INVARIANTS](lanes/STATE-STORE-INVARIANTS.md): STATE-FENCE-001 and STATE-JOURNAL-001.
+- **Admitted today.** `behavior_contract.schema.yaml`: a commit receives exactly the records it declares, and their values come from what was read or derived before it.
+  `effect.<field>` is read where an outcome is stated that the effect selected. So an answer can show a value the commit returned, and a record that the same commit writes
+  cannot hold it.
+- **Why the compiler cannot decide it.** The next fence of a claim is the highest one and one more, and the next number of a journal is the last one and one more. Both are right
+  only inside the transaction. A receipt that is kept and returned has to hold the fence. The compiler may not add a source for a value.
+- **Smallest answer.** One source for a field of a declared write, and for a member of a record inside such a field: the next value of a counter that the operation names, decided
+  where the condition of the commit is decided. The member is needed, because the kept receipt of the witness holds its fence inside `body`. The same value is read as `effect.<field>`, so that the kept receipt and the answer are equal.
+- **Example.** Valid: `fencing_token: {next: claim.highest_fence}` in a write, as a field and as a member of its field `body`. Not valid: the same in a guard or a derive, where there is no commit yet.
+- **Until then.** The contract reads the counter, adds one, and makes the old value a condition of the commit. No number is given twice. What it costs: when somebody
+  else takes and releases the claim between the read and the commit, l9-state answers `claimed` with fence 2, and the generated action answers `STORAGE_UNAVAILABLE`,
+  `same_operation`. Nothing was kept, and the next try gets fence 2. This was forced. It did not happen with twelve claims at once, three times, with four seeds. A declared
+  store writes the number by itself (the same lane, GAP-3), so this request is about a contract that states the whole record.
+- **Waits for it.** Nothing. Advertising-Bot commits if the revision it read still holds, and can repeat every job. The first to need it is a product with many writers on
+  one counter, where trying again is no longer rare.
 
 ## What the compiler already assumes without saying so
 

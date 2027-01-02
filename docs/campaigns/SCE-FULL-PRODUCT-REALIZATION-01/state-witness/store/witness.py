@@ -412,10 +412,6 @@ GAPS: dict[tuple[str, str], dict[str, str]] = {
     ("objects", "mongo"): READ_FIRST,
     ("history", "postgres"): {"an erasure leaves no payload": "left in ['revision']"},
     ("history", "mongo"): {"an erasure leaves no payload": "left in ['revision']"},
-    ("folded", "mongo"): {"a source that is not retained is refused": "'committed'"},
-    ("needed", "mongo"): {
-        "a needed column without a value refuses the commit": "'label': None"
-    },
 }
 
 
