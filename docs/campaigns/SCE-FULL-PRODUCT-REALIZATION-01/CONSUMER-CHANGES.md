@@ -67,8 +67,8 @@ Everything above is in a released version. What follows belongs to the section o
   compared, so an old lock went into the image unnoticed. The refusal names the requirement and the locked version.
   - To repair it, lock again and commit the lock. If `override-dependencies` of `uv` locks that version on purpose, declare the
     range the product runs with.
-  - A lock that was made without a declared extra is refused too, and a requirement whose marker depends on the machine when no
-    version in the lock fits it.
+  - A lock that was made without a declared extra is refused too. A lock can give each kind of machine another version, and a
+    requirement has to be held on every machine it applies to.
   - With a lock that fits, nothing changes.
 - **Every product gets a new manifest digest.** The product manifest no longer has `conformance.compilation` while no
   conformance was compiled. It held null digests in a form that the admitted schema does not have.

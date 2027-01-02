@@ -335,6 +335,7 @@ repo-test-fast: ## Run the bounded pull-request test selection
 		tests/test_law_ir_document.py \
 		tests/test_law_ir_solver_oracle.py \
 		tests/test_local_call_module.py \
+		tests/test_locked_ranges_machines.py \
 		tests/test_mi_activation_i1_local_sat.py \
 		tests/test_mi_activation_lane_a.py \
 		tests/test_mic_d_enf_stage_enforcement.py \
