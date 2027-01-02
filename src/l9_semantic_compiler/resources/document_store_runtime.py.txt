@@ -93,7 +93,14 @@ class Database:
             raise StoreNotReady("the server's version is not the one this store is stated for")
         for schema, (digest, identities) in self._expected.items():
             kept = [row["_id"] async for row in self._client[schema].l9_store.find()]
-            if not is_kept_by(kept, digest, identities):
+            lines = f'db.getSiblingDB("{schema}").getCollection("l9_store")'
+            if not is_kept_by(
+                kept,
+                digest,
+                identities,
+                f"database {schema}",
+                lambda text, lines=lines: f"{lines}.insertOne({{_id: {json.dumps(text)}}});",
+            ):
                 raise StoreNotReady(
                     f"database {schema} is not the one this store was generated with"
                 )

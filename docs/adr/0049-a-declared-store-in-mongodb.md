@@ -42,7 +42,8 @@ provider it goes back to the Foundation, as ADR-0036 said it would: request
 8. **An answer waits for the COMMIT of the transaction it was read in** (added 2027-01-02, after the audit of #307, F307-1). A primary that has lost its majority
    goes on answering for some seconds, and reads what it wrote alone. After the failover that is gone. So here every answer of a commit waits for a
    COMMIT by the majority: a repeat, another request under the identity, a condition that does not hold, a row that is not there, a key another tenant
-   has, and a value that is there already. A call that gets no such COMMIT is unanswered. For that, whether a write can be carried out is asked before
+   has, and a value that is there already. A call that gets no such COMMIT is unanswered,
+   also one that was to be refused and wrote nothing: its behavior answers `undecided`, and a caller sees that more often than with PostgreSQL. For that, whether a write can be carried out is asked before
    the first one, because a transaction that wrote can only be rolled back. PostgreSQL keeps its way: on its one primary a statement sees only what
    was committed.
    The same question covers a value that always has to be there and that the call does not give. PostgreSQL refuses it by `NOT NULL`. Here nothing did, and

@@ -4,20 +4,18 @@ Brief-SHA256: ac56194745d9edc47d24af55f2ab71d744aeaf0ebf50bff79b63fa2bdc81e860
 [REVERSE-REALIZATION.md](../REVERSE-REALIZATION.md) left ten invariants of l9-state with the words "Whether a declared store can keep them was
 not tried". They were tried. No file under `src/` changed.
 
-**A declared store can keep all ten**, on PostgreSQL 16 and on a replica set of MongoDB 9.0.9.
+**A declared store can keep all ten on PostgreSQL 16 and on MongoDB 9.0.9.** On MongoDB this needed the repairs of F307-1 and F307-2, which came with GAP-2 on the same
+day ([below](#repeated-after-the-repair)). One of them, STATE-ERASE-001, it cannot keep in the form l9-state has: a row for each revision. Three gaps of the compiler
+were found. GAP-2 was closed the same day.
 
-> Since this was written the defects F307-1 and F307-2 are repaired (#314), and the three gaps are closed: GAP-2 by #314, GAP-1 and GAP-3 by
-> [STORE-LOWERINGS](STORE-LOWERINGS.md). All of it was run again on both repairs, with the processes in another time zone than the
-> database, and `state-witness/store/` shows what is true now. What follows is the record of the day it was found.
+> Since then GAP-1 and GAP-3 are closed too, by [STORE-LOWERINGS](STORE-LOWERINGS.md) (ADR-0050), and a declared store keeps STATE-ERASE-001 also with a row for
+> each revision. `state-witness/store/` shows what is true now. What is said of these two gaps below is the record of the day they were found.
 
-One of them, STATE-ERASE-001, it cannot keep in
-the form l9-state has: a row for each revision. Three gaps of the compiler were found.
-
-| | Gap | Reason | Used by Advertising-Bot |
-| --- | --- | --- | --- |
-| GAP-1 | A commit cannot write every row that shares a part of a key | no admitted form | no |
-| GAP-2 | In MongoDB a needed column without a value is stored as null, and the commit is answered `committed` | no lowering for an admitted form | no: its store is in PostgreSQL, which refuses |
-| GAP-3 | A commit cannot answer with a value that it made itself | no lowering for an admitted form | no |
+| | Gap | Reason | Used by Advertising-Bot | State |
+| --- | --- | --- | --- | --- |
+| GAP-1 | A commit cannot write every row that shares a part of a key | no admitted form | no | **closed** (ADR-0050, `every`) |
+| GAP-2 | In MongoDB a needed column without a value was stored as null, and the commit was answered `committed` | no lowering for an admitted form | no: its store is in PostgreSQL, which refuses | **closed**: the commit is refused (ADR-0049, point 8) |
+| GAP-3 | A commit cannot answer with a value that it made itself | no lowering for an admitted form | no | **closed** (ADR-0050, `committed`) |
 
 ## The witness
 
@@ -76,7 +74,7 @@ l9-state keeps the payload of every revision, so any of them can be read and res
 | Form | Any revision is restored | A source that is not retained | An erasure leaves no payload |
 | --- | --- | --- | --- |
 | `history`: a row for each revision, as l9-state has it | yes, both | refused, both | **no, both** (GAP-1) |
-| `folded`: all payloads in one value of the object, which a function of the product folds | yes, both | refused in PostgreSQL. **In MongoDB restored with nothing** (GAP-2) | yes, both |
+| `folded`: all payloads in one value of the object, which a function of the product folds | yes, both | refused, both. In MongoDB since GAP-2 is closed | yes, both |
 
 So where a history is long, `history` is the form that fits and GAP-1 stands in its way. `folded` grows with each revision, and a document of MongoDB is
 limited to 16 MiB. That limit was not run into here.
@@ -86,7 +84,7 @@ limited to 16 MiB. That limit was not run into here.
 | an erasure that writes the record `revision` twice | the check of the behavior contract | `'revision' is declared twice` |
 | an erasure that writes `revision` with a part of its key | `port-realize` | `nothing says the revision of revision` |
 | an erasure that reads `revision` with a part of its key | `port-realize` | `['space', 'object_id'] does not name one row of revision` |
-| a needed column whose value is missing in the call | nothing refuses it. PostgreSQL does, when it is written | none in MongoDB: the answer is `committed` |
+| a needed column whose value is missing in the call | nothing in the compiler refuses it. Both databases do, when it is written | the commit is answered as not committed |
 | a claim that answers the fence it gave | `port-realize`; the contract with it is accepted | `committed has a field no declaration gives` |
 
 ## The gaps (AC-5)
@@ -107,7 +105,8 @@ Advertising-Bot is `Quantum-L9/l9-wip@14b5e3e1`, folder `Advertising-Bot`. Its l
 - *Advertising-Bot:* no obligation uses it. It keeps every day of every campaign in one value (`spec/service/stores/ledger.yaml:52`; LEDGER-CHARGES, `spec/service/ports/ledger.yaml:621`), which is the
   form `folded`, and it takes nothing away.
 
-**GAP-2. In MongoDB a needed column without a value is stored as null.**
+**GAP-2. In MongoDB a needed column without a value is stored as null. Closed on 2027-01-02:** the repair is the one below, and `needed` and `folded` are refused on both databases now.
+What follows is how it was found.
 
 - *Witness:* `needed` in `witness.py`, one column: `label: {sort: string}`, with `{written: [object, payload, label]}` and a payload without `label`. PostgreSQL answers `aborted` and writes nothing.
   MongoDB answers `committed`, with `label: null`.
@@ -141,18 +140,15 @@ Advertising-Bot is `Quantum-L9/l9-wip@14b5e3e1`, folder `Advertising-Bot`. Its l
 
 **No need of the Foundation beyond R43.** GAP-1 can be stated in the compiler's own form (R41), and the other two have an admitted form.
 
-## To be repeated after a repair
+## Repeated after the repair
 
-The audits of #305 and #307 confirmed three defects of the generated stores, which another lane repairs. The witness runs with `TZ=UTC` and a replica set of
-one healthy member, so none of them shows in it. What touches them:
+The audits of #305 and #307 confirmed three defects of the generated stores. They are repaired, and GAP-2 with them. The command above was run again with the repair.
 
-| Defect | Results to repeat |
-| --- | --- |
-| F307-2: the MongoDB clock is off by the time zone of the process | on MongoDB: STATE-FENCE-001, STATE-CLAIM-001, STATE-RETENTION-001, and every end of a claim by time |
-| F307-1: without a majority a repeat can be answered from a receipt that is lost later | on MongoDB: the repeats in STATE-REV-001, STATE-ERASE-001 and STATE-JOURNAL-001, and STATE-FENCE-001, because the fence of a repeated claim could be given out again. Without a majority none was tried |
-| F305-1: the startup digest does not cover how an identity counts | none. No store here is started on data of another declaration |
-
-One command repeats all of them.
+| Defect | Results it touched | Again |
+| --- | --- | --- |
+| F307-2: the MongoDB clock was off by the time zone of the process | on MongoDB: STATE-FENCE-001, STATE-CLAIM-001, STATE-RETENTION-001, and every end of a claim by time | as recorded, in UTC, and once more with `TZ=America/New_York` for the processes of the store, both databases |
+| F307-1: without a majority a repeat could be answered from a receipt that was lost later | on MongoDB: the repeats in STATE-REV-001, STATE-ERASE-001 and STATE-JOURNAL-001, and STATE-FENCE-001 | as recorded, with one healthy member. Without a majority this witness was not run. `tests/test_slot_store_mongodb.py` loses it with another product, on three members |
+| F305-1: the startup check did not cover how an identity counts | none. No store here is started on data of another declaration | `tests/test_slot_store_postgres.py` and `tests/slot_store_probe.py` |
 
 ## Dispositions (AC-4)
 

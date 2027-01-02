@@ -66,6 +66,12 @@ class Behind:
         ).to_list()
         return row["revision"], row["state"]
 
+    @staticmethod
+    def statements(warning: str) -> list[str]:
+        """The lines that the statements of a warning write down."""
+        line = r'db\.getSiblingDB\("example_slots"\)\.getCollection\("l9_store"\)\.insertOne\({_id: (".*?[^\\]")}\);'
+        return [json.loads(text) for text in re.findall(line, warning)]
+
     async def write_down(self, text: str) -> None:
         await self.slots.l9_store.insert_one({"_id": text})
 
