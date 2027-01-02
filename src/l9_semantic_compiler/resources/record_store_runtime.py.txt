@@ -261,6 +261,14 @@ class Transaction:
     async def row(self, _: str, statement: str, values: Any) -> dict[str, Any] | None:
         return await self.fetch_one(statement, values)
 
+    async def page(
+        self, _: str, statement: tuple[str, str], values: list[Any], place: Any, limit: int
+    ) -> list[dict[str, Any]]:
+        first, following = statement
+        if place is None:
+            return await self.fetch(first, [*values, limit])
+        return await self.fetch(following, [*values, *place, limit])
+
     async def count(self, _: str, statement: str, values: Any) -> int:
         row = await self.fetch_one(statement, values)
         return int(row["found"]) if row else 0

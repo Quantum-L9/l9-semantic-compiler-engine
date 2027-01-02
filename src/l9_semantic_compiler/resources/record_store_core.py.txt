@@ -17,7 +17,9 @@ rule. It keeps the commit protocol of l9.behavior-contract/v1:
 * what an answer rests on is certain before it is given. Where a transaction can read what may still be rolled
   back, a repeat and a refusal are answered only when the COMMIT of their own transaction was;
 * a refusal that is kept writes its receipt and nothing else. A repeat gets it again, whatever changed;
-* a read sees one moment of the database, and the one clock is the database's.
+* a read sees one moment of the database, and the one clock is the database's;
+* a page holds rows of one scope in the order of their key, after a position, and never more than the
+  declaration says. A key never changes, so a row that is there and wanted all the time is in one page, once.
 
 Do not edit: regenerate.
 """
@@ -25,6 +27,7 @@ Do not edit: regenerate.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import copy
 import json
 import logging
@@ -159,6 +162,17 @@ def _needed(value: Any, sort: str, needed: bool) -> Any:
     return found
 
 
+def _members(value: Any, sort: str) -> list[Any]:
+    """The values a caller allows for a column. Those that no row can have are left out."""
+    if not isinstance(value, (list, tuple)):
+        raise _NotCommitted
+    members = []
+    for member in value:
+        with contextlib.suppress(_NotCommitted):
+            members.append(_needed(member, sort, True))
+    return members
+
+
 def _is_text(value: str) -> bool:
     try:
         value.encode("utf-8")
@@ -190,6 +204,7 @@ class _Call:
         self.absent: dict[str, Mapping[str, Any]] = {}
         self.answers: dict[str, Mapping[str, Any]] = {}
         self.wrote: dict[str, int] = {}
+        self.pages: dict[str, tuple[list[Any], bool, Mapping[str, Any]]] = {}
         self.credential: Mapping[str, Any] = {}
         self.now = 0
 
@@ -221,6 +236,10 @@ class _Call:
 
     def _wrote(self, record: str) -> int:
         return self.wrote[record]
+
+    def _page(self, name: str, what: str, *column: str) -> Any:
+        rows, more, last = self.pages[name]
+        return _member(last, column) if column else {"rows": rows, "more": more}[what]
 
     def _clock(self) -> int:
         return self.now
@@ -341,6 +360,39 @@ class Store:
                 return str(alias)
         return None
 
+    async def _turn(self, tx: Any, call: _Call, page: Mapping[str, Any]) -> None:
+        """Read one page: its rows, whether more follow, and the place of the last one."""
+        name, order = page["name"], [column for column, _, _ in page["after"]]
+        after = [(call.value(of), sort) for _, of, sort in page["after"]]
+        if any(_known(value) for value, _ in after):
+            try:
+                place = [_needed(value, sort, True) for value, sort in after]
+            except _NotCommitted:
+                # Starting over would give every row again, and nothing would say so.
+                raise ValueError(
+                    f"{name}: this is no position after which rows can follow"
+                ) from None
+        else:
+            place = None
+        size = max(0, min(call.value(page["limit"]), page["most"]))
+        try:
+            compared = [_needed(call.value(of), sort, True) for of, sort in page["compared"]]
+            sets = [_members(call.value(of), sort) for of, sort in page["one_of"]]
+        except _NotCommitted:
+            found = []  # no stored row can have such a value
+        else:
+            found = await tx.page(
+                self.SCHEMA, page["statement"], [*compared, *sets], place, size + 1
+            )
+        shown = found[:size]
+        entries = []
+        for row in shown if page["each"] else ():
+            call.rows[name] = row  # the name of the page is that of the row an entry is made of
+            entries.append(call.value(page["each"]))
+        call.rows.pop(name, None)
+        last = {column: shown[-1][column] for column in order} if shown else {}
+        call.pages[name] = entries, len(found) > size, last
+
     async def _ask(self, tx: Any, call: _Call, queries: Mapping[str, Any]) -> None:
         """The answers of the product's functions. They get copies, so their answer is all they can change."""
         if not queries:
@@ -373,6 +425,8 @@ class Store:
             call.now = tx.now
             if await self._load(tx, call, plan["rows"]) is not None:
                 return plan["missing"], {}
+            for page in plan.get("pages", ()):
+                await self._turn(tx, call, page)
             await self._ask(tx, call, plan["queries"])
             fields = {name: call.value(of) for name, of in plan["fields"].items()}
         return plan["found"], {k: v for k, v in fields.items() if v is not _ABSENT}

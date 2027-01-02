@@ -138,3 +138,8 @@ Everything above is in a released version. What follows belongs to the section o
   - A `committed` outcome with a needed field was refused. It is accepted when the declaration states it and a repeat is answered with it too.
   - **Refused now:** an optional field of the `committed` outcome that the declaration states only under `answer`. It was missing in the first answer and there in
     the repeat. State it under `committed` instead. No declaration in this repository, its witnesses or Advertising-Bot does this.
+- **A read can answer with a page of rows** (`docs/adr/0051`): `pages` in an operation of a store that reads, and `{page: [...]}` in its fields. Optional. The
+  store states the order, the place to go on from and the most rows one answer holds. It also states whether that place is for one pass or can be followed, and the
+  compiler refuses a feed that could miss a row.
+  - Run `port-realize` again, as above: the runtime modules have other bytes. A store that does not use the word keeps its schema and its digest.
+  - One that begins to use it gets an index, and so another digest, on both databases. A database that holds data then needs the change of its schema by hand.

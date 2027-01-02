@@ -11,6 +11,7 @@ A record is one document. Its ``_id`` holds the scope and the key, so the server
 
 from __future__ import annotations
 
+import hashlib
 import json
 from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
@@ -56,6 +57,26 @@ class _DocumentLowering(_Lowering):
         self, record: _Record, by: Sequence[str], columns: Sequence[str]
     ) -> Any:
         return ("every", record.name, tuple(by), tuple(columns), record.counter)
+
+    def _read_page(
+        self,
+        record: _Record,
+        compared: Sequence[str],
+        sets: Sequence[tuple[str, Sequence[Any]]],
+        given_sets: Sequence[str],
+        order: Sequence[str],
+        shown: Sequence[str],
+    ) -> Any:
+        columns = dict.fromkeys([*order, *shown])
+        return (
+            "page",
+            record.name,
+            tuple(compared),
+            tuple((c, tuple(v)) for c, v in sets),
+            tuple(given_sets),
+            tuple(order),
+            tuple((c, record.sort(c) == "opaque") for c in columns),
+        )
 
     def _raise_counter(self, record: _Record, first: int) -> Any:
         return ("raise", record.name, record.counter, first)
@@ -129,6 +150,20 @@ class _DocumentLowering(_Lowering):
         for name, part in dict.fromkeys(self.parts):
             keys = json.dumps({"scope": 1, **dict.fromkeys(part, 1)})
             out.append(f"db.getCollection({json.dumps(name)}).createIndex({keys});")
+        for index in self.page_indexes:
+            keys = json.dumps({"scope": 1, **dict.fromkeys(index.columns, 1)})
+            # Two of the same columns differ only in the rows they hold, so the server cannot name them. The name
+            # is of what the index is, so that it means the same after the declaration has changed.
+            what = json.dumps([index.columns, index.sets]).encode()
+            more: dict[str, Any] = {
+                "name": f"page_{hashlib.sha256(what).hexdigest()[:12]}"
+            }
+            if index.sets:
+                only = {c: {"$in": list(v)} for c, v in index.sets}
+                more["partialFilterExpression"] = only
+            out.append(
+                f"db.getCollection({json.dumps(index.record)}).createIndex({keys}, {json.dumps(more)});"
+            )
         if self.receipts_say_more:
             # Its receipts hold more than those of a store that does not, and the two do not mix.
             out.append("// receipts hold what was said and the refusal that was kept")
