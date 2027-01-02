@@ -50,6 +50,9 @@ Its source is unchanged in every run: `compile.sh` of the product, with the comp
 
 After #304 to #309 the first two rows were run once more with `922afdd4`: 124 cases, 56 witnesses and 135,708 calls, all as before.
 
+Its generated sign-in was also asked by the probe of l9-conformance (l9-conformance#64), with an issuer and a PostgreSQL of the run: **`qualified`**. A
+copy that compares no audience is `failed`. The product has no `uv.lock`, so one was made for the run, in scratch.
+
 What moved from a person to the compiler: after a lost answer the service said `unknown`, and somebody had to call its reconciling
 operation. Now the answer is the true one. The primitive came from l9-state (G6), and nothing in it names a product. Three other primitives
 of ADR-0048 are there for the product to declare. They are not used in its source, so they are not counted as a transfer.

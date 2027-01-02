@@ -4,7 +4,7 @@ as_of: 2027-01-02
 coordinates:
   admitted_foundation: Quantum-L9/.github@d00784301547a2e3fd97ff2fbb36b22093d7deff
   advertising_bot: Quantum-L9/l9-wip@14b5e3e1958474a610c04f672971bb42361e5cb1 (branch nodes, l9-wip#83)
-  l9_conformance: Quantum-L9/l9-conformance@d3d06f32 (v0.5.0, records v3.67.1)
+  l9_conformance: "Quantum-L9/l9-conformance@d3d06f32 (v0.5.0, records v3.67.1); the service run, the proof of a consumed package's port and the proof of a sign-in came after it (l9-conformance#60, #61, #63 and #64)"
   semantic_compiler: 922afdd401b2f75d28723321e817471f76957c41 (after v0.27.0)
 # covered_by_admitted, covered_by_candidate: whether v3.67.1, or an open proposal, already gives what is missing.
 closed:
