@@ -11,7 +11,7 @@ the form l9-state has: a row for each revision. Three gaps of the compiler were 
 | --- | --- | --- | --- |
 | GAP-1 | A commit cannot write every row that shares a part of a key | no admitted form | no |
 | GAP-2 | In MongoDB a needed column without a value is stored as null, and the commit is answered `committed` | no lowering for an admitted form | no: its store is in PostgreSQL, which refuses |
-| GAP-3 | A commit cannot say a value that it made itself | no lowering for an admitted form | no |
+| GAP-3 | A commit cannot answer with a value that it made itself | no lowering for an admitted form | no |
 
 ## The witness
 
@@ -114,16 +114,25 @@ Advertising-Bot is `Quantum-L9/l9-wip@14b5e3e1`, folder `Advertising-Bot`. Its l
   is written"). Its store is in PostgreSQL (`spec/service/stores/ledger.yaml:7`), where this holds. So a repair moves nothing there, and it is not counted as a transfer. It is the one of the three that has to come before a
   store like that moves to MongoDB.
 
-**GAP-3. A commit cannot say a value that it made itself.**
+**GAP-3. A commit cannot answer with a value that it made itself.**
 
 - *Witness:* `a commit says a value it made` in `witness.py`. The form is admitted: an outcome of class `committed` can have fields, and a repeat of the same operation is already answered with values of the
   store (`answer`). Only the first answer has none.
-- *What it costs:* the contract of `claim` reads the highest fence first, and its commit holds only if it is still the highest. Somebody who claims and releases in between makes it fail, although the object is free.
+- *What it costs:* the contract of `claim` reads the highest fence first, and its commit holds only if it is still the highest. Somebody who claims and releases in between makes it fail, although the object is free. That
+  is forced in the check `a claim is given after another came and went`: refused on both databases, and given in the form `unread`, whose contract neither reads the fence nor says it.
+- *The same limit as R43*, the request "a value that only the commit can know", which the lane of the other nine actions drafts and whose witness is `fence_moved.py` (#312). **A declared store meets half of it:**
+
+  | | In a record | In the answer |
+  | --- | --- | --- |
+  | the next fence of a claim (STATE-FENCE-001) | no limit: the store writes it in the commit, as `unread` shows | the limit: read first, and fail when it moved |
+  | the number of an event (STATE-JOURNAL-001) | no limit: the store writes it, and sixty writers at once lose nothing | the limit, and no clause of the ten asks for it |
+
+  So a product with a declared store needs R43 only for a value it has to answer with, and that form is admitted already. A contract that writes such a value into a record itself still needs R43.
 - *A repair* lets the declaration say the fields of `committed`, as it does for `answer`. It changes `commit` in `passes/port_realization.py` and the last line of `_apply` in `record_store_core.py`, so every store has to be
   generated again.
 - *Advertising-Bot:* no operation of its ports has a field in `committed`. It reads a revision and commits if it still holds.
 
-**No new need of the Foundation.** GAP-1 can be stated in the compiler's own form (R41), and the other two have an admitted form.
+**No need of the Foundation beyond R43.** GAP-1 can be stated in the compiler's own form (R41), and the other two have an admitted form.
 
 ## Dispositions (AC-4)
 
@@ -138,6 +147,6 @@ In the words of REVERSE-REALIZATION.md, whose table now says the same:
 
 ## Checks (AC-6, AC-7)
 
-- `witness.py`: ends with `all as recorded`. Ten rules on two databases, twenty runs of a broken rule, three other forms, five questions to the compiler.
+- `witness.py`: ends with `all as recorded`. Ten rules on two databases, twenty runs of a broken rule, four other forms, five questions to the compiler.
 - `make check` and `make validate` pass. The full suite was not run here: no file it reads changed.
 - `CONSUMER-CHANGES.md` has one more sentence on #308. Checked against `_source_surfaces` and `compile_port_realizations`: every group is read, whatever its name, when it is a list of mappings. Another shape is refused.

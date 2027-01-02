@@ -288,8 +288,28 @@ def needed(store: Store, _: Documents) -> None:
     }
 
 
+def unread(store: Store, documents: Documents) -> None:
+    """A claim whose contract does not read the fence and does not say it. The store writes it all the same."""
+    document, operation = (
+        documents["object.claim"],
+        _operation(documents, "object.claim"),
+    )
+    name = "highest_fence"
+    operation["parameters"] = [p for p in operation["parameters"] if p["name"] != name]
+    (effect,) = document["effects"]
+    del effect["arguments"][name]
+    del effect["writes"][-1]["fields"]["body"]["record"]["fence"]
+    (committed,) = (o for o in document["outcomes"] if o["id"] == "committed")
+    committed["result"] = effect["writes"][-1]["fields"]["body"]
+    declared = store["operations"]["claim"]
+    declared["refused"] = [r for r in declared["refused"] if r.get("condition") != name]
+
+
 # What these forms cannot do today: (form, database) -> check -> a part of what it says.
+READ_FIRST = {"a claim is given after another came and went": "('claim_refused', 1)"}
 GAPS: dict[tuple[str, str], dict[str, str]] = {
+    ("objects", "postgres"): READ_FIRST,
+    ("objects", "mongo"): READ_FIRST,
     ("history", "postgres"): {"an erasure leaves no payload": "left in ['revision']"},
     ("history", "mongo"): {"an erasure leaves no payload": "left in ['revision']"},
     ("folded", "mongo"): {"a source that is not retained is refused": "'committed'"},
@@ -506,7 +526,12 @@ def main() -> int:
         home = Path(made)
         home.chmod(0o755)
         runs: list[tuple[str, str, list[Edit]]] = [("objects", "objects", [])]
-        forms = {"history": history, "folded": folded, "needed": needed}
+        forms = {
+            "unread": unread,
+            "history": history,
+            "folded": folded,
+            "needed": needed,
+        }
         runs += [(name, name, [edit]) for name, edit in forms.items()]
         runs += [
             (f"broken {rule}", "objects", [edit]) for rule, (edit, _) in BROKEN.items()

@@ -1,6 +1,6 @@
 """The ten rules, asked of the generated behavior on its generated store, on a real database. Run by ``witness.py``.
 
-``python checks.py <postgres|mongo> <owner address> <service address> <objects|history|folded|needed> <one rule, or nothing>`` with the generated sources on
+``python checks.py <postgres|mongo> <owner address> <service address> <objects|unread|history|folded|needed> <one rule, or nothing>`` with the generated sources on
 the path. A rule's check holds what has to go through and what has to be refused. Where a rule is about several callers, they
 are several: each store here has connections of its own, as a process of its own would. Prints one JSON object: check -> "ok"
 or what went wrong.
@@ -535,6 +535,25 @@ async def _() -> None:
     said = await racing("erase", "bound", expected_revision=1)
     assert said.count("committed") == 1, said
     assert "payload" not in await held("bound")
+
+
+@check("a claim is given after another came and went", "objects", "unread")
+async def _() -> None:
+    """Somebody claims and releases after the next claim has read the fence, and before it commits."""
+    await create("between")
+    store, real = stores[0], stores[0].claim
+
+    async def late(**given: Any) -> Any:
+        del store.claim
+        other = {"by": "bob", "store": 1, "claim_id": "b"}
+        await done("claim", "between", ttl_seconds=60, **other)
+        await done("release", "between", fence=1, **other)
+        return await real(**given)
+
+    store.claim = late
+    said = await call("claim", "between", claim_id="c", ttl_seconds=60)
+    found = (said.outcome, (await held("between"))["fence"])
+    assert found == ("committed", 2), found
 
 
 # ── every payload retained, as l9-state has it ───────────────────────────────
