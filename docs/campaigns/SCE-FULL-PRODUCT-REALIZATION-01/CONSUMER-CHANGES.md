@@ -110,3 +110,6 @@ Everything above is in a released version. What follows belongs to the section o
   - New in the declaration, and each optional: `identity_says`, `identity_space`, `not_committed`, `refused`, `interrupted`, `deadline`,
     `answer`, a row that is a receipt, and `null_is_absent`.
   - **Accepted now:** a commit with several outcomes of class `not_committed`, and two behaviors that read different fields of one answer.
+- **A generated Gate handler answers a request its contract refuses with the `invalid_input` outcome of the behavior contract**
+  (`docs/adr/0039`, amendment of 2027-01-01). Before, it raised, and the caller got a transport error with status 400. In
+  `request_contracts.py`, `request_refusal` takes the place of `require_request`. Only a node with generated behavior is concerned.

@@ -285,7 +285,8 @@ R1 and R2 help R6: a composition names its product. R3 needs R10 when several pr
   its contract refuses: the `invalid_input` outcome of the behavior, or for the service a status before the behavior.
 - **Example.** The contract of `order` allows no other member than `units`. `{"units": 2}` is valid. `{"units": 2, "unit": 3}` is not, and
   is answered today as if `unit` were not there.
-- **Until then.** Inputs are checked one by one, as the behavior contract states them. The rest of the request contract is not.
+- **Until then.** Inputs are checked one by one, as the behavior contract states them. The rest of the request contract is not. For a Gate
+  handler the map exists and names no answer. Since 2027-01-01 the handler gives the `invalid_input` outcome (ADR-0039, amendment).
 - **Waits for it.** The guarantee for packages and services that generated Node handlers have.
 
 ## R9. An owned capability that nothing offers

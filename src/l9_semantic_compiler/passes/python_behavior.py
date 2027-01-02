@@ -21,9 +21,10 @@ from __future__ import annotations
 import ast
 import builtins
 import keyword
+import operator
 import re
 from collections import Counter
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from functools import cache
 from importlib import resources
 from pathlib import Path
@@ -238,6 +239,51 @@ def callable_parameters(document: Mapping[str, Any]) -> list[str]:
     ]
 
 
+_CONSTANT_OPERATORS: Mapping[str, Callable[..., Any]] = {
+    "not": operator.not_,
+    "eq": operator.eq,
+    "ne": operator.ne,
+    "lt": operator.lt,
+    "le": operator.le,
+    "gt": operator.gt,
+    "ge": operator.ge,
+    "add": lambda *values: sum(values),
+    "sub": operator.sub,
+    "and": lambda *values: all(values),
+    "or": lambda *values: any(values),
+    "ite": lambda holds, value, other: value if holds else other,
+}
+
+
+def invalid_input_value(document: Mapping[str, Any]) -> Any:
+    """The value of the outcome *document* answers an input with that it does not accept.
+
+    "No variable is defined there" (l9.schema/behavior-contract@1 ``program.invalid_input``), so it is the same for
+    every call and known here.
+    """
+
+    def value(node: Mapping[str, Any]) -> Any:
+        if "const" in node:
+            return node["const"]
+        if "sym" in node:
+            return node["sym"]
+        if "record" in node:
+            return {name: value(of) for name, of in sorted(node["record"].items())}
+        if "list" in node:
+            return [value(of) for of in node["list"]]
+        if node.get("op") in _CONSTANT_OPERATORS:
+            return _CONSTANT_OPERATORS[node["op"]](*map(value, node["args"]))
+        raise LoweringUnavailable(
+            "the invalid_input outcome reads something no call has there",
+            diagnostics={"outcome": document["invalid_input"], "value": dict(node)},
+        )
+
+    (outcome,) = (
+        o for o in document["outcomes"] if o["id"] == document["invalid_input"]
+    )
+    return value(outcome["result"])
+
+
 def lower_node_behaviors(
     ir: Mapping[str, Any], documents: Mapping[str, Any]
 ) -> tuple[dict[str, dict[str, Any]], dict[str, dict[str, Any]]]:
@@ -311,6 +357,7 @@ def _lower_operations(
             "module": function,
             "function": function,
             "parameters": callable_parameters(document),
+            "invalid_input": invalid_input_value(document),
             "ports": [
                 [p["port_ref"], [o["operation"] for o in p["operations"]]]
                 for p in document["ports"]

@@ -589,7 +589,10 @@ def _behavior_payload(
         "behavior_context": _behavior_context(binding),
         "behavior_ports": [[ref, names] for ref, names in ports.items()],
         "generated_inbound": [dict(entry) for entry in generated_inbound],
-        "request_contracts": _request_contracts(actions, request_schemas),
+        "request_contracts": [
+            {**entry, "refusal": behaviors[entry["action_ref"]]["invalid_input"]}
+            for entry in _request_contracts(actions, request_schemas)
+        ],
     }
 
 
@@ -820,7 +823,7 @@ _GENERATED_NOTE = (
 
 
 _REQUEST_CONTRACTS = "request_contracts"
-_REQUIRE_REQUEST = "require_request"
+_REQUEST_REFUSAL = "request_refusal"
 
 
 def _handler_name(index: int) -> str:
@@ -925,8 +928,8 @@ def _behavior_context_function(payload: Mapping[str, Any]) -> ast.stmt:
 
 
 def _behavior_handler(index: int, entry: Mapping[str, Any]) -> ast.stmt:
-    """The Gate handler of one generated action: refuse a request its contract refuses, bind the packet,
-    run the behavior, return its value."""
+    """The Gate handler of one generated action: answer a request its contract refuses, else bind the packet,
+    run the behavior and return its value."""
     sources = {
         "request": _dotted_load("packet", "payload"),
         "context": _call("_behavior_context", _name("packet")),
@@ -949,12 +952,22 @@ def _behavior_handler(index: int, entry: Mapping[str, Any]) -> ast.stmt:
             _docstring(
                 f"Gate handler of the generated action {entry['action_ref']!r}."
             ),
-            ast.Expr(
+            ast.Assign(
+                targets=[ast.Name(id="refusal", ctx=ast.Store())],
                 value=_call(
-                    _REQUIRE_REQUEST,
+                    _REQUEST_REFUSAL,
                     ast.Constant(value=entry["action_ref"]),
                     _dotted_load("packet", "payload"),
-                )
+                ),
+            ),
+            ast.If(
+                test=ast.Compare(
+                    left=_name("refusal"),
+                    ops=[ast.IsNot()],
+                    comparators=[ast.Constant(value=None)],
+                ),
+                body=[ast.Return(value=_name("refusal"))],
+                orelse=[],
             ),
             ast.Assign(
                 targets=[ast.Name(id="outcome", ctx=ast.Store())], value=outcome
@@ -1047,7 +1060,7 @@ def _behavior_imports(payload: Mapping[str, Any]) -> list[ast.stmt]:
         ),
         ast.ImportFrom(
             module=_REQUEST_CONTRACTS,
-            names=[ast.alias(name=_REQUIRE_REQUEST)],
+            names=[ast.alias(name=_REQUEST_REFUSAL)],
             level=1,
         ),
     ]
@@ -1073,15 +1086,22 @@ def _request_contracts_module(payload: Mapping[str, Any]) -> ast.Module:
         args=[ast.Constant(value="$defs"), ast.Dict(keys=[], values=[])],
         keywords=[],
     )
-    require = _plain_function(
+    refusals = ast.Dict(
+        keys=[ast.Constant(value=e["action_ref"]) for e in contracts],
+        values=[
+            ast.Constant(value=json.dumps(e["refusal"], sort_keys=True))
+            for e in contracts
+        ],
+    )
+    judge = _plain_function(
         ast.FunctionDef,
-        _REQUIRE_REQUEST,
+        _REQUEST_REFUSAL,
         [("action", _name("str")), ("payload", _name("Any"))],
-        ast.Constant(value=None),
+        _name("Any"),
         [
             _docstring(
-                "Raise ValueError, which the Gate SDK answers as an invalid request, unless the payload "
-                "satisfies the request contract of the action."
+                "None when the payload satisfies the request contract of the action. Otherwise the value of the "
+                "outcome its behavior contract names for an input it does not accept."
             ),
             ast.Assign(
                 targets=[ast.Name(id="schema", ctx=ast.Store())],
@@ -1090,28 +1110,22 @@ def _request_contracts_module(payload: Mapping[str, Any]) -> ast.Module:
                 ),
             ),
             ast.If(
-                test=ast.UnaryOp(
-                    op=ast.Not(),
-                    operand=_call(
-                        "_accepts", _name("schema"), _name("payload"), definitions
-                    ),
-                ),
-                body=[
-                    ast.Raise(
-                        exc=_call(
-                            "ValueError",
-                            ast.BinOp(
-                                left=ast.Constant(
-                                    value="the request does not satisfy its declared contract: "
-                                ),
-                                op=ast.Add(),
-                                right=_name("action"),
-                            ),
-                        ),
-                        cause=None,
-                    )
-                ],
+                test=_call("_accepts", _name("schema"), _name("payload"), definitions),
+                body=[ast.Return(value=ast.Constant(value=None))],
                 orelse=[],
+            ),
+            ast.Return(
+                value=ast.Call(
+                    func=_dotted_load("json", "loads"),
+                    args=[
+                        ast.Subscript(
+                            value=_name("_REFUSALS"),
+                            slice=_name("action"),
+                            ctx=ast.Load(),
+                        )
+                    ],
+                    keywords=[],
+                )
             ),
         ],
     )
@@ -1149,8 +1163,19 @@ def _request_contracts_module(payload: Mapping[str, Any]) -> ast.Module:
                 value=schemas,
                 simple=1,
             ),
+            # As text too, so that no caller can change what the next one gets.
+            ast.AnnAssign(
+                target=ast.Name(id="_REFUSALS", ctx=ast.Store()),
+                annotation=ast.Subscript(
+                    value=_name("dict"),
+                    slice=ast.Tuple(elts=[_name("str"), _name("str")], ctx=ast.Load()),
+                    ctx=ast.Load(),
+                ),
+                value=refusals,
+                simple=1,
+            ),
             *request_judges(),
-            require,
+            judge,
         ],
         type_ignores=[],
     )
