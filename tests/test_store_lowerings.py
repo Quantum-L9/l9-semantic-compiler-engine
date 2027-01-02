@@ -6,6 +6,7 @@ Documents only; nothing is run. The store runs on real databases in ``tests/test
 
 from __future__ import annotations
 
+import ast
 import copy
 import subprocess
 import sys
@@ -126,6 +127,28 @@ def test_a_row_without_a_counter_may_be_written_both_ways(given):
     given.store["operations"]["clear_shelf"]["committed"]["books"] = {"wrote": "book"}
     for provider in PROVIDERS:
         _build(given, provider)
+
+
+@pytest.mark.parametrize("provider", PROVIDERS)
+def test_a_generated_store_imports_what_its_product_declares(given, provider):
+    """Any other module has no distribution in a product, and then no node with such a store can be built."""
+    files, record = shelves.build(given.store, given.called, provider)
+    imported = {
+        name.split(".")[0]
+        for path, raw in files.items()
+        if path.endswith(".py")
+        for node in ast.walk(ast.parse(raw))
+        for name in (
+            [a.name for a in node.names]
+            if isinstance(node, ast.Import)
+            else [node.module or ""]
+            if isinstance(node, ast.ImportFrom) and not node.level
+            else []
+        )
+    }
+    driver = {"postgresql": {"psycopg", "psycopg_pool"}, "mongodb": {"pymongo"}}
+    assert imported - set(sys.stdlib_module_names) == driver[provider]
+    assert len(record["requires"]) == 1
 
 
 NUMBERS = """

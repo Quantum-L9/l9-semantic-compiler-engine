@@ -161,6 +161,7 @@ STORE: dict[str, Any] = {
                 "grams": {"sort": "int"},
                 "before": {"sort": "int", "optional": True},
                 "total": {"sort": "int", "optional": True},
+                "sure": {"sort": "bool"},
             },
         },
     },
@@ -257,6 +258,7 @@ STORE: dict[str, Any] = {
                     "grams": {"parameter": "grams"},
                     "before": {"record": ["weight", "grams"]},
                     "total": _TOTAL,
+                    "sure": {"const": True},
                 },
             },
             "committed": {

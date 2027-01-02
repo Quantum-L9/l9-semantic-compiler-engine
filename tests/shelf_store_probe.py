@@ -486,6 +486,9 @@ async def a_number_of_any_size_is_read_as_it_was_written(stores: list[Any]) -> N
                 wanted = {"shelf": shelf}
                 (row,) = await tx.find("example_shelves", "weight", wanted, None, 0)
             assert (row["before"], type(row["before"])) == (number, int), row
+            assert row["sure"] is True, (
+                row
+            )  # a bool is an int too, and stays what it is
 
 
 @check
