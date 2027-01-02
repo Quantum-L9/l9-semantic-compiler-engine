@@ -43,6 +43,8 @@ from .behavior_contract import load_behavior_document
 from .python_node import _assign, _docstring, _emit_module, _name, split_coordinate
 
 REALIZATIONS = "port_realizations"
+# The groups of ProductTopology `adapters` whose entries can stand behind an outbound port.
+_ADAPTER_GROUPS = ("outbound", "provider", "integration")
 REALIZATIONS_SCHEMA = "l9.port-realizations/v1"
 RECORD_STORE_SCHEMA = "l9.record-store/v1"
 UNBOUND_PORT_SCHEMA = "l9.unbound-port/v1"
@@ -1611,7 +1613,10 @@ def compile_port_realizations(
         for s in surfaces
         if s.get("semantic_role") == "behavior_contract"
     ]
-    adapters = (topology.get("adapters") or {}).get("outbound") or []
+    declared_adapters = topology.get("adapters") or {}
+    adapters = [
+        a for group in _ADAPTER_GROUPS for a in declared_adapters.get(group) or []
+    ]
     ports = {
         p.get("port_ref"): p
         for p in (topology.get("ports") or {}).get("outbound") or []

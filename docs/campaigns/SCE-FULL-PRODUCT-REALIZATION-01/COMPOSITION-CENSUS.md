@@ -25,7 +25,9 @@ the first six rows; where they differ, the row says so.
 | Closure to conformance | `compile_birth_closure`, `write_birth_closure` (`product/birth_closure.py`) | the runner of l9-conformance | `l9.conformance-closure/v3` | By the runner: schemas, digests, records, imports | consumed, by another product |
 | Closure to strict acceptance | `birth-closure --birth-ready` | dependency: `verify_package_birth_ready`. Service: `judge_service` | Birth requirements | dependency: each obligation. Service: each admitted requirement as fulfilled, missing or not decidable | dependency consumed in memory; service always refused, because no admitted rule defines readiness (RC-6, ADR-0044) |
 
-A node takes `compile_node` with `_verified_implementation` in place of the package rows, and is disconnected in the same places.
+A node takes `compile_node` with `_verified_implementation` in place of the package rows. Since 2027-01-01 its node build is handed
+to its closure as a package build is (`record_node_stage`, `reuse_node_stage`), and its declared adapters are held to their
+declarations as in the first row. The other places are disconnected as for a package.
 
 ### Consequence for the later lane
 

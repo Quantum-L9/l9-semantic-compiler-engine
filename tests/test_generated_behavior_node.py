@@ -61,6 +61,10 @@ from l9_semantic_compiler.passes.implementation import (
     implementation_ir_violations,
 )
 from l9_semantic_compiler.passes.packaging import INCLUDE_VERIFIED_BOUND_SOURCE
+from l9_semantic_compiler.passes.port_realization import (
+    compile_port_realizations,
+    write_port_realizations,
+)
 from l9_semantic_compiler.passes.python_behavior import lower_node_behaviors
 from l9_semantic_compiler.passes.python_node import lower_python_node
 from l9_semantic_compiler.passes.realized_source import ONLY_RAISES
@@ -961,12 +965,15 @@ def _clock(body: str) -> Any:
     return write
 
 
+_NO_CLOCK = "src/example_slots/no_clock.py"
+
+
 def _no_provider(root: Path) -> Any:
     """The product states that nothing stands behind the clock."""
     document = {
         "schema": "l9.unbound-port/v1",
         "port_ref": "example.port/clock",
-        "implementation_ref": "src/example_slots/adapters.py::FixedClock",
+        "implementation_ref": f"{_NO_CLOCK}::NoClock",
         "reason": "this deployment has no clock",
     }
     (root / "stores").mkdir(parents=True)
@@ -977,8 +984,32 @@ def _no_provider(root: Path) -> Any:
             "schema": "l9.port-realizations/v1",
             "documents": ["stores/clock.yaml"],
         }
+        for item in repository["node_runtime"]["objects"]:
+            if item["adapter_ref"] == "example.adapter/clock":
+                item["call"] = f"{_NO_CLOCK}::NoClock"
 
     return declare
+
+
+def _bind_no_clock(topology: dict[str, Any]) -> None:
+    for adapter in topology["adapters"]["integration"]:
+        if adapter["realizes_port"] == "example.port/clock":
+            adapter["implementation_ref"] = f"{_NO_CLOCK}::NoClock"
+
+
+def _declared(root: Path) -> tuple[dict[str, Path], list[str]]:
+    """The product with a declared clock, and the files ``port-realize`` wrote for it."""
+    root.mkdir()
+    args = sbn.write_product(
+        root, "slots", topology=_bind_no_clock, repository=_no_provider(root)
+    )
+    declarations = [
+        yaml.safe_load(args[name].read_text())
+        for name in ("topology_path", "repository_path")
+    ]
+    return args, write_port_realizations(
+        compile_port_realizations(*declarations, root), root
+    )
 
 
 _STUB = "    def now(self):\n        raise NotImplementedError\n"
@@ -1009,15 +1040,53 @@ def test_an_adapter_that_only_raises_leaves_its_action_open(tmp_path, store, bod
 
 
 def test_a_port_the_product_declares_unavailable_is_built_as_before(tmp_path, store):
-    root = tmp_path / "p"
-    root.mkdir()
-    args = sbn.write_product(root, "slots", repository=_no_provider(root))
-    _clock(_REASONED)(root)
+    args, written = _declared(tmp_path / "p")
+    assert written == [_NO_CLOCK]
     node = _build_node(args, store)
     assert node.manifest["obligations"]["generated_behavior"] == [
         "slot.revise",
         "slot.reconcile",
     ]
+    # The product binds the adapter, and the manifest says that nobody wrote it.
+    (record,) = node.manifest["port_realizations"]
+    assert record["port_ref"] == "example.port/clock"
+    assert record["unbound_operations"] == ["now"]
+    assert [f["path"] for f in record["files"]] == [_NO_CLOCK]
+
+
+def _edit_adapter(root: Path) -> None:
+    path = root / _NO_CLOCK
+    path.write_text(path.read_text().replace("has no clock", "has a clock", 1))
+
+
+def _edit_document(root: Path) -> None:
+    path = root / "stores/clock.yaml"
+    path.write_text(path.read_text().replace("has no clock", "lost its clock"))
+
+
+@pytest.mark.parametrize("edit", [_edit_adapter, _edit_document])
+def test_a_node_refuses_an_adapter_that_is_not_what_its_declaration_generates(
+    tmp_path, store, edit
+):
+    """The check ``package-build`` makes: an edited adapter, and a declaration that went on without it."""
+    args, _ = _declared(tmp_path / "p")
+    edit(tmp_path / "p")
+    with pytest.raises(RevisionMismatch) as refused:
+        _build_node(args, store)
+    assert refused.value.diagnostics == {"files": [_NO_CLOCK]}
+
+
+def test_a_declaration_for_another_implementation_covers_nothing(tmp_path, store):
+    """It names a class the topology does not bind, so the bound one is an undeclared placeholder."""
+    args, _ = _declared(tmp_path / "p")
+    path = tmp_path / "p/stores/clock.yaml"
+    path.write_text(path.read_text().replace("::NoClock", "::OtherClock"))
+    with pytest.raises(UnsatisfiedPrecondition, match="realization is refused"):
+        _build_node(args, store)
+
+
+def test_a_node_without_a_declared_realization_says_nothing_of_one(built):
+    assert all("port_realizations" not in b.node.manifest for b in built.values())
 
 
 def test_one_operation_that_raises_does_not_unmake_an_adapter(tmp_path, store):

@@ -102,6 +102,7 @@ from ..passes.packaging import INCLUDE_VERIFIED_BOUND_SOURCE
 from ..passes.witness_suite import WITNESS_FIELD
 from . import compiler as _compiler
 from .compiler import (
+    NODE_STAGE,
     PACKAGE_STAGE,
     ImplementationBuild,
     ImplementationV2Candidate,
@@ -110,6 +111,7 @@ from .compiler import (
     compile_implementation,
     compile_node,
     compile_product,
+    reuse_node_stage,
     reuse_package_stage,
     write_node_build,
     write_package_build,
@@ -729,8 +731,8 @@ _STAGE_STORE_NOT_APPLICABLE = {
     "stage": "inputs",
     "code": "stage_store_not_applicable",
     "field": "--stage-store",
-    "detail": "only the closure of a dependency or a service that declares conformance cases, compiled "
-    "from admitted inputs, is made from a recorded package build",
+    "detail": "only the closure of a node, and of a dependency or a service that declares conformance "
+    "cases, compiled from admitted inputs, is made from a recorded build",
 }
 
 
@@ -758,8 +760,8 @@ def compile_birth_closure(
     (docs/adr/0023). Only a dependency closure with conformance cases has a field for them, so any other
     product given one is refused.
 
-    *stage_store* holds the package build of this product that an earlier ``package-build`` recorded. It is
-    used in place of Stages 14 and 15, or refused by name (docs/adr/0043).
+    *stage_store* holds the build of this product that an earlier ``package-build`` or ``node-build``
+    recorded. It is used in place of Stages 14 and 15, or refused by name (docs/adr/0043).
     """
     consumed_packages = tuple(consumed_packages)
     topology = yaml.safe_load(Path(topology_path).read_text())
@@ -875,7 +877,9 @@ def compile_birth_closure(
         refusals.append(_birth_ready_undefined(kind))
     if consumed_packages and (not local_call or candidate is not None):
         refusals.append(dict(_CONSUMED_NOT_EXPRESSIBLE))
-    if stage_store is not None and (not local_call or candidate is not None):
+    if stage_store is not None and (
+        candidate is not None or not (local_call or kind == NODE_KIND)
+    ):
         refusals.append(dict(_STAGE_STORE_NOT_APPLICABLE))
         stage_store = None
     structure = repository.get("repository_structure") or {}
@@ -1005,7 +1009,19 @@ def compile_birth_closure(
             }
         )
 
-    node = None
+    node, reused = None, {}
+    if kind == NODE_KIND and stage_store is not None:
+        # Given, so Stages 14 and 15 do not run. A product no node could be built for has none recorded.
+        node, checkpoint = reuse_node_stage(
+            built_product,
+            stage_store=stage_store,
+            authority_lock_path=authority_lock_path,
+            repository_path=repository_path,
+            topology_path=topology_path,
+            workflow_path=workflow_path,
+            target_binding=target_binding,
+        )
+        reused = {NODE_STAGE: checkpoint}
     if kind != NODE_KIND:
         reasons: list[str] = []
         if lowerable:
@@ -1023,14 +1039,14 @@ def compile_birth_closure(
             raise _refused(refusals, requirements, reasons)
     else:
         try:
-            implementation = compile_implementation(
-                built_product,
-                authority_lock_path=authority_lock_path,
-                repository_path=repository_path,
-                target_binding=target_binding,
-                candidate=candidate,
-            )
-            if not implementation.realizable:
+            if node is None:
+                implementation = compile_implementation(
+                    built_product,
+                    authority_lock_path=authority_lock_path,
+                    repository_path=repository_path,
+                    target_binding=target_binding,
+                    candidate=candidate,
+                )
                 refusals.extend(
                     {
                         "stage": "node",
@@ -1040,17 +1056,17 @@ def compile_birth_closure(
                     }
                     for b in implementation.blockers
                 )
-            else:
-                node = compile_node(
-                    built_product,
-                    implementation,
-                    authority_lock_path=authority_lock_path,
-                    repository_path=repository_path,
-                    packaging_mode=INCLUDE_VERIFIED_BOUND_SOURCE,
-                    topology_path=topology_path,
-                    workflow_path=workflow_path,
-                    candidate=candidate,
-                )
+                if implementation.realizable:
+                    node = compile_node(
+                        built_product,
+                        implementation,
+                        authority_lock_path=authority_lock_path,
+                        repository_path=repository_path,
+                        packaging_mode=INCLUDE_VERIFIED_BOUND_SOURCE,
+                        topology_path=topology_path,
+                        workflow_path=workflow_path,
+                        candidate=candidate,
+                    )
         except SemanticCompilerError as exc:
             refusals.append(
                 {
@@ -1124,7 +1140,7 @@ def compile_birth_closure(
         # per declared class, in required_classes order. A single-set closure carries neither key.
         closure["fixture_case_sets"] = [dict(entry) for entry in sets]
     files[CLOSURE_FILE] = _json_bytes(closure)
-    return BirthClosure(requirements, files, node)
+    return BirthClosure(requirements, files, node, reused_stages=reused)
 
 
 def _driver_factory_with_data_files(
