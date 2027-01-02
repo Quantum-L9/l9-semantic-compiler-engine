@@ -145,7 +145,7 @@ operations:
       claimed: *live
     set:
       claim:
-        fence: {op: add, args: [{record: [claim, fence]}, {const: 1}]}
+        fence: &next {op: add, args: [{record: [claim, fence]}, {const: 1}]}
         active: {const: true}
         expires_at: &until {op: add, args: [{clock: now}, {parameter: ttl_seconds}]}
     not_committed: aborted
@@ -155,7 +155,7 @@ operations:
     - {row: claim, outcome: not_found}
     - {condition: erased, outcome: wrong_lifecycle}
     - {condition: claimed, outcome: claim_refused}
-    - {condition: highest_fence, outcome: claim_refused}
+    committed: {fence: *next} # the caller learns it from the commit that made it, and a repeat is told the same
   renew:
     rows: *claim_rows
     conditions: *claimed

@@ -129,6 +129,10 @@ REPO_TEST_SLOW += tests/test_port_realization_postgres.py
 REPO_TEST_SLOW += tests/test_slot_store_postgres.py
 # External runtime: the same on a replica set of MongoDB (L9_STORE_PYTHON, and L9_MONGO_URI or docker); skips without them, 60 s when provisioned.
 REPO_TEST_SLOW += tests/test_slot_store_mongodb.py
+# External runtime: what a commit answers with and writes at once, on a real PostgreSQL (L9_STORE_PYTHON, L9_POSTGRES_BIN); skips without them, 2 s when provisioned. The declarations themselves are in tests/test_store_lowerings.py.
+REPO_TEST_SLOW += tests/test_store_lowerings_postgres.py
+# External runtime: the same on a replica set of MongoDB (L9_STORE_PYTHON, and L9_MONGO_URI or docker); skips without them, 3 s when provisioned.
+REPO_TEST_SLOW += tests/test_store_lowerings_mongodb.py
 # Expense, 2.1 s: two conformance closures of a synthetic service. The emitters themselves are in tests/test_node_deploy.py.
 REPO_TEST_SLOW += tests/test_service_deploy.py
 # Expense, 8 s: a node and a service built with a right and a wrong lock; the locks themselves are short texts.
@@ -414,6 +418,7 @@ repo-test-fast: ## Run the bounded pull-request test selection
 		tests/test_service_requirements.py \
 		tests/test_shared_yaml.py \
 		tests/test_slot_store.py \
+		tests/test_store_lowerings.py \
 		tests/test_stage13_declaration_shape.py \
 		tests/test_structural_requirements.py \
 		tests/test_suite_baseline.py \

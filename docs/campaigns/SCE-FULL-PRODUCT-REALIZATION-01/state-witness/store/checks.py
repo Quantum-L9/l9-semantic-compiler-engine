@@ -1,6 +1,6 @@
 """The ten rules, asked of the generated behavior on its generated store, on a real database. Run by ``witness.py``.
 
-``python checks.py <postgres|mongo> <owner address> <service address> <objects|unread|history|folded|needed> <one rule, or nothing>`` with the generated sources on
+``python checks.py <postgres|mongo> <owner address> <service address> <objects|history|folded|needed> <one rule, or nothing>`` with the generated sources on
 the path. A rule's check holds what has to go through and what has to be refused. Where a rule is about several callers, they
 are several: each store here has connections of its own, as a process of its own would. Prints one JSON object: check -> "ok"
 or what went wrong.
@@ -103,7 +103,7 @@ class Mongo:
     async def prepare(self, schema: Any) -> None:
         """What mongosh does with the script, for the three statements it has."""
         await self.client.drop_database("example_objects")
-        index = r"db\.getCollection\((.*?)\)\.createIndex\((.*), {unique: true}\);"
+        index = r"db\.getCollection\((.*?)\)\.createIndex\((.*?)(, {unique: true})?\);"
         for line in schema:
             if found := re.fullmatch(r"db\.createCollection\((.*)\);", line):
                 self.tables.append(json.loads(found[1]))
@@ -111,7 +111,7 @@ class Mongo:
             elif found := re.fullmatch(index, line):
                 keys = list(json.loads(found[2]).items())
                 await self.database[json.loads(found[1])].create_index(
-                    keys, unique=True
+                    keys, unique=bool(found[3])
                 )
             elif found := re.fullmatch(r".*insertOne\({_id: (.*)}\);", line):
                 await self.database.l9_store.insert_one({"_id": json.loads(found[1])})
@@ -386,11 +386,13 @@ async def _() -> None:
     change = {"payload": 1, "expected_revision": 0}
     said = await asyncio.gather(
         *(
-            call("claim", "fence", store=n, by=f"w{n}", claim_id=f"c{n}", ttl_seconds=2)
+            call("claim", "fence", store=n, by=f"w{n}", claim_id=f"c{n}", ttl_seconds=5)
             for n in range(WRITERS)
         )
     )
-    (won,) = (n for n, s in enumerate(said) if s.outcome == "committed")
+    winners = [n for n, s in enumerate(said) if s.outcome == "committed"]
+    assert len(winners) == 1, "several claims hold at once"
+    (won,) = winners
     assert {s.outcome for s in said} == {"committed", "claim_refused"}, said
     assert said[won].value["fence"] == 1, said[won]
     own = {"by": f"w{won}", "claim_id": f"c{won}", "fence": 1}
@@ -586,7 +588,7 @@ async def _() -> None:
     assert "payload" not in await held("bound")
 
 
-@check("a claim is given after another came and went", "objects", "unread")
+@check("a claim is given after another came and went", "objects")
 async def _() -> None:
     """Somebody claims and releases after the next claim has read the fence, and before it commits."""
     await create("between")
@@ -600,9 +602,14 @@ async def _() -> None:
         return await real(**given)
 
     store.claim = late
-    said = await call("claim", "between", claim_id="c", ttl_seconds=60)
-    found = (said.outcome, (await held("between"))["fence"])
-    assert found == ("committed", 2), found
+    mine = {"operation_id": "between-1", "claim_id": "c", "ttl_seconds": 60}
+    said = await call("claim", "between", **mine)
+    fence = (await held("between"))["fence"]
+    assert (said.outcome, said.value["fence"], fence) == ("committed", 2, 2), said
+    # A repeat is told the same, also when the fence has moved on.
+    await done("release", "between", claim_id="c", fence=2)
+    await done("claim", "between", claim_id="d", ttl_seconds=60)
+    assert await call("claim", "between", **mine) == said
 
 
 # ── every payload retained, as l9-state has it ───────────────────────────────
@@ -634,7 +641,15 @@ async def _() -> None:
     await done("change", "gone", payload="other", expected_revision=0)
     assert SECRET in await everything(), "the check would notice nothing"
     decisions.erasures["gone"] = "p1"
+    await create("stays", SECRET + "-of-another")
     await done("erase", "gone", expected_revision=1)
+    stays = await behind.rows("object", object_id="stays")
+    assert SECRET in str(stays), "another object lost its payload"
+    await behind.delete("object", "stays")
+    if "revision" in behind.tables:
+        kept = await behind.rows("revision", object_id="stays")
+        assert SECRET in str(kept), "another object lost its payload"
+        await behind.delete("revision", "stays")
     left = [t for t in behind.tables if SECRET in str(await behind.rows(t))]
     assert not left, f"a payload is left in {left}"
 
