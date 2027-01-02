@@ -281,7 +281,7 @@ class Transaction:
             limit=limit,
             session=self._session,
         )
-        return [_unpacked(row, columns) async for row in cursor]
+        return [_unpacked(_plain(row), columns) async for row in cursor]
 
     async def count(self, schema: str, statement: Any, values: Sequence[Any]) -> int:
         """How many documents of the scope have this part of the key. Counting ends at the limit."""
