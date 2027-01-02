@@ -247,7 +247,7 @@ class Transaction:
             }
         collection, by_key, exclusive, named, columns = names
         by = dict(zip(named, values[1:], strict=True))
-        found = await self._client[schema][collection].find_one(
+        found: Any = await self._client[schema][collection].find_one(
             {"_id": _id(values[0], by, exclusive), "scope": values[0]}
             if by_key
             else {"scope": values[0], **by},
