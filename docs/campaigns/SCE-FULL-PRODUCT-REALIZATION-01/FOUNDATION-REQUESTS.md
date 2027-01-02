@@ -880,9 +880,9 @@ R1 and R2 help R6: a composition names its product. R3 needs R10 when several pr
   cannot hold it.
 - **Why the compiler cannot decide it.** The next fence of a claim is the highest one and one more, and the next number of a journal is the last one and one more. Both are right
   only inside the transaction. A receipt that is kept and returned has to hold the fence. The compiler may not add a source for a value.
-- **Smallest answer.** One source for a field of a declared write: the next value of a counter that the operation names, decided where the condition of the commit is decided. The
-  same value is read as `effect.<field>`, so that the kept receipt and the answer are equal.
-- **Example.** Valid: `fencing_token: {next: claim.highest_fence}` in a write. Not valid: the same in a guard or a derive, where there is no commit yet.
+- **Smallest answer.** One source for a field of a declared write, and for a member of a record inside such a field: the next value of a counter that the operation names, decided
+  where the condition of the commit is decided. The member is needed, because the kept receipt of the witness holds its fence inside `body`. The same value is read as `effect.<field>`, so that the kept receipt and the answer are equal.
+- **Example.** Valid: `fencing_token: {next: claim.highest_fence}` in a write, as a field and as a member of its field `body`. Not valid: the same in a guard or a derive, where there is no commit yet.
 - **Until then.** The contract reads the counter, adds one, and makes the old value a condition of the commit. No number is given twice. What it costs: when somebody
   else takes and releases the claim between the read and the commit, l9-state answers `claimed` with fence 2, and the generated action answers `STORAGE_UNAVAILABLE`,
   `same_operation`. Nothing was kept, and the next try gets fence 2. This was forced. It did not happen with twelve claims at once, three times, with four seeds. A declared

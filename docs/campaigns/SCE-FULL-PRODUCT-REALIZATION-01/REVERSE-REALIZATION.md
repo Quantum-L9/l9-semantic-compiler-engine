@@ -94,8 +94,8 @@ else, and only the owner of l9-state can say that in earnest. It also holds ever
 | Run | Result |
 | --- | --- |
 | The 78 cases, in memory and on a replica set of MongoDB 9.0.9 | **78 pass** on both, and every action is called |
-| 10,321 further calls in memory ([`alike_nine.py`](state-witness/alike_nine.py)), the clock of the service five hours ahead of the store's, so a time also shows where it came from; the same with three other seeds | alike, but for 59: points 1 and 2 above, and `1.0` |
-| 1,073 further calls on MongoDB, with the store of l9-state under both and the same two clocks, compared to the hour; the same with three other seeds | alike, but for 13 of the same kinds |
+| 10,321 further calls in memory ([`alike_nine.py`](state-witness/alike_nine.py)), the clock of the service five hours ahead of the store's, so a time also shows where it came from; the same with three other seeds | alike, but for 59: points 1 and 2 above, and `1.0`. The receipts of [point 7](#for-the-owner-of-l9-state) are moved by these five hours before they are compared |
+| 1,073 further calls on MongoDB, with the store of l9-state under both and the same two clocks, compared to the hour; the same with three other seeds | alike, but for 13 of the same kinds. Nothing is moved. A run can report hundreds, as one of the 44 of the audit did: see below |
 | Twelve callers at once, three times, on MongoDB: one claim operation, and then twelve claims around one release | one receipt; never two claims, and never a fence used twice, from both |
 | The first four actions once more, on this node | 3,830 calls, alike but for the same 417 |
 | Twenty-six contracts of the nine with one rule broken ([`scratch.py`](state-witness/scratch.py), `BROKEN`) | Two are refused at compile time. Eighteen fail cases. Six fail none of the 78 and are noticed by the further calls: `tombstone_digest`, `list_resume`, `ack_ahead`, `cursor_object`, and two with the other clock |
@@ -105,6 +105,15 @@ What was written by hand for it:
 - Three commits of the store that take their receipt ([`receipt_commits.py`](state-witness/receipt_commits.py)): for restore, for claim, and one for renew and release.
 - Ports over what l9-state has ([`behavior_ports.py`](state-witness/behavior_ports.py)). They translate. Two of them also compute what a contract cannot: the end of a claim, and the short
   form in which a cursor says whom it was given to. Whether that is this request is compared in the contracts, and so is that a caller without a policy reads only as itself.
+
+- One small rule is in an adapter and not in a contract: `ScopeDecisionsAdapter` refuses when a policy allows with a blank reference. In l9-state that is a rule of `StateService`, and the
+  answers are the same.
+
+**The comparison on MongoDB can waver, and then it is run again.** Some claims last one real second, and the two sides are asked one after the other. So a claim can end between them, and every
+later identifier is numbered differently. In the audit l9-state differed from itself in the same way, once there was a short random pause before the second side.
+
+**One difference that the comparison does not show,** because it uses no policy: when a configured policy refuses with a reason of its own, l9-state returns that reason, and the generated
+action says `SCOPE_FORBIDDEN`. The policy that l9-state ships gives no other reason.
 
 Not compared: identifiers and the authorization reference, which are each side's own, and the packet that caused an event (`causation_ref`), which is missing from
 the generated events (R21).
