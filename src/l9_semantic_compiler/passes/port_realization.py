@@ -210,6 +210,16 @@ class _Problem(Exception):
 
 
 @dataclass(frozen=True)
+class _PageIndex:
+    """What makes the next page cost what a page costs: the columns of the key in the order of the pages, and
+    only of rows with the declared values, so that a few open ones are not looked for among many that are not."""
+
+    record: str
+    columns: tuple[str, ...]
+    sets: tuple[tuple[str, tuple[Any, ...]], ...]
+
+
+@dataclass(frozen=True)
 class _Typed:
     """A lowered expression, its sort when that is known, and whether it can have no value."""
 
@@ -254,6 +264,7 @@ class _Lowering:
         self.records: dict[str, _Record] = {}
         # Of the operation being lowered.
         self.operation: Mapping[str, Any] = {}
+        self.places: dict[str, list[str]] = {}
         self.rows: dict[str, tuple[str, bool]] = {}
         # Identity space -> the sort of each column of its receipts, for the operations that read one.
         self.receipts: dict[str, dict[str, str]] = {}
@@ -263,6 +274,9 @@ class _Lowering:
         self.located: set[str] = set()
         # The records of which this commit writes every row with a part of the key.
         self.many: set[str] = set()
+        # Page -> its record, for the fields of a read. And what every page of the store needs an index for.
+        self.paged: dict[str, _Record] = {}
+        self.page_indexes: list[_PageIndex] = []
 
     # -- records ---------------------------------------------------------------
 
@@ -488,6 +502,22 @@ class _Lowering:
             )
         return _Typed(("wrote", raw["wrote"]), "int", False)
 
+    def _on_page(self, raw: Mapping[str, Any], where: str) -> _Typed:
+        alias, what, *column = self._path(raw["page"], where, 2)
+        if alias not in self.paged:
+            raise _Problem(f"{where}: the operation reads no page {alias}")
+        if what in ("rows", "more") and not column:
+            return _Typed(
+                ("page", alias, what), "opaque" if what == "rows" else "bool", False
+            )
+        place = self.places[alias]
+        if what != "last" or len(column) != 1 or column[0] not in place:
+            raise _Problem(
+                f"{where}: a page says its rows, whether more follow, and the last of {place}"
+            )
+        sort = self.paged[alias].sort(column[0])
+        return _Typed(("page", alias, "last", column[0]), sort, True)
+
     def _on_clock(self, raw: Mapping[str, Any], where: str) -> _Typed:
         if raw["clock"] != "now":
             raise _Problem(f"{where}: the clock says now")
@@ -644,6 +674,50 @@ class _Lowering:
             f" WHERE scope = %s{part}"
         )
 
+    def _in_order(self, record: _Record, column: str) -> str:
+        """A column as pages are ordered by it: text by code point, whatever the language of the database."""
+        text = record.sort(column) in _TEXTS
+        return f'"{column}" COLLATE "C"' if text else f'"{column}"'
+
+    def _within(self, sets: Iterable[tuple[str, Sequence[Any]]]) -> list[str]:
+        """Conditions with declared values. They stand in the statement as they stand in its index."""
+
+        def literal(value: Any) -> str:
+            if isinstance(value, str):
+                return "'" + value.replace("'", "''") + "'"
+            return str(value).lower()
+
+        return [f'"{c}" IN ({", ".join(map(literal, v))})' for c, v in sets]
+
+    def _read_page(
+        self,
+        record: _Record,
+        compared: Sequence[str],
+        sets: Sequence[tuple[str, Sequence[Any]]],
+        given_sets: Sequence[str],
+        order: Sequence[str],
+        shown: Sequence[str],
+    ) -> Any:
+        """Reads the rows from the beginning, and the same after a position. The last value is the limit."""
+        places = [self._in_order(record, c) for c in order]
+        columns = ", ".join(f'"{c}"' for c in dict.fromkeys([*order, *shown]))
+        wanted = [
+            "scope = %s",
+            # Compared as the index is ordered. Otherwise the server cannot look a text up in it.
+            *(f"{self._in_order(record, c)} = %s" for c in compared),
+            *(f'"{c}" = ANY(%s)' for c in given_sets),
+            *(w.replace("%", "%%") for w in self._within(sets)),
+        ]
+        behind = f"({', '.join(places)}) > ({', '.join(['%s'] * len(order))})"
+
+        def read(conditions: Sequence[str]) -> str:
+            return (
+                f"SELECT {columns} FROM {self._table(record.name)}"
+                f" WHERE {' AND '.join(conditions)} ORDER BY {', '.join(places)} LIMIT %s"
+            )
+
+        return read(wanted), read([*wanted, behind])
+
     def _raise_counter(self, record: _Record, first: int) -> Any:
         """Raises the one counter of its scope, which begins at *first*."""
         return (
@@ -777,6 +851,7 @@ class _Lowering:
         }
         self.rows, self.queried, self.located = {}, [], set()
         self.many = set()
+        self.paged, self.places = {}, {}
         self.receipt_rows = {}
         parameters = self._parameters()
         if self.scope not in parameters or parameters[self.scope]["optional"]:
@@ -798,7 +873,7 @@ class _Lowering:
         raw = _keys(
             raw or {},
             name,
-            {"rows", "found", "missing", "fields", "credential", "deadline"},
+            {"rows", "found", "missing", "fields", "credential", "deadline", "pages"},
             {"found"},
         )
         self.begin(operation, raw)
@@ -823,6 +898,7 @@ class _Lowering:
             self.row(a, r, f"{name}.rows.{a}")
             for a, r in (raw.get("rows") or {}).items()
         ]
+        pages = self._pages(raw.get("pages"), name)
         found, missing = raw["found"], raw.get("missing")
         if found not in returned:
             raise _Problem(f"{name}: {found} is no outcome that answers")
@@ -857,6 +933,17 @@ class _Lowering:
             if value.absent and value.sort is not None and not spec["optional"]:
                 raise _Problem(f"{where}: is needed, and its value can be absent")
             fields[slot] = value.code
+        for page in pages:
+            alias, said = page["name"], tuple(fields.values())
+            shown = _reads(said, ("page", alias, "rows"))
+            if shown != (page["each"] is not None):
+                raise _Problem(
+                    f"{name}.pages.{alias}: each is stated exactly when a field holds its rows"
+                )
+            if not _reads(said, ("page", alias, "more"), ("page", alias, "last")):
+                raise _Problem(
+                    f"{name}.pages.{alias}: no field says whether more follow or where it ended"
+                )
         deadline, late = self._deadline(raw.get("deadline"), name, {"late"})
         if late is not None and late not in {
             o["outcome"] for o in self._by_class(operation, "unavailable")
@@ -872,7 +959,145 @@ class _Lowering:
             "found": found,
             "missing": missing,
             "fields": fields,
+            **({"pages": pages} if pages else {}),
         }
+
+    # -- the pages of a read ---------------------------------------------------
+
+    def _pages(self, raw: Any, name: str) -> list[dict[str, Any]]:
+        """Rows of one scope in the order of their key, after a position, and never more than stated."""
+        if raw is None:
+            return []
+        if not isinstance(raw, Mapping) or not raw:
+            raise _Problem(f"{name}.pages: names no page")
+        found, records = [], {}
+        for alias, entry in raw.items():
+            where = f"{name}.pages.{alias}"
+            if alias in self.rows or alias in self.receipt_rows:
+                raise _Problem(f"{where}: a row has this name")
+            spec = _keys(
+                entry,
+                where,
+                {"of", "by", "where", "order", "after", "limit", "most", "each"},
+                {"order", "after", "most"},
+            )
+            record = self._record(spec.get("of", alias), where)
+            found.append(self._page(str(alias), record, spec, where))
+            records[str(alias)] = record
+            self.places[str(alias)] = list(spec["order"])
+        # Only now, so that no page is asked for by another one.
+        self.paged = records
+        return found
+
+    def _page(
+        self, alias: str, record: _Record, spec: Mapping[str, Any], where: str
+    ) -> dict[str, Any]:
+        order, by = spec["order"], spec.get("by") or {}
+        if (
+            not isinstance(order, list)
+            or not order
+            or not isinstance(by, Mapping)
+            or sorted([*map(str, order), *map(str, by)]) != sorted(record.key)
+        ):
+            # A key is never changed, so a row keeps its place. Without all of it two rows could share one.
+            raise _Problem(
+                f"{where}: by and order name each column of the key of {record.name} once, "
+                f"and that is {record.key}"
+            )
+        if type(spec["most"]) is not int or spec["most"] < 1:
+            raise _Problem(f"{where}.most: is no positive number of rows")
+        compared = {c: self._compared(record, c, by[c], f"{where}.by.{c}") for c in by}
+        sets: list[tuple[str, tuple[Any, ...]]] = []
+        given_sets = {}
+        for column, of in _keys(
+            spec.get("where") or {}, f"{where}.where", record.stored
+        ).items():
+            at = f"{where}.where.{column}"
+            if column in record.key:
+                raise _Problem(f"{at}: is of the key, so it stands under by or order")
+            if record.sort(column) == "opaque":
+                raise _Problem(f"{at}: an opaque value is not compared")
+            if not isinstance(of, Mapping) or "one_of" not in of:
+                compared[column] = self._compared(record, column, of, at)
+            elif isinstance(_keys(of, at, {"one_of"})["one_of"], list):
+                sets.append((column, self._constants(record, column, of["one_of"], at)))
+            else:
+                value = self._plain(of["one_of"], at)
+                if value.sort != "opaque" or value.absent:
+                    raise _Problem(
+                        f"{at}: one_of is a list, or an opaque value that is always there"
+                    )
+                given_sets[column] = value
+        after = _keys(spec["after"], f"{where}.after", order, order)
+        place = {
+            c: self._of_column(record, c, after[c], f"{where}.after.{c}") for c in order
+        }
+        limit = None
+        if "limit" in spec:
+            limit = self._plain(spec["limit"], f"{where}.limit")
+            if limit.sort != "int" or limit.absent:
+                raise _Problem(f"{where}.limit: is no number that is always there")
+        each, shown = None, []
+        if "each" in spec:
+            # While the form of one entry is lowered, the name of the page is the name of a row.
+            self.rows[alias] = (record.name, True)
+            try:
+                entry = self._plain(spec["each"], f"{where}.each")
+            finally:
+                del self.rows[alias]
+            if entry.absent:
+                raise _Problem(f"{where}.each: can be absent, and an entry is a value")
+            each = entry.code
+            shown = [c for c in record.stored if _reads(each, ("row", alias, c))]
+        index = _PageIndex(record.name, (*by, *order), tuple(sets))
+        if index not in self.page_indexes:
+            self.page_indexes.append(index)
+        return {
+            "name": alias,
+            "record": record.name,
+            "statement": self._read_page(
+                record, list(compared), sets, list(given_sets), order, shown
+            ),
+            "compared": [
+                (("parameter", self.scope), "string"),
+                *((v.code, record.sort(c)) for c, v in compared.items()),
+            ],
+            "one_of": [(v.code, record.sort(c)) for c, v in given_sets.items()],
+            "after": [(c, v.code, record.sort(c)) for c, v in place.items()],
+            "limit": limit.code if limit else ("const", spec["most"]),
+            "most": spec["most"],
+            "each": each,
+        }
+
+    def _plain(self, raw: Any, where: str) -> _Typed:
+        value = self.expression(raw, where)
+        if _reads(value.code, ("query",)):
+            raise _Problem(f"{where}: no function of the product is asked for a page")
+        return value
+
+    def _of_column(self, record: _Record, column: str, raw: Any, where: str) -> _Typed:
+        value = self._plain(raw, where)
+        if not _agree(value.sort, str(record.sort(column))):
+            raise _Problem(f"{where}: another sort than the column")
+        return value
+
+    def _compared(self, record: _Record, column: str, raw: Any, where: str) -> _Typed:
+        value = self._of_column(record, column, raw, where)
+        if value.absent:
+            # Nobody could say whether that means every row or none.
+            raise _Problem(f"{where}: can be absent, and it says which rows are read")
+        return value
+
+    def _constants(
+        self, record: _Record, column: str, raw: Sequence[Any], where: str
+    ) -> tuple[Any, ...]:
+        kind = {"int": int, "bool": bool}.get(str(record.sort(column)), str)
+        good = raw and all(type(v) is kind for v in raw) and len(set(raw)) == len(raw)
+        if not good or any(isinstance(v, str) and not v.isprintable() for v in raw):
+            raise _Problem(f"{where}: one_of names no different values of this column")
+        if kind is int and any(not -(2**63) <= v < 2**63 for v in raw):
+            raise _Problem(f"{where}: one_of names no different values of this column")
+        return tuple(raw)
 
     def _deadline(
         self, raw: Any, name: str, more: Collection[str] = ()
@@ -1067,6 +1292,8 @@ class _Lowering:
             "committed",
             "every",
         }
+        if isinstance(raw, Mapping) and "pages" in raw:
+            raise _Problem(f"{name}: pages are of a read, and this operation commits")
         raw = _keys(raw or {}, name, allowed)
         self.begin(operation, raw)
         parameters = self._parameters()
@@ -1694,6 +1921,16 @@ class _Lowering:
                 out.append(
                     f"CREATE POLICY shared ON {table} FOR SELECT USING (scope = '{text}');"
                 )
+        for index in self.page_indexes:
+            record = self.records[index.record]
+            columns = ", ".join(
+                ["scope", *(self._in_order(record, c) for c in index.columns)]
+            )
+            only = " AND ".join(self._within(index.sets))
+            out.append(
+                f"CREATE INDEX ON {self._table(record.name)} ({columns})"
+                f"{f' WHERE {only}' if only else ''};"
+            )
         out.append(f'CREATE TABLE "{space}".l9_store (digest text PRIMARY KEY);')
         return "\n".join(out) + "\n"
 
@@ -2147,6 +2384,20 @@ def _what_a_commit_adds(plan: Mapping[str, Any], name: str) -> dict[str, Any]:
         **(
             {"writes_every_row": {e[0]: {"most": e[5]} for e in plan["every"]}}
             if plan.get("every")
+            else {}
+        ),
+        **(
+            {
+                "pages": {
+                    p["name"]: {
+                        "record": p["record"],
+                        "order": [c for c, _, _ in p["after"]],
+                        "most": p["most"],
+                    }
+                    for p in plan["pages"]
+                }
+            }
+            if plan.get("pages")
             else {}
         ),
         **(

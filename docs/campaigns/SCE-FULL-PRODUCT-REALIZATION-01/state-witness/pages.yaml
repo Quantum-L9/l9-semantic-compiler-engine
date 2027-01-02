@@ -1,0 +1,93 @@
+# The three reads of l9-state that answer with a page, as a declared store (docs/adr/0051). pages.py generates it.
+# Only these reads: what they read is a copy of the records of l9-state, which keeps its own store.
+schema: l9.record-store/v1
+port_ref: urn:l9:state:port:Records:1.0
+implementation_ref: src/l9_state_pages/page_store.py::PageStore
+provider_binding_ref: l9.binding/provider/mongodb@1
+database_schema: state_pages
+scope: tenant
+records:
+  object:
+    key: [scope_ref, object_id]
+    columns:
+      schema_ref: {sort: string}
+      lifecycle: {sort: string}
+      revision: {sort: int}
+      state_ref: {sort: opaque}
+  journal: {key: [scope_ref], columns: {newest: {sort: int}}}
+  event: # by the number in the journal
+    key: [scope_ref, journal_seq]
+    columns: {journal_seq: {sort: int}, event: {sort: opaque}}
+  change: # the same events, by the revision of their object
+    key: [scope_ref, object_id, revision]
+    columns: {revision: {sort: int}, event: {sort: opaque}}
+operations:
+  read_states:
+    deadline: &limit {parameter: budget_ms, reserve_ms: 100, late: deadline_exceeded}
+    pages:
+      object:
+        by: {scope_ref: {parameter: scope_ref}}
+        where:
+          schema_ref: {one_of: {parameter: schema_refs}}
+          lifecycle: {parameter: lifecycle}
+        order: [object_id]
+        after: {object_id: {parameter: after_object_id}}
+        limit: {parameter: limit}
+        most: 1000
+        each: {record: [object, state_ref]}
+    found: looked_up
+    fields:
+      states: {page: [object, rows]}
+      has_more: {page: [object, more]}
+      last_object_id: {page: [object, last, object_id]}
+  read_events:
+    deadline: *limit
+    rows: {journal: {optional: true}}
+    pages:
+      event:
+        by: {scope_ref: {parameter: scope_ref}}
+        order: [journal_seq]
+        after: {journal_seq: {parameter: after_seq}}
+        limit: {parameter: limit}
+        most: 1000
+        each: {record: [event, event]}
+      first:
+        of: event
+        by: {scope_ref: {parameter: scope_ref}}
+        order: [journal_seq]
+        after: {journal_seq: {const: 0}}
+        most: 1
+    found: looked_up
+    fields:
+      events: {page: [event, rows]}
+      last_seq: {page: [event, last, journal_seq]}
+      high_water_seq: &newest {record: [journal, newest], otherwise: {const: 0}}
+      retained_from_seq:
+        page: [first, last, journal_seq]
+        otherwise: {op: add, args: [*newest, {const: 1}]}
+  read_history:
+    deadline: *limit
+    rows: {object: {optional: true}}
+    pages:
+      change:
+        by: &object {scope_ref: {parameter: scope_ref}, object_id: {parameter: object_id}}
+        order: [revision]
+        after: {revision: {parameter: after_revision}}
+        limit: {parameter: limit}
+        most: 1000
+        each: {record: [change, event]}
+      oldest:
+        of: change
+        by: *object
+        order: [revision]
+        after: {revision: {const: -1}}
+        most: 1
+    found: looked_up
+    fields: # nothing is said of an object that is not there
+      events: {when: {exists: object}, page: [change, rows]}
+      last_revision: {page: [change, last, revision]}
+      oldest_available_revision:
+        when: {exists: object}
+        page: [oldest, last, revision]
+        otherwise: {record: [object, revision]}
+      latest_revision: {record: [object, revision]}

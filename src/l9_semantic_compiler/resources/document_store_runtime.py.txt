@@ -255,11 +255,32 @@ class Transaction:
         )
         if found is None:
             return None
-        row = {name: found.get(name) for name, _ in columns}
-        for name, packed in columns:
-            if packed and row[name] is not None:
-                row[name] = json.loads(row[name])
-        return row
+        return _unpacked(found, columns)
+
+    async def page(
+        self, schema: str, statement: Any, values: Sequence[Any], place: Any, limit: int
+    ) -> list[dict[str, Any]]:
+        """Documents of the scope in the order of their key, after a place. Text is compared by code point."""
+        _, collection, compared, sets, given_sets, order, columns = statement
+        wanted: list[dict[str, Any]] = [
+            {"scope": values[0]},
+            *({name: value} for name, value in zip(compared, values[1:], strict=False)),
+            *({name: {"$in": list(of)}} for name, of in sets),
+            *(
+                {name: {"$in": of}}
+                for name, of in zip(given_sets, values[1 + len(compared) :], strict=True)
+            ),
+        ]
+        if place is not None:
+            wanted.append(_behind(list(zip(order, place, strict=True))))
+        cursor = self._client[schema][collection].find(
+            {"$and": wanted},
+            {"_id": 0, **{name: 1 for name, _ in columns}},
+            sort=[(name, 1) for name in order],
+            limit=limit,
+            session=self._session,
+        )
+        return [_unpacked(row, columns) async for row in cursor]
 
     async def count(self, schema: str, statement: Any, values: Sequence[Any]) -> int:
         """How many documents of the scope have this part of the key. Counting ends at the limit."""
@@ -393,6 +414,23 @@ class Reader:
 def _seconds(moment: datetime) -> int:
     """A time of the server. It is in UTC, and the driver gives it without saying so."""
     return int((moment if moment.tzinfo else moment.replace(tzinfo=UTC)).timestamp())
+
+
+def _unpacked(found: Mapping[str, Any], columns: Any) -> dict[str, Any]:
+    """A document as a row: every column, and those that no operator reads as the value they were given as."""
+    row = {name: found.get(name) for name, _ in columns}
+    for name, packed in columns:
+        if packed and row[name] is not None:
+            row[name] = json.loads(row[name])
+    return row
+
+
+def _behind(place: list[tuple[str, Any]]) -> dict[str, Any]:
+    """After *place* in the order of its columns. The first condition alone bounds the search in the index."""
+    (name, value), *rest = place
+    if not rest:
+        return {name: {"$gt": value}}
+    return {name: {"$gte": value}, "$or": [{name: {"$gt": value}}, _behind(rest)]}
 
 
 def _id(scope: Any, key: Mapping[str, Any], exclusive: bool) -> dict[str, Any]:

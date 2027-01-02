@@ -50,3 +50,4 @@
 | [0048](0048-what-a-store-can-promise-about-one-identity.md) | What a generated store can promise about one identity, one refusal and one deadline | Proposed |
 | [0049](0049-a-declared-store-in-mongodb.md) | A declared store in MongoDB | Proposed |
 | [0050](0050-what-a-commit-answers-with-and-writes-at-once.md) | What a commit answers with, and which rows it writes at once | Accepted |
+| [0051](0051-a-read-that-answers-with-a-page.md) | A read that answers with a page of rows | Accepted |
