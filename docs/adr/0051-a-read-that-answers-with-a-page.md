@@ -68,7 +68,7 @@ list_open:
 
 ### What is refused, by name
 
-An order that is not the rest of the key, or names a column twice. No `most`, and one that is no positive number. A position without a column of the order. A part or a compared value that can be absent, because
+An order that is not the rest of the key, or names a column twice. No `most`, and one that is no positive number or above 16,000,000, which is all that one answer can hold. A position without a column of the order. A part or a compared value that can be absent, because
 nobody could say whether that means every row or none. An opaque value that is compared, a column of the key under `where`, a set without different values of its column, and a caller's set
 that is no `opaque` value. An entry that can be absent, one that asks a function of the product, and one that no field holds. **An answer that holds rows and says neither whether more follow
 nor where it ended.** A page in an operation that commits.

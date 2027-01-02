@@ -232,6 +232,8 @@ class _Typed:
 
 _BOOLEAN_OPS = {"lt", "le", "and", "or", "not", "in"}
 _TEXTS = {"string", "enum", "digest"}
+# What one value of a port outcome holds at most (l9.schema/behavior-contract@1, sort opaque).
+_VALUES = 16_000_000
 
 
 def _reads(code: Any, *starts: tuple[Any, ...]) -> bool:
@@ -1004,8 +1006,10 @@ class _Lowering:
                 f"{where}: by and order name each column of the key of {record.name} once, "
                 f"and that is {record.key}"
             )
-        if type(spec["most"]) is not int or spec["most"] < 1:
-            raise _Problem(f"{where}.most: is no positive number of rows")
+        if type(spec["most"]) is not int or not 1 <= spec["most"] <= _VALUES:
+            raise _Problem(
+                f"{where}.most: is no positive number of rows that one answer can hold"
+            )
         compared = {c: self._compared(record, c, by[c], f"{where}.by.{c}") for c in by}
         sets: list[tuple[str, tuple[Any, ...]]] = []
         given_sets = {}

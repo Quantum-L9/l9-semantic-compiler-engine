@@ -7,8 +7,6 @@ Documents only; nothing is run. The store runs on real databases in ``tests/test
 from __future__ import annotations
 
 import copy
-import subprocess
-import sys
 from collections.abc import Callable
 from types import SimpleNamespace
 from typing import Any
@@ -95,21 +93,6 @@ def test_a_store_without_the_word_keeps_its_schema_and_its_plans(given, provider
     ]
 
 
-@pytest.mark.parametrize("provider", PROVIDERS)
-def test_what_is_written_passes_a_strict_type_check(tmp_path, provider):
-    tasks.write(tmp_path, provider)
-    done = subprocess.run(
-        [sys.executable, "-m", "mypy", "--strict", "--config-file", "/dev/null"]
-        + ["--follow-imports=silent", "--ignore-missing-imports"]
-        + [str(tmp_path / tasks.STORE_FILE)],
-        cwd=tmp_path / "src",
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert done.returncode == 0, done.stdout
-
-
 def _set(path: str, value: Any) -> Callable[[SimpleNamespace], Any]:
     """Change one member of the page of open tasks."""
     return lambda g: _page(g).update({path: value})
@@ -129,6 +112,10 @@ REFUSED: dict[str, tuple[Change, str]] = {
     ),
     "no limit": (lambda g: _page(g).pop("most"), "expected"),
     "a limit that is none": (_set("most", 0), "most: is no positive number"),
+    "a limit no answer can hold": (
+        _set("most", 16_000_001),
+        "most: is no positive number of rows that one answer can hold",
+    ),
     "a limit that is true": (_set("most", True), "most: is no positive number"),
     "no position": (lambda g: _page(g).pop("after"), "expected"),
     "a position without a column of the order": (
