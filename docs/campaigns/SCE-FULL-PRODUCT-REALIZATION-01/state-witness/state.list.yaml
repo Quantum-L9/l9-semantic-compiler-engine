@@ -1,0 +1,862 @@
+schema: l9.behavior-contract/v1
+contract:
+  ref: urn:l9:state:behavior:state.list:1.0
+  owner: l9-state
+  status: candidate
+  statement: List the objects of one lifecycle and some schemas, page by page, with the journal position from before the first page.
+  source:
+    artifact: contracts/STATE_OPERATION_SEMANTICS.yaml
+    locator: state.list
+    revision: scratch-witness
+operation:
+  kind: interface_action
+  ref: state.list
+  request_contract_ref: urn:l9:state:StateListRequest:1.0
+  result_contract_ref: urn:l9:state:StateListPage:1.0
+  problem_contract_ref: urn:l9:state:StateProblem:1.0
+enums: []
+inputs:
+- name: tenant
+  from: context
+  path:
+  - tenant_ref
+  sort: string
+  optional: false
+  nullable: false
+- name: principal
+  from: context
+  path:
+  - principal_ref
+  sort: string
+  optional: false
+  nullable: false
+- name: budget_ms
+  from: context
+  path:
+  - budget_ms
+  sort: int
+  optional: false
+  nullable: false
+- name: contract_version
+  from: request
+  path:
+  - contract_version
+  sort: string
+  optional: false
+  nullable: false
+- name: scope_ref
+  from: request
+  path:
+  - scope_ref
+  sort: string
+  optional: false
+  nullable: false
+- name: consumer_ref
+  from: request
+  path:
+  - consumer_ref
+  sort: string
+  optional: false
+  nullable: false
+- name: schema_refs
+  from: request
+  path:
+  - schema_refs
+  sort: opaque
+  optional: false
+  nullable: false
+- name: lifecycle
+  from: request
+  path:
+  - lifecycle
+  sort: string
+  optional: false
+  nullable: false
+- name: limit
+  from: request
+  path:
+  - limit
+  sort: int
+  optional: false
+  nullable: false
+- name: cursor
+  from: request
+  path:
+  - cursor
+  sort: string
+  optional: true
+  nullable: false
+ports:
+- port_ref: urn:l9:state:port:ScopeDecisions:1.0
+  operations:
+  - operation: decide_for_consumer
+    class: read
+    parameters:
+    - name: tenant
+      sort: string
+      optional: false
+      nullable: false
+      role: value
+    - name: principal
+      sort: string
+      optional: false
+      nullable: false
+      role: value
+    - name: scope_ref
+      sort: string
+      optional: false
+      nullable: false
+      role: value
+    - name: action
+      sort: string
+      optional: false
+      nullable: false
+      role: value
+    - name: consumer_ref
+      sort: string
+      optional: false
+      nullable: false
+      role: value
+    outcomes:
+    - outcome: decided
+      class: returned
+      fields:
+      - name: allowed
+        sort: bool
+        optional: false
+        nullable: false
+      - name: authorization_ref
+        sort: string
+        optional: false
+        nullable: false
+      - name: by_policy
+        sort: bool
+        optional: false
+        nullable: false
+    - &id001
+      outcome: storage_unavailable
+      class: unavailable
+      fields: []
+    - &id002
+      outcome: deadline_exceeded
+      class: unavailable
+      fields: []
+    - &id003
+      outcome: outcome_unknown
+      class: unavailable
+      fields: []
+- port_ref: urn:l9:state:port:Records:1.0
+  operations:
+  - operation: read_journal_position
+    class: read
+    parameters:
+    - name: tenant
+      sort: string
+      optional: false
+      nullable: false
+      role: value
+    - name: scope_ref
+      sort: string
+      optional: false
+      nullable: false
+      role: value
+    - name: budget_ms
+      sort: int
+      optional: false
+      nullable: false
+      role: value
+    outcomes:
+    - outcome: looked_up
+      class: returned
+      fields:
+      - name: high_water_seq
+        sort: int
+        optional: false
+        nullable: false
+    - *id001
+    - *id002
+    - *id003
+  - operation: read_states
+    class: read
+    parameters:
+    - name: tenant
+      sort: string
+      optional: false
+      nullable: false
+      role: value
+    - name: scope_ref
+      sort: string
+      optional: false
+      nullable: false
+      role: value
+    - name: schema_refs
+      sort: opaque
+      optional: false
+      nullable: false
+      role: value
+    - name: lifecycle
+      sort: string
+      optional: false
+      nullable: false
+      role: value
+    - name: after_object_id
+      sort: string
+      optional: true
+      nullable: false
+      role: value
+    - name: limit
+      sort: int
+      optional: false
+      nullable: false
+      role: value
+    - name: budget_ms
+      sort: int
+      optional: false
+      nullable: false
+      role: value
+    outcomes:
+    - outcome: looked_up
+      class: returned
+      fields:
+      - name: states
+        sort: opaque
+        optional: false
+        nullable: false
+      - name: has_more
+        sort: bool
+        optional: false
+        nullable: false
+      - name: last_object_id
+        sort: string
+        optional: true
+        nullable: false
+    - *id001
+    - *id002
+    - *id003
+- port_ref: urn:l9:state:port:Cursors:1.0
+  operations:
+  - operation: open_list_cursor
+    class: read
+    parameters:
+    - name: tenant
+      sort: string
+      optional: false
+      nullable: false
+      role: value
+    - name: scope_ref
+      sort: string
+      optional: false
+      nullable: false
+      role: value
+    - name: cursor
+      sort: string
+      optional: true
+      nullable: false
+      role: value
+    - name: consumer_ref
+      sort: string
+      optional: false
+      nullable: false
+      role: value
+    - name: schema_refs
+      sort: opaque
+      optional: false
+      nullable: false
+      role: value
+    - name: lifecycle
+      sort: string
+      optional: false
+      nullable: false
+      role: value
+    outcomes:
+    - outcome: opened
+      class: returned
+      fields:
+      - name: genuine
+        sort: bool
+        optional: false
+        nullable: false
+      - name: of_scope
+        sort: string
+        optional: true
+        nullable: false
+      - name: this_scope
+        sort: string
+        optional: false
+        nullable: false
+      - name: of_consumer
+        sort: string
+        optional: true
+        nullable: false
+      - name: this_consumer
+        sort: string
+        optional: false
+        nullable: false
+      - name: of_filter
+        sort: string
+        optional: true
+        nullable: false
+      - name: this_filter
+        sort: string
+        optional: false
+        nullable: false
+      - name: resume_seq
+        sort: int
+        optional: true
+        nullable: false
+      - name: after_object_id
+        sort: string
+        optional: true
+        nullable: false
+    - outcome: not_opened
+      class: unavailable
+      fields: []
+  - operation: seal_events_cursor
+    class: read
+    parameters:
+    - name: tenant
+      sort: string
+      optional: false
+      nullable: false
+      role: value
+    - name: scope_ref
+      sort: string
+      optional: false
+      nullable: false
+      role: value
+    - name: consumer_ref
+      sort: string
+      optional: false
+      nullable: false
+      role: value
+    - name: position
+      sort: int
+      optional: false
+      nullable: false
+      role: value
+    outcomes:
+    - outcome: sealed
+      class: returned
+      fields:
+      - name: cursor
+        sort: string
+        optional: false
+        nullable: false
+    - outcome: not_sealed
+      class: unavailable
+      fields: []
+  - operation: seal_list_cursor
+    class: read
+    parameters:
+    - name: tenant
+      sort: string
+      optional: false
+      nullable: false
+      role: value
+    - name: scope_ref
+      sort: string
+      optional: false
+      nullable: false
+      role: value
+    - name: consumer_ref
+      sort: string
+      optional: false
+      nullable: false
+      role: value
+    - name: schema_refs
+      sort: opaque
+      optional: false
+      nullable: false
+      role: value
+    - name: lifecycle
+      sort: string
+      optional: false
+      nullable: false
+      role: value
+    - name: resume_seq
+      sort: int
+      optional: false
+      nullable: false
+      role: value
+    - name: last_object_id
+      sort: string
+      optional: false
+      nullable: false
+      role: value
+    outcomes:
+    - outcome: sealed
+      class: returned
+      fields:
+      - name: cursor
+        sort: string
+        optional: false
+        nullable: false
+    - outcome: not_sealed
+      class: unavailable
+      fields: []
+- port_ref: urn:l9:state:port:Issuance:1.0
+  operations:
+  - operation: issue
+    class: read
+    parameters: []
+    outcomes:
+    - outcome: issued
+      class: returned
+      fields:
+      - name: receipt_id
+        sort: string
+        optional: false
+        nullable: false
+      - name: event_id
+        sort: string
+        optional: false
+        nullable: false
+      - name: instant
+        sort: string
+        optional: false
+        nullable: false
+    - outcome: nothing_issued
+      class: unavailable
+      fields: []
+invalid_input: invalid_request
+steps:
+- read:
+    name: scope
+    port_ref: urn:l9:state:port:ScopeDecisions:1.0
+    operation: decide_for_consumer
+    arguments:
+      tenant:
+        var: input.tenant
+      principal:
+        var: input.principal
+      scope_ref:
+        var: input.scope_ref
+      action:
+        const: state.list
+      consumer_ref:
+        var: input.consumer_ref
+    outcome_map:
+      decided: continue
+      storage_unavailable:
+        outcome: storage_unavailable
+      deadline_exceeded:
+        outcome: deadline_exceeded
+      outcome_unknown:
+        outcome: outcome_unknown
+- guard:
+    require:
+      var: scope.allowed
+    otherwise:
+      outcome: scope_forbidden
+- guard:
+    require:
+      op: or
+      args:
+      - var: scope.by_policy
+      - op: eq
+        args:
+        - var: input.consumer_ref
+        - var: input.principal
+    otherwise:
+      outcome: scope_forbidden
+- read:
+    name: opened
+    port_ref: urn:l9:state:port:Cursors:1.0
+    operation: open_list_cursor
+    arguments:
+      tenant:
+        var: input.tenant
+      scope_ref:
+        var: input.scope_ref
+      cursor:
+        var: input.cursor
+      consumer_ref:
+        var: input.consumer_ref
+      schema_refs:
+        var: input.schema_refs
+      lifecycle:
+        var: input.lifecycle
+    outcome_map:
+      opened: continue
+      not_opened:
+        outcome: storage_unavailable
+- guard:
+    require:
+      op: or
+      args:
+      - op: not
+        args:
+        - &id004
+          op: is_present
+          var: input.cursor
+      - var: opened.genuine
+    otherwise:
+      outcome: cursor_invalid
+- guard:
+    require:
+      op: or
+      args:
+      - op: not
+        args:
+        - *id004
+      - op: and
+        args:
+        - op: is_present
+          var: opened.of_scope
+        - op: eq
+          args:
+          - var: opened.of_scope
+          - var: opened.this_scope
+    otherwise:
+      outcome: cursor_scope_mismatch
+- guard:
+    require:
+      op: or
+      args:
+      - op: not
+        args:
+        - *id004
+      - op: and
+        args:
+        - op: is_present
+          var: opened.of_consumer
+        - op: eq
+          args:
+          - var: opened.of_consumer
+          - var: opened.this_consumer
+    otherwise:
+      outcome: cursor_consumer_mismatch
+- guard:
+    require:
+      op: or
+      args:
+      - op: not
+        args:
+        - *id004
+      - op: and
+        args:
+        - op: is_present
+          var: opened.of_filter
+        - op: eq
+          args:
+          - var: opened.of_filter
+          - var: opened.this_filter
+    otherwise:
+      outcome: cursor_invalid
+- guard:
+    require:
+      op: or
+      args:
+      - op: not
+        args:
+        - op: is_present
+          var: input.cursor
+      - op: is_present
+        var: opened.resume_seq
+    otherwise:
+      outcome: cursor_invalid
+- read:
+    name: journal
+    port_ref: urn:l9:state:port:Records:1.0
+    operation: read_journal_position
+    arguments:
+      tenant:
+        var: input.tenant
+      scope_ref:
+        var: input.scope_ref
+      budget_ms:
+        var: input.budget_ms
+    outcome_map:
+      looked_up: continue
+      storage_unavailable:
+        outcome: storage_unavailable
+      deadline_exceeded:
+        outcome: deadline_exceeded
+      outcome_unknown:
+        outcome: outcome_unknown
+- derive:
+    name: resume_seq
+    sort: int
+    value:
+      op: ite
+      args:
+      - op: is_present
+        var: opened.resume_seq
+      - var: opened.resume_seq
+      - var: journal.high_water_seq
+- read:
+    name: found
+    port_ref: urn:l9:state:port:Records:1.0
+    operation: read_states
+    arguments:
+      tenant:
+        var: input.tenant
+      scope_ref:
+        var: input.scope_ref
+      budget_ms:
+        var: input.budget_ms
+      schema_refs:
+        var: input.schema_refs
+      lifecycle:
+        var: input.lifecycle
+      limit:
+        var: input.limit
+      after_object_id:
+        var: opened.after_object_id
+    outcome_map:
+      looked_up: continue
+      storage_unavailable:
+        outcome: storage_unavailable
+      deadline_exceeded:
+        outcome: deadline_exceeded
+      outcome_unknown:
+        outcome: outcome_unknown
+- read:
+    name: resume
+    port_ref: urn:l9:state:port:Cursors:1.0
+    operation: seal_events_cursor
+    arguments:
+      tenant:
+        var: input.tenant
+      scope_ref:
+        var: input.scope_ref
+      consumer_ref:
+        var: input.consumer_ref
+      position:
+        var: resume_seq
+    outcome_map:
+      sealed: continue
+      not_sealed:
+        outcome: storage_unavailable
+- read:
+    name: seen
+    port_ref: urn:l9:state:port:Issuance:1.0
+    operation: issue
+    arguments: {}
+    outcome_map:
+      issued: continue
+      nothing_issued:
+        outcome: storage_unavailable
+- guard:
+    require:
+      op: and
+      args:
+      - var: found.has_more
+      - op: is_present
+        var: found.last_object_id
+    otherwise:
+      outcome: last_page
+- read:
+    name: next
+    port_ref: urn:l9:state:port:Cursors:1.0
+    operation: seal_list_cursor
+    arguments:
+      tenant:
+        var: input.tenant
+      scope_ref:
+        var: input.scope_ref
+      consumer_ref:
+        var: input.consumer_ref
+      schema_refs:
+        var: input.schema_refs
+      lifecycle:
+        var: input.lifecycle
+      resume_seq:
+        var: resume_seq
+      last_object_id:
+        var: found.last_object_id
+    outcome_map:
+      sealed: continue
+      not_sealed:
+        outcome: storage_unavailable
+finish:
+  outcome: a_page
+effects: []
+outcomes:
+- id: invalid_request
+  class: refusal
+  contract: problem
+  reason_code: INVALID_REQUEST
+  result:
+    record:
+      contract_version:
+        const: '1.0'
+      status:
+        const: failed
+      code:
+        const: INVALID_REQUEST
+      retry_class:
+        const: 'no'
+      reason_codes:
+        list:
+        - const: INVALID_REQUEST
+- id: scope_forbidden
+  class: refusal
+  contract: problem
+  reason_code: SCOPE_FORBIDDEN
+  result:
+    record:
+      contract_version:
+        const: '1.0'
+      status:
+        const: failed
+      code:
+        const: SCOPE_FORBIDDEN
+      retry_class:
+        const: 'no'
+      reason_codes:
+        list:
+        - const: SCOPE_FORBIDDEN
+      scope_ref:
+        var: input.scope_ref
+- id: storage_unavailable
+  class: unavailable
+  contract: problem
+  reason_code: STORAGE_UNAVAILABLE
+  result:
+    record:
+      contract_version:
+        const: '1.0'
+      status:
+        const: failed
+      code:
+        const: STORAGE_UNAVAILABLE
+      retry_class:
+        const: later
+      reason_codes:
+        list:
+        - const: STORAGE_UNAVAILABLE
+- id: deadline_exceeded
+  class: unavailable
+  contract: problem
+  reason_code: DEADLINE_EXCEEDED
+  result:
+    record:
+      contract_version:
+        const: '1.0'
+      status:
+        const: failed
+      code:
+        const: DEADLINE_EXCEEDED
+      retry_class:
+        const: later
+      reason_codes:
+        list:
+        - const: DEADLINE_EXCEEDED
+- id: outcome_unknown
+  class: unavailable
+  contract: problem
+  reason_code: OUTCOME_UNKNOWN
+  result:
+    record:
+      contract_version:
+        const: '1.0'
+      status:
+        const: failed
+      code:
+        const: OUTCOME_UNKNOWN
+      retry_class:
+        const: later
+      reason_codes:
+        list:
+        - const: OUTCOME_UNKNOWN
+- id: cursor_invalid
+  class: refusal
+  contract: problem
+  reason_code: CURSOR_INVALID
+  result:
+    record:
+      contract_version:
+        const: '1.0'
+      status:
+        const: failed
+      code:
+        const: CURSOR_INVALID
+      retry_class:
+        const: 'no'
+      reason_codes:
+        list:
+        - const: CURSOR_INVALID
+      scope_ref:
+        var: input.scope_ref
+- id: cursor_scope_mismatch
+  class: refusal
+  contract: problem
+  reason_code: CURSOR_SCOPE_MISMATCH
+  result:
+    record:
+      contract_version:
+        const: '1.0'
+      status:
+        const: failed
+      code:
+        const: CURSOR_SCOPE_MISMATCH
+      retry_class:
+        const: 'no'
+      reason_codes:
+        list:
+        - const: CURSOR_SCOPE_MISMATCH
+      scope_ref:
+        var: input.scope_ref
+- id: cursor_consumer_mismatch
+  class: refusal
+  contract: problem
+  reason_code: CURSOR_CONSUMER_MISMATCH
+  result:
+    record:
+      contract_version:
+        const: '1.0'
+      status:
+        const: failed
+      code:
+        const: CURSOR_CONSUMER_MISMATCH
+      retry_class:
+        const: 'no'
+      reason_codes:
+        list:
+        - const: CURSOR_CONSUMER_MISMATCH
+      scope_ref:
+        var: input.scope_ref
+- id: last_page
+  class: success
+  contract: result
+  result:
+    record:
+      contract_version:
+        const: '1.0'
+      scope_ref:
+        var: input.scope_ref
+      observed_at:
+        var: seen.instant
+      coverage:
+        const: complete
+      consumer_ref:
+        var: input.consumer_ref
+      states:
+        var: found.states
+      resume_event_cursor:
+        var: resume.cursor
+- id: a_page
+  class: success
+  contract: result
+  result:
+    record:
+      contract_version:
+        const: '1.0'
+      scope_ref:
+        var: input.scope_ref
+      observed_at:
+        var: seen.instant
+      coverage:
+        const: bounded
+      next_cursor:
+        var: next.cursor
+      consumer_ref:
+        var: input.consumer_ref
+      states:
+        var: found.states
+      resume_event_cursor:
+        var: resume.cursor
+idempotency:
+  mode: none
+unresolved: []

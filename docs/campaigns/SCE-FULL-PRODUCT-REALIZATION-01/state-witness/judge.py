@@ -34,7 +34,8 @@ def bind(service):
         P % "Records": bp.StateRecordsAdapter(service._store),
         P % "ScopeDecisions": bp.ScopeDecisionsAdapter(service._authorization),
         P % "ContractAdmission": bp.ContractAdmissionAdapter(service._catalog),
-        P % "Issuance": bp.IssuanceAdapter(),
+        P % "Issuance": bp.IssuanceAdapter(service._store),
+        P % "Cursors": bp.CursorsAdapter(service._cursors),
     }
     for action, handler in [
         (g[0], getattr(c, f"_handle_behavior_{n}"))
