@@ -253,9 +253,10 @@ class Transaction:
             else {"scope": values[0], **by},
             session=self._session,
         )
+        found = found and _plain(found)
         if found is None:
             return None
-        row = _plain({name: found.get(name) for name, _ in columns})
+        row = {name: found.get(name) for name, _ in columns}
         for name, packed in columns:
             if packed and row[name] is not None:
                 row[name] = json.loads(row[name])
