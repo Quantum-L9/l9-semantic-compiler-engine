@@ -50,6 +50,7 @@ RECORD_STORE_SCHEMA = "l9.record-store/v1"
 UNBOUND_PORT_SCHEMA = "l9.unbound-port/v1"
 AUTHORITY_STATUS = "compiler_owned"
 POSTGRESQL = "l9.binding/provider/postgresql@1"
+STORE_CORE = "record_store_core"
 STORE_RUNTIME = "record_store_runtime"
 TOKEN_RUNTIME = "access_token_runtime"
 _NAME = re.compile(r"[a-z][a-z0-9_]{0,47}")
@@ -588,6 +589,39 @@ class _Lowering:
             raise _Problem(f"{where}: not a condition")
         return found
 
+    # -- the statements of PostgreSQL. Another provider replaces these, and _write ----
+
+    def _read_receipt(self, said: Sequence[str], answer: Sequence[str]) -> Any:
+        """Reads what a receipt holds, by scope, space and identity."""
+        columns = ", ".join(
+            f"{source}->'{c}' AS \"{c}\""
+            for source, names in (("said::json", said), ("answer", answer))
+            for c in names
+        )
+        return (
+            f"SELECT {columns} FROM {self._table('l9_receipt')}"
+            " WHERE scope = %s AND operation = %s AND identity = %s"
+        )
+
+    def _read_row(self, record: _Record, named: Sequence[str]) -> Any:
+        """Reads the row whose columns *named* have the values that follow the scope."""
+        columns = ", ".join(f'"{c}"' for c in record.stored) or "1 AS found"
+        condition = "".join(f' AND "{c}" = %s' for c in named)
+        return f"SELECT {columns} FROM {self._table(record.name)} WHERE scope = %s{condition}"
+
+    def _raise_counter(self, record: _Record, first: int) -> Any:
+        """Raises the one counter of its scope, which begins at *first*."""
+        return (
+            f'INSERT INTO {self._table(record.name)} AS kept (scope, "{record.counter}")'
+            f" VALUES (%s, {first}) ON CONFLICT (scope) DO UPDATE SET"
+            f' "{record.counter}" = kept."{record.counter}" + 1'
+        )
+
+    def ready(self, digest: str) -> str:
+        """The last line of the schema: what a store asks for before it starts."""
+        space = self.document["database_schema"]
+        return f"INSERT INTO \"{space}\".l9_store VALUES ('{digest}');\n"
+
     # -- rows ------------------------------------------------------------------
 
     def _table(self, record: str) -> str:
@@ -648,16 +682,10 @@ class _Lowering:
             raise _Problem(
                 f"{where}: an identity of {space} has {self.identity_parts[space]} parts"
             )
-        columns = ", ".join(
-            f"{source}->'{c}' AS \"{c}\""
-            for source, names in (("said::json", said), ("answer", answer))
-            for c in names
-        )
         self.receipt_rows[alias] = space
         return (
             alias,
-            f"SELECT {columns} FROM {self._table('l9_receipt')}"
-            " WHERE scope = %s AND operation = %s AND identity = %s",
+            self._read_receipt(said, answer),
             [
                 (("parameter", self.scope), "string"),
                 (("const", space), "string"),
@@ -685,19 +713,17 @@ class _Lowering:
         if shared and not isinstance(self.shared, str):
             raise _Problem(f"{where}: no shared_scope is declared")
         needed = not spec.get("optional", False)
-        columns = ", ".join(f'"{c}"' for c in record.stored) or "1 AS found"
         scope = (
             (("const", self.shared), "string")
             if shared
             else (("parameter", self.scope), "string")
         )
-        condition = "".join(f' AND "{c}" = %s' for c in named)
         self.rows[alias] = (record.name, needed)
         if alias == record.name and by and needed and not shared:
             self.located.add(alias)
         return (
             alias,
-            f"SELECT {columns} FROM {self._table(record.name)} WHERE scope = %s{condition}",
+            self._read_row(record, named),
             [scope, *((v.code, record.sort(c)) for c, v in keys)],
             needed,
             record.absent,
@@ -1084,14 +1110,7 @@ class _Lowering:
                 if record in records:
                     raise _Problem(f"{name}: {counter} is raised by being written")
                 first = record.absent.get(record.counter, 0) + 1
-                counters.append(
-                    (
-                        f'INSERT INTO {self._table(counter)} AS kept (scope, "{record.counter}")'
-                        f" VALUES (%s, {first}) ON CONFLICT (scope) DO UPDATE SET"
-                        f' "{record.counter}" = kept."{record.counter}" + 1',
-                        always,
-                    )
-                )
+                counters.append((self._raise_counter(record, first), always))
         within = [str(p) for p in raw.get("identity_within") or []]
         if any(
             p not in parameters
@@ -1600,6 +1619,30 @@ def _settings(value: Any, where: str) -> None:
         raise _Problem(f"{where}: {value} is no sort of a setting")
 
 
+@dataclass(frozen=True)
+class Provider:
+    """What is different for a store in another database: its statements, its runtime module, what it needs."""
+
+    name: str
+    lowering: type[_Lowering]
+    runtime: str
+    requires: tuple[str, ...]
+    # What keeps the tenants apart, where the server itself does not.
+    tenants: str | None = None
+
+
+def _providers() -> dict[str, Provider]:
+    """Each provider binding a store can name. Every one of them is admitted and states the facts used here."""
+    from .document_store import MONGODB, MONGODB_PROVIDER
+
+    return {
+        POSTGRESQL: Provider(
+            "PostgreSQL", _Lowering, STORE_RUNTIME, tuple(_STORE_REQUIRES)
+        ),
+        MONGODB: MONGODB_PROVIDER,
+    }
+
+
 def _record_store(
     document: Mapping[str, Any],
     operations: Mapping[str, Mapping[str, Any]],
@@ -1632,8 +1675,11 @@ def _record_store(
             "operations",
         },
     )
-    if document["provider_binding_ref"] != POSTGRESQL:
-        raise _Problem(f"provider_binding_ref: only {POSTGRESQL} is implemented")
+    provider = _providers().get(document["provider_binding_ref"])
+    if provider is None:
+        raise _Problem(
+            f"provider_binding_ref: only {sorted(_providers())} are implemented"
+        )
     if not _NAME.fullmatch(str(document["database_schema"])):
         raise _Problem("database_schema: not a schema name")
     shared = document.get("shared_scope")
@@ -1643,7 +1689,7 @@ def _record_store(
     declared = {k: dict(v or {}) for k, v in (document.get("records") or {}).items()}
     uniques = {k: v.pop("unique", []) for k, v in declared.items()}
     # The unique alternatives of a key are read beside the record's own grammar.
-    lowering = _Lowering({**document, "records": declared}, operations)
+    lowering = provider.lowering({**document, "records": declared}, operations)
     lowering.declare_records()
     lowering.document = {
         **document,
@@ -1685,15 +1731,13 @@ def _record_store(
         raise _Problem(f"functions: {idle} are never used")
     schema = lowering.schema()
     digest = "sha256:" + hashlib.sha256(schema.encode()).hexdigest()
-    schema += (
-        f"INSERT INTO \"{document['database_schema']}\".l9_store VALUES ('{digest}');\n"
-    )
+    schema += lowering.ready(digest)
     optional = any(p["optional"] for o in operations.values() for p in o["parameters"])
     runtime = [n for n in ("_ABSENT", "Answer", "Store") if optional or n != "_ABSENT"]
     tree = ast.Module(
         body=[
             _docstring(
-                f"The records behind {document['port_ref']}, in PostgreSQL.\n\n{header}"
+                f"The records behind {document['port_ref']}, in {provider.name}.\n\n{header}"
             ),
             ast.ImportFrom(
                 module="__future__", names=[ast.alias(name="annotations")], level=0
@@ -1714,7 +1758,7 @@ def _record_store(
                 for stem in sorted({m.stem for m, _ in functions.values()})
             ),
             ast.ImportFrom(
-                module=STORE_RUNTIME,
+                module=provider.runtime,
                 names=[ast.alias(name=n) for n in runtime],
                 level=1,
             ),
@@ -1778,15 +1822,17 @@ def _record_store(
     )
     files = {
         str(path): _text(tree, path.parent.name),
-        str(path.parent / f"{STORE_RUNTIME}.py"): _runtime(STORE_RUNTIME),
+        str(path.parent / f"{STORE_CORE}.py"): _runtime(STORE_CORE),
+        str(path.parent / f"{provider.runtime}.py"): _runtime(provider.runtime),
     }
-    requires = list(_STORE_REQUIRES)
+    requires = list(provider.requires)
     if any((mapped[n] or {}).get("credential") for n in operations):
         requires += _TOKEN_REQUIRES
         files[str(path.parent / f"{TOKEN_RUNTIME}.py")] = _runtime(TOKEN_RUNTIME)
     return files, {
         "provider_binding_ref": document["provider_binding_ref"],
         "database_schema_digest": digest,
+        **({"tenants": provider.tenants} if provider.tenants else {}),
         "requires": requires,
         **(
             {

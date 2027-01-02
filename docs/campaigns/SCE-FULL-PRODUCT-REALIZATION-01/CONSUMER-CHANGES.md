@@ -113,3 +113,6 @@ Everything above is in a released version. What follows belongs to the section o
 - **A generated Gate handler answers a request its contract refuses with the `invalid_input` outcome of the behavior contract**
   (`docs/adr/0039`, amendment of 2027-01-01). Before, it raised, and the caller got a transport error with status 400. In
   `request_contracts.py`, `request_refusal` takes the place of `require_request`. Only a node with generated behavior is concerned.
+- **A store can be in MongoDB** (`docs/adr/0049`): `provider_binding_ref: l9.binding/provider/mongodb@1`. The declaration is the same.
+  - **Every generated store has one file more**, `record_store_core.py`, and `port-realize` writes it. A product that lists its sources file by file adds
+    it. `record_store_runtime.py` still has `Database`, `Reader`, `Store` and `Transaction`.

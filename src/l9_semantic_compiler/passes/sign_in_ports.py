@@ -14,6 +14,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import Any
 
+from .document_store import DOCUMENT_RUNTIME
 from .port_realization import (
     STORE_RUNTIME,
     TOKEN_RUNTIME,
@@ -25,7 +26,7 @@ SIGN_IN_PORTS = "sign_in_ports"
 GENERATED = "generated"
 PRODUCT_SOURCE = "product_source"
 TOKEN_CHECK = (f"/{TOKEN_RUNTIME}.py", "AccessTokens")
-DATABASE = (f"/{STORE_RUNTIME}.py", "Database")
+DATABASE = ((f"/{STORE_RUNTIME}.py", f"/{DOCUMENT_RUNTIME}.py"), "Database")
 
 NO_PORT = "no_outbound_port_answers_the_authentication_contract"
 TWO_PORTS = "more_than_one_outbound_port_answers_the_authentication_contract"

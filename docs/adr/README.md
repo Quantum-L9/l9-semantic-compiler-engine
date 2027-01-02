@@ -48,3 +48,4 @@
 | [0046](0046-the-closure-of-a-service-holds-its-lock.md) | The closure of a service holds its dependency lock | Proposed |
 | [0047](0047-the-package-says-which-port-is-the-sign-in.md) | The package of a service says which port is its sign-in | Proposed |
 | [0048](0048-what-a-store-can-promise-about-one-identity.md) | What a generated store can promise about one identity, one refusal and one deadline | Proposed |
+| [0049](0049-a-declared-store-in-mongodb.md) | A declared store in MongoDB | Proposed |

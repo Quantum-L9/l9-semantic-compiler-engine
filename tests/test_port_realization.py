@@ -155,7 +155,7 @@ def _forbidden_calls(source: str) -> list[str]:
 
 def test_no_generated_file_has_a_call_a_born_repository_forbids(product):
     files = {p: raw.decode() for b in product.compile() for p, raw in b.files.items()}
-    assert len(files) == 5
+    assert len(files) == 6
     assert {
         p: found for p, text in files.items() if (found := _forbidden_calls(text))
     } == {}
@@ -475,9 +475,9 @@ REFUSED: dict[str, tuple[Any, str]] = {
     ),
     "another provider": (
         lambda p: _register(p).update(
-            provider_binding_ref="l9.binding/provider/mongodb@1"
+            provider_binding_ref="l9.binding/provider/redis@1"
         ),
-        "only l9.binding/provider/postgresql@1 is implemented",
+        "only ['l9.binding/provider/mongodb@1', 'l9.binding/provider/postgresql@1'] are implemented",
     ),
     "a port the topology binds elsewhere": (
         lambda p: p.topology["ports"]["outbound"][1].update(

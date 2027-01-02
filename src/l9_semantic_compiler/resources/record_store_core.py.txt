@@ -1,0 +1,478 @@
+"""How a port that keeps records is served: the part that is the same for every product and every database.
+
+What differs between products is in the tables a generated store module passes in: its statements, and where each
+value comes from. What differs between databases is the module beside this one. This module states no product
+rule. It keeps the commit protocol of l9.behavior-contract/v1:
+
+* a commit runs in one transaction that holds its scope, so the commits of a scope happen one after another
+  and every condition is compared with what is stored when the writes are applied;
+* its identity is looked up first. A repeat writes nothing and returns the kept answer. Where the operation
+  says what a repeat has to say again, an identity that comes with something else is refused;
+* it answers "not committed" only when the transaction was rolled back. When the connection is lost while
+  it commits, the server is asked what became of that one transaction. When it cannot say so in time, the
+  error leaves this module, and the caller must treat the call as unanswered. Nothing is written twice;
+* a refusal that is kept writes its receipt and nothing else. A repeat gets it again, whatever changed;
+* a read sees one moment of the database, and the one clock is the database's.
+
+Do not edit: regenerate.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import copy
+import json
+import random
+from collections.abc import Mapping, Sequence
+from typing import Any
+
+Answer = tuple[str, dict[str, Any]]
+
+_ABSENT: Any = object()
+_INT = range(-(2**63), 2**63)
+
+
+class StoreNotReady(RuntimeError):
+    """The database is not the one this store was generated for."""
+
+
+class _NotCommitted(Exception):
+    """Rolls the transaction back and answers that nothing was written."""
+
+    def __init__(self, outcome: str | None = None, fields: dict[str, Any] | None = None) -> None:
+        super().__init__(outcome)
+        self.outcome = outcome
+        self.fields = fields or {}
+
+
+class Again(Exception):
+    """Two transactions met. The server rolled this one back, so all of it can be run again."""
+
+
+class _Limits:
+    """The moments at which one call stops working, stops waiting for its COMMIT, and stops asking about it.
+
+    Without a deadline of its own a call has the limits of its connection, and as long again to ask.
+    """
+
+    def __init__(self, timeout_seconds: int, deadline: Any, parameters: Mapping[str, Any]) -> None:
+        self.begun = asyncio.get_running_loop().time()
+        self.work: float | None = None
+        self.commit: float | None = None
+        self.ask: float | None = None
+        self.timeout = timeout_seconds
+        if deadline is not None:
+            parameter, reserve = deadline
+            end = self.begun + parameters[parameter] / 1000
+            self.work = end - reserve / 1000
+            self.commit = end - reserve / 2000
+            self.ask = end - reserve / 6000
+
+    async def again(self, attempts: int) -> bool:
+        """Whether there is time for another attempt. Waits a little longer before each."""
+        end = self.begun + self.timeout if self.work is None else self.work
+        pause = min(0.002 * 2**attempts, 0.1) * (0.5 + random.random())  # noqa: S311
+        if asyncio.get_running_loop().time() + pause >= end:
+            return False
+        await asyncio.sleep(pause)
+        return True
+
+    def asking(self) -> float:
+        return asyncio.get_running_loop().time() + self.timeout if self.ask is None else self.ask
+
+
+class _Attempt:
+    """One transaction of a commit: what the database knows it by, and what it answers if it took effect."""
+
+    def __init__(self) -> None:
+        self.number: Any = None
+        self.answer: Answer | None = None  # set when the next thing sent is COMMIT
+        self.repeated = False  # the answer was kept before this call, which wrote nothing
+
+
+def _stored(value: Any, sort: str) -> Any:
+    """*value* as the statement gets it. Raises when it could not be returned as it was given."""
+    if value is _ABSENT or value is None:
+        return None
+    if sort == "int":
+        good = isinstance(value, int) and not isinstance(value, bool) and value in _INT
+    elif sort == "bool":
+        good = isinstance(value, bool)
+    elif sort == "opaque":
+        try:
+            text = json.dumps(value, allow_nan=False, separators=(",", ":"))
+            good = bool(json.loads(text) == value)
+        except (TypeError, ValueError, RecursionError):
+            good, text = False, ""
+        value = text
+    else:
+        good = isinstance(value, str) and "\0" not in value and _is_text(value)
+    if not good:
+        raise _NotCommitted
+    return value
+
+
+def _is_text(value: str) -> bool:
+    try:
+        value.encode("utf-8")
+    except UnicodeEncodeError:
+        return False
+    return True
+
+
+def _member(value: Any, path: Sequence[str]) -> Any:
+    for name in path:
+        if not isinstance(value, Mapping) or name not in value:
+            return _ABSENT
+        value = value[name]
+    return value
+
+
+def _known(*values: Any) -> bool:
+    return all(value is not _ABSENT and value is not None for value in values)
+
+
+class _Call:
+    """The values one call can use, and how an expression of the generated tables reads them."""
+
+    def __init__(self, store: Store, parameters: Mapping[str, Any]) -> None:
+        self.store = store
+        self.parameters = parameters
+        self.written: dict[str, Mapping[str, Any]] = {}
+        self.rows: dict[str, Mapping[str, Any] | None] = {}
+        self.absent: dict[str, Mapping[str, Any]] = {}
+        self.answers: dict[str, Mapping[str, Any]] = {}
+        self.credential: Mapping[str, Any] = {}
+        self.now = 0
+
+    def value(self, expression: Sequence[Any]) -> Any:
+        kind, *body = expression
+        found: Any = getattr(self, f"_{kind}")(*body)
+        return found
+
+    def _const(self, value: Any) -> Any:
+        return value
+
+    def _parameter(self, name: str, *path: str) -> Any:
+        return _member(self.parameters.get(name, _ABSENT), path)
+
+    def _identity(self, *parts: Sequence[Any]) -> Any:
+        values = [self.value(part) for part in parts]
+        return json.dumps(values) if _known(*values) else _ABSENT
+
+    def _written(self, record: str, *path: str) -> Any:
+        return _member(self.written[record], path)
+
+    def _row(self, alias: str, column: str, *path: str) -> Any:
+        row = self.rows[alias]
+        found = self.absent[alias].get(column) if row is None else row[column]
+        return _ABSENT if found is None else _member(found, path)
+
+    def _exists(self, alias: str) -> bool:
+        return self.rows[alias] is not None
+
+    def _clock(self) -> int:
+        return self.now
+
+    def _setting(self, *path: Any) -> Any:
+        names = [name if isinstance(name, str) else self.value(name) for name in path]
+        return _member(self.store.settings, names) if _known(*names) else _ABSENT
+
+    def _query(self, name: str, *path: str) -> Any:
+        return _member(self.answers[name], path)
+
+    def _claim(self, *path: str) -> Any:
+        return _member(self.credential, path)
+
+    def _make(self, members: Mapping[str, Sequence[Any]]) -> dict[str, Any]:
+        values = {name: self.value(of) for name, of in members.items()}
+        return {name: value for name, value in values.items() if value is not _ABSENT}
+
+    def _join(self, separator: str, *parts: Sequence[Any]) -> Any:
+        values = [self.value(part) for part in parts]
+        return separator.join(map(str, values)) if _known(*values) else _ABSENT
+
+    def _if(self, holds: Sequence[Any], value: Sequence[Any], other: Sequence[Any]) -> Any:
+        return self.value(value if self.value(holds) is True else other)
+
+    def _else(self, value: Sequence[Any], other: Sequence[Any]) -> Any:
+        found = self.value(value)
+        return found if _known(found) else self.value(other)
+
+    def _absent(self) -> Any:
+        return _ABSENT
+
+    def _add(self, *parts: Sequence[Any]) -> Any:
+        values = [self.value(part) for part in parts]
+        return sum(values) if _known(*values) else _ABSENT
+
+    def _lt(self, left: Sequence[Any], right: Sequence[Any]) -> bool:
+        a, b = self.value(left), self.value(right)
+        return bool(a < b) if _known(a, b) else False
+
+    def _le(self, left: Sequence[Any], right: Sequence[Any]) -> bool:
+        a, b = self.value(left), self.value(right)
+        return bool(a <= b) if _known(a, b) else False
+
+    def _in(self, of: Sequence[Any], *values: Any) -> bool:
+        return self.value(of) in values
+
+    def _and(self, *parts: Sequence[Any]) -> bool:
+        return all(self.value(part) is True for part in parts)
+
+    def _or(self, *parts: Sequence[Any]) -> bool:
+        return any(self.value(part) is True for part in parts)
+
+    def _not(self, part: Sequence[Any]) -> bool:
+        return self.value(part) is not True
+
+
+def _is_of(value: Any, sort: Any) -> bool:
+    """Whether a setting has the declared form: a sort, one of some texts, an int that is not below one,
+    one form for each name, or named members."""
+    if isinstance(sort, Mapping):
+        if set(sort) == {"one_of"}:
+            return value in sort["one_of"]
+        if set(sort) == {"least"}:
+            return _is_of(value, "int") and bool(value >= sort["least"])
+        if not isinstance(value, Mapping):
+            return False
+        if set(sort) == {"each"}:
+            return all(_is_of(member, sort["each"]) for member in value.values())
+        return all(name in value and _is_of(value[name], of) for name, of in sort.items())
+    try:
+        return value is not None and _stored(value, sort) is not None
+    except _NotCommitted:
+        return False
+
+
+class Store:
+    """The base of a generated store: it runs the tables of one operation."""
+
+    SCHEMA = ""
+    DIGEST = ""
+    SETTINGS: Mapping[str, Any] = {}
+    SHARED_SCOPE: str | None = None
+    # Whether a receipt also holds what its call said, and the refusal it kept.
+    RECEIPTS_SAY_MORE = False
+
+    def __init__(
+        self,
+        database: Any,
+        *,
+        settings: Mapping[str, Any] | str | None = None,
+        credentials: Any = None,
+    ) -> None:
+        self._database = database
+        self.settings: Mapping[str, Any] = (
+            json.loads(settings) if isinstance(settings, str) else settings or {}
+        )
+        if wrong := [
+            k for k in self.SETTINGS if not _is_of(self.settings.get(k), self.SETTINGS[k])
+        ]:
+            raise ValueError(f"settings missing or of another form: {', '.join(wrong)}")
+        self._credentials = credentials
+        database.expect(self.SCHEMA, self.DIGEST)
+
+    async def _load(self, tx: Any, call: _Call, rows: Sequence[Any]) -> str | None:
+        """Read the rows an operation names, in order. The first one it needs and that is not there, or None."""
+        for alias, statement, keys, needed, absent in rows:
+            call.absent[alias] = absent
+            try:
+                values = [_stored(call.value(of), sort) for of, sort in keys]
+            except _NotCommitted:
+                values = [None]  # no stored row can have such a key
+            row = None if None in values else await tx.row(self.SCHEMA, statement, values)
+            call.rows[alias] = row
+            if row is None and needed:
+                return str(alias)
+        return None
+
+    async def _ask(self, tx: Any, call: _Call, queries: Mapping[str, Any]) -> None:
+        """The answers of the product's functions. They get copies, so their answer is all they can change."""
+        if not queries:
+            return
+        async with tx.only_reading() as reader:
+            for name, function in queries.items():
+                given = (call.parameters, call.rows, call.written, self.settings)
+                call.answers[name] = await function(reader, *copy.deepcopy(given))
+
+    async def _read(self, plan: Mapping[str, Any], parameters: Mapping[str, Any]) -> Answer:
+        limits = _Limits(0, plan["deadline"], parameters)
+        try:
+            async with asyncio.timeout_at(limits.work):
+                return await self._answer(plan, parameters)
+        except TimeoutError:
+            if plan["late"] is None:
+                raise
+            return plan["late"], {}
+
+    async def _answer(self, plan: Mapping[str, Any], parameters: Mapping[str, Any]) -> Answer:
+        call = _Call(self, parameters)
+        if plan["credential"] is not None:
+            presented, refused = plan["credential"]
+            claims = await self._credentials.verify(parameters[presented])
+            if claims is None:
+                return refused, {}
+            call.credential = claims
+        async with self._database.transaction(parameters[plan["scope"]], writes=False) as tx:
+            await tx.read_clock()
+            call.now = tx.now
+            if await self._load(tx, call, plan["rows"]) is not None:
+                return plan["missing"], {}
+            await self._ask(tx, call, plan["queries"])
+            fields = {name: call.value(of) for name, of in plan["fields"].items()}
+        return plan["found"], {k: v for k, v in fields.items() if v is not _ABSENT}
+
+    async def _commit(
+        self, plan: Mapping[str, Any], parameters: Mapping[str, Any], writes: Any
+    ) -> Answer:
+        call = _Call(self, parameters)
+        call.written = dict(writes)
+        attempt = _Attempt()
+        limits = _Limits(self._database.timeout_seconds, plan["deadline"], parameters)
+        attempts = 0
+        try:
+            while True:
+                try:
+                    return await self._transact(call, plan, attempt, limits)
+                except Again:
+                    if not await limits.again(attempts):
+                        raise
+                    attempts += 1
+        except _NotCommitted as refused:
+            return refused.outcome or plan["not_committed"], refused.fields
+        except (*self._database.BROKEN, Again, TimeoutError, OSError):
+            # Without an answer COMMIT was never sent, so the server rolled back, or will.
+            outcome: str | None = "aborted"
+            if attempt.answer is not None:
+                if attempt.repeated:
+                    return attempt.answer
+                outcome = await self._database.outcome(attempt.number, limits.asking())
+                if outcome == "committed":
+                    return attempt.answer
+            if outcome == "aborted" and plan["interrupted"] is not None:
+                return plan["interrupted"], {}
+            raise
+
+    async def _transact(
+        self, call: _Call, plan: Mapping[str, Any], attempt: _Attempt, limits: _Limits
+    ) -> Answer:
+        scope = call.parameters[plan["scope"]]
+        _stored(scope, "string")
+        if scope == self.SHARED_SCOPE and not plan["in_shared_scope"]:
+            raise _NotCommitted
+        identity = json.dumps([call.value(of) for of in plan["identity"]])
+        async with (
+            asyncio.timeout_at(limits.work) as limit,
+            self._database.turn(self.SCHEMA, scope),
+            self._database.transaction(scope, writes=True) as tx,
+        ):
+            try:
+                answer = await self._apply(tx, call, plan, scope, identity, attempt)
+            except self._database.ROLLED_BACK as exc:
+                later = plan["interrupted"] if isinstance(exc, self._database.INTERRUPTED) else None
+                raise _NotCommitted(later) from exc
+            attempt.answer = answer
+            limit.reschedule(limits.commit)
+        return answer
+
+    def _said(self, call: _Call, plan: Mapping[str, Any]) -> str | None:
+        """What a repeat of this call has to say again, or None where nobody asks."""
+        if plan["content"] is None:
+            return None
+        values = {name: call.value(of) for name, (of, _) in plan["content"].items()}
+        return json.dumps(
+            {
+                name: _stored(value, plan["content"][name][1])
+                for name, value in values.items()
+                if value is not _ABSENT
+            },
+            sort_keys=True,
+        )
+
+    async def _refuse(
+        self,
+        tx: Any,
+        call: _Call,
+        plan: Mapping[str, Any],
+        cause: str,
+        key: Sequence[str],
+        said: str | None,
+    ) -> Answer:
+        """Answer that *cause* refuses the commit. A refusal that is kept is all this transaction writes."""
+        if cause not in plan["refused"]:
+            raise _NotCommitted
+        outcome, kept, stated = plan["refused"][cause]
+        values = {name: call.value(of) for name, of in stated.items()}
+        fields = {name: value for name, value in values.items() if value is not _ABSENT}
+        if not kept:
+            raise _NotCommitted(outcome, fields)
+        await self._keep(tx, key, fields, said, outcome)
+        return outcome, fields
+
+    async def _keep(
+        self,
+        tx: Any,
+        key: Sequence[str],
+        answer: Mapping[str, Any],
+        said: str | None,
+        refused: str | None,
+    ) -> None:
+        more = [said, refused] if self.RECEIPTS_SAY_MORE else []
+        await tx.keep(self.SCHEMA, [*key, _stored(answer, "opaque"), *more])
+
+    async def _apply(
+        self,
+        tx: Any,
+        call: _Call,
+        plan: Mapping[str, Any],
+        scope: str,
+        identity: str,
+        attempt: _Attempt,
+    ) -> Answer:
+        # From here on no other commit of this scope goes on.
+        attempt.number = await tx.hold(
+            self.SCHEMA,
+            scope,
+            None if self.SHARED_SCOPE is None else (self.SHARED_SCOPE, plan["reads_shared"]),
+        )
+        key = [scope, plan["identity_space"], identity]
+        kept = await tx.kept(self.SCHEMA, key, self.RECEIPTS_SAY_MORE)
+        said = self._said(call, plan)
+        if kept is not None:
+            if said is not None and kept["said"] != said:
+                raise _NotCommitted(plan["said_otherwise"])
+            attempt.repeated = True
+            return kept.get("refused") or plan["already_applied"], kept["answer"]
+        await tx.read_clock()
+        call.now = tx.now
+        missing = await self._load(tx, call, plan["rows"])
+        if missing is not None:
+            return await self._refuse(tx, call, plan, f"row:{missing}", key, said)
+        for parameter, of in plan["conditions"]:
+            stored, expected = call.value(of), call.parameters.get(parameter, _ABSENT)
+            if _known(stored) != _known(expected) or (_known(stored) and stored != expected):
+                return await self._refuse(tx, call, plan, f"condition:{parameter}", key, said)
+        await self._ask(tx, call, plan["queries"])
+        before = dict(call.rows)
+        changed = False
+        for alias, statement, columns, needs_row, watched in plan["writes"]:
+            values = [call.value(of) for of, _ in columns]
+            stored = [_stored(v, sort) for v, (_, sort) in zip(values, columns, strict=True)]
+            count = await tx.write(self.SCHEMA, statement, stored)
+            if needs_row and count != 1:
+                raise _NotCommitted
+            row = before.get(alias)
+            # A first row is a change even with the values that stand for a missing one: it exists now.
+            changed = changed or any(
+                row is None or row[name] != (None if values[at] is _ABSENT else values[at])
+                for name, at in watched
+            )
+        for statement, always in plan["counters"]:
+            if always or changed:
+                await tx.write(self.SCHEMA, statement, [scope])
+        answer = {name: call.value(of) for name, of in plan["answer"].items()}
+        answer = {name: value for name, value in answer.items() if value is not _ABSENT}
+        await self._keep(tx, key, answer, said, None)
+        return plan["committed"], {}
