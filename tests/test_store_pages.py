@@ -51,9 +51,14 @@ def test_the_record_says_which_pages_a_read_answers_with(given, provider):
     _, record = _build(given, provider)
     found = record["operations"]
     assert found["list_open"]["pages"] == {
-        "open": {"record": "task", "order": ["task"], "most": 3}
+        "open": {
+            "record": "task",
+            "order": ["task"],
+            "most": 3,
+            "position": "one_pass",
+        }
     }
-    assert set(found["read_journal"]["pages"]) == {"entry", "first"}
+    assert found["read_journal"]["pages"]["entry"]["position"] == "follow"
     assert "pages" not in found["put_task"]
 
 
@@ -98,6 +103,87 @@ def _set(path: str, value: Any) -> Callable[[SimpleNamespace], Any]:
     return lambda g: _page(g).update({path: value})
 
 
+def _entry(g: SimpleNamespace) -> dict[str, Any]:
+    return g.store["operations"]["put_task"]["set"]["entry"]
+
+
+def _another_writer(g: SimpleNamespace, **sets: Any) -> None:
+    """A second operation that commits, and writes what *sets* says."""
+    g.called["move_task"] = {
+        **copy.deepcopy(g.called["put_task"]),
+        "operation": "move_task",
+    }
+    g.store["operations"]["move_task"] = {
+        **copy.deepcopy(g.store["operations"]["put_task"]),
+        **copy.deepcopy(sets),
+    }
+
+
+def _counter_of_the_store(g: SimpleNamespace) -> None:
+    """The number is the counter that the store itself raises, once for each commit of the tenant."""
+    g.store["records"]["ledger"] = {"counter": "revision", "absent": {"revision": 0}}
+    given = {"op": "add", "args": [{"record": ["ledger", "revision"]}, {"const": 1}]}
+    operation = g.store["operations"]["put_task"]
+    operation["rows"]["ledger"] = {"optional": True}
+    operation["raises"] = ["ledger"]
+    _entry(g)["number"] = given
+
+
+def _numbered_by_task(g: SimpleNamespace) -> None:
+    """A counter for each task of a project, and a second commit that writes all counters of a project."""
+    one = {"project": {"parameter": "project"}, "task": {"const": "a"}}
+    g.store["records"]["project"]["key"] = ["project", "task"]
+    g.store["records"]["entry"]["key"] = ["project", "task", "number"]
+    journal = g.store["operations"]["read_journal"]
+    journal["rows"]["project"]["by"] = one
+    for page in journal["pages"].values():
+        page["by"] = one
+    _another_writer(g, set={})
+    g.called["move_task"]["writes"].pop(0)
+    g.store["operations"]["move_task"]["every"] = {
+        "project": {
+            "by": {"project": {"parameter": "project"}},
+            "set": {"newest": {"const": 0}},
+            "most": 5,
+        }
+    }
+
+
+def _numbered_from(g: SimpleNamespace, row: str, step: int) -> None:
+    """The number is what *row* has and *step* more, and the counter gets it."""
+    before = {"record": [row, "newest"], "otherwise": {"const": 0}}
+    number = {"op": "add", "args": [before, {"const": step}]}
+    _entry(g)["number"] = number
+    g.store["operations"]["put_task"]["set"]["project"]["newest"] = number
+
+
+def test_a_counter_of_every_tenant_numbers_nothing_that_is_followed(given):
+    """A commit holds its own scope, and not the one that all of them read."""
+    _counter_of_the_store(given)
+    given.store["shared_scope"] = "everybody"
+    given.store["operations"]["put_task"]["rows"]["ledger"]["shared"] = True
+    with pytest.raises(pr._Problem, match="does not take entry.number from a counter"):
+        _build(given, "postgresql")
+
+
+def _second_counter(g: SimpleNamespace) -> None:
+    """The second writer takes its numbers from a counter of its own."""
+    operation = g.store["operations"]["move_task"]
+    g.store["records"]["other"] = {"counter": "revision", "absent": {"revision": 0}}
+    operation["rows"]["other"] = {"optional": True}
+    operation["raises"] = ["other"]
+    taken = {"op": "add", "args": [{"record": ["other", "revision"]}, {"const": 1}]}
+    operation["set"]["entry"]["number"] = taken
+
+
+@pytest.mark.parametrize("provider", PROVIDERS)
+def test_a_number_of_the_counter_that_the_store_raises_can_be_followed(given, provider):
+    _counter_of_the_store(given)
+    _, record = _build(given, provider)
+    page = record["operations"]["read_journal"]["pages"]["entry"]
+    assert page["position"] == "follow"
+
+
 Change = Callable[[SimpleNamespace], Any]
 REFUSED: dict[str, tuple[Change, str]] = {
     "pages of a commit": (
@@ -118,6 +204,91 @@ REFUSED: dict[str, tuple[Change, str]] = {
     ),
     "a limit that is true": (_set("most", True), "most: is no positive number"),
     "no position": (lambda g: _page(g).pop("after"), "expected"),
+    "a position nobody says the use of": (
+        lambda g: _page(g).pop("position"),
+        "expected",
+    ),
+    "a position of another use": (_set("position", "feed"), "is one_pass or follow"),
+    "a text that is followed": (
+        _set("position", "follow"),
+        "only an order by one number can be followed",
+    ),
+    "rows that can come to be wanted, followed": (
+        lambda g: (
+            g.store["records"]["entry"].pop("once"),
+            _page(g, "read_journal", "entry").update(where={"kind": {"const": "a"}}),
+            g.store["records"]["entry"]["columns"].update(
+                kind={"sort": "string", "optional": True}
+            ),
+        ),
+        "can get a wanted value behind a position",
+    ),
+    "a followed number that the caller gives": (
+        lambda g: (
+            g.called["put_task"]["parameters"].append(
+                {"name": "n", "sort": "int", "optional": False}
+                | {"nullable": False, "role": "value"}
+            ),
+            _entry(g).update(number={"parameter": "n"}),
+        ),
+        "put_task does not take entry.number from a counter",
+    ),
+    "a followed number of a counter that stays": (
+        lambda g: g.store["operations"]["put_task"]["set"]["project"].update(
+            newest={"record": ["project", "newest"], "otherwise": {"const": 0}}
+        ),
+        "put_task does not take entry.number from a counter",
+    ),
+    "a followed number of a counter that is raised by nothing": (
+        lambda g: _numbered_from(g, "project", 0),
+        "put_task does not take entry.number from a counter",
+    ),
+    "a followed number of a row that another name reads": (
+        lambda g: (
+            g.store["operations"]["put_task"]["rows"].update(
+                mine={"of": "project", "optional": True}
+            ),
+            _numbered_from(g, "mine", 1),
+        ),
+        "put_task does not take entry.number from a counter",
+    ),
+    "a followed number of a counter that is raised only sometimes": (
+        lambda g: (
+            _counter_of_the_store(g),
+            g.store["operations"]["put_task"].pop("raises"),
+            g.store["operations"]["put_task"].update(
+                raises_when_changed={"counters": ["ledger"], "columns": ["task.state"]}
+            ),
+        ),
+        "put_task does not take entry.number from a counter",
+    ),
+    "a followed number of a counter for other rows": (
+        lambda g: (
+            g.store["records"]["entry"].update(key=["number"]),
+            _page(g, "read_journal", "entry").pop("by"),
+            _page(g, "read_journal", "first").pop("by"),
+        ),
+        "put_task does not take entry.number from a counter of these rows",
+    ),
+    "a followed number of two counters": (
+        lambda g: (_another_writer(g), _second_counter(g)),
+        "comes from more than one counter",
+    ),
+    "a followed number of a counter that is set back": (
+        lambda g: (
+            _another_writer(g, set={"project": {"newest": {"const": 0}}}),
+            g.called["move_task"]["writes"].__delitem__(slice(0, 1)),
+        ),
+        "move_task sets project.newest, which has to grow",
+    ),
+    "a followed number of counters that are all set back": (
+        _numbered_by_task,
+        "move_task sets project.newest, which has to grow",
+    ),
+    "a followed number that this store does not write": (
+        lambda g: g.store["operations"]["put_task"]["set"].pop("entry"),
+        "no operation of this store writes entry",
+    ),
     "a position without a column of the order": (
         lambda g: _page(g, "list_chosen", "task")["after"].pop("task"),
         "list_chosen.pages.task.after: expected",

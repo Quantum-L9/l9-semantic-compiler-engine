@@ -380,6 +380,40 @@ async def a_journal_is_read_without_a_gap_while_others_write(store: Any) -> None
 
 
 @check
+async def who_follows_misses_no_commit_that_ends_late(store: Any) -> None:
+    """The commit with the smaller number has done everything but its COMMIT when the next one begins."""
+    arrived, go = asyncio.Event(), asyncio.Event()
+    real = RUNTIME.Transaction.keep
+
+    async def held(transaction: Any, *given: Any) -> Any:
+        RUNTIME.Transaction.keep = real
+        await real(transaction, *given)
+        arrived.set()
+        await go.wait()
+
+    async def after(number: int) -> list[str]:
+        _, page = await store.read_journal(
+            tenant="t1", project="late", after=number, limit=9
+        )
+        return [entry["task"] for entry in page["found"]]
+
+    # Of another process, so that nothing but the database keeps the two apart.
+    database = RUNTIME.Database(SERVICE, connections=2)
+    other = task_store.TaskStore(database)
+    await database.startup()
+    RUNTIME.Transaction.keep = held
+    first = asyncio.create_task(put(store, "first", project="late"))
+    await arrived.wait()
+    second = asyncio.create_task(put(other, "second", project="late"))
+    await asyncio.sleep(0.5)
+    assert not second.done() and await after(0) == [], "a later number is there already"
+    go.set()
+    await asyncio.gather(first, second)
+    assert await after(0) == ["first", "second"] and await after(1) == ["second"]
+    await database.shutdown()
+
+
+@check
 async def what_one_read_answers_is_of_one_moment(store: Any) -> None:
     """A task comes after the read took the newest number, and before it reads its page."""
     await put(store, "a", project="moment")

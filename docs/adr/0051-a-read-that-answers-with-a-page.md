@@ -28,6 +28,7 @@ list_open:
       by: {project: {parameter: project}}       # the part of the key that every row has
       where: {state: {one_of: [new, held]}}     # other columns
       order: [task]                             # the rest of the key
+      position: one_pass                        # or follow: what the last place is good for
       after: {task: {parameter: after}}         # the place behind which the page begins
       limit: {parameter: limit}                 # how many are asked for; `most`, when left out
       most: 100                                 # and never more than this
@@ -52,15 +53,23 @@ list_open:
    | has it when its page is read and loses it then | with what it had at that moment |
 
    A place stays a place when its row is not wanted any more. Nothing else is promised: two pages are two moments.
-3. **Numbers that a commit gives out come without a gap.** A commit holds its scope while it takes the next number. So a reader that goes on from the last
-   number it has seen passes over none.
+3. **What a place is good for is stated, always: `position: one_pass` or `position: follow`.** The third line of the table is the difference.
+   - **`one_pass`:** for the pages of one round. Who keeps the place and comes back later never sees a row that came before it, such as a smaller name, or one whose commit ended later.
+     The next round finds it, from the beginning.
+   - **`follow`:** a reader can keep the place, come back at any time, and misses nothing. This is a feed. The compiler proves it or refuses the declaration:
+     - the order is one number, and every operation that writes the record takes it from one counter: what the counter has and a constant, and the same commit leaves the counter at it;
+     - the counter numbers all rows of a page, and no operation sets it in another way;
+     - no wanted value can come later: no `where`, or a record that is kept once.
+   - **Why that is enough.** A commit holds its scope before it reads the counter, and until it ends. So the next number is given only when the commit with the one before has ended, and nobody sees a number
+     without all smaller ones. l9-state does the same: it takes each number of its journal from a counter in the transaction that writes the event.
+   - **Who writes into the database behind the store** has to keep this too. The store does not see it.
 4. **One read is of one moment.** The rows, the pages and the clock of one operation are of one transaction.
 5. **`most` is stated, and more is never fetched than one row above it.** A caller who asks for more gets `most` rows and hears that more follow. One who asks for none or less gets
    none, and hears the truth about what follows.
 6. **`where`** compares a column with one value, with a declared set (`one_of: [...]`), or with a set the caller gives (`one_of: {parameter: kinds}`). Entries of a
    caller's set that no row can have are left out.
-7. **Text is ordered by code point**, on both databases and whatever language a PostgreSQL database sorts by. Otherwise a place would mean something else after a
-   move, and the two providers would differ.
+7. **Text is ordered by code point**, on both databases and whatever language a PostgreSQL database sorts by. So a place that somebody holds means the same after the language has changed, or the
+   server's rules for it, and the two providers do not differ.
 8. **Each form of a page has an index of its own**, in the schema. It holds only rows with the declared values. So a page of the few that are open costs the same, however
    many are done. Values that are known only in the call are compared row by row along the index.
 9. **Half a position, or a text no place can be, is an error** and not a beginning. The behavior then answers as if nobody had answered. Starting over would
@@ -71,7 +80,7 @@ list_open:
 An order that is not the rest of the key, or names a column twice. No `most`, and one that is no positive number or above 16,000,000, which is all that one answer can hold. A position without a column of the order. A part or a compared value that can be absent, because
 nobody could say whether that means every row or none. An opaque value that is compared, a column of the key under `where`, a set without different values of its column, and a caller's set
 that is no `opaque` value. An entry that can be absent, one that asks a function of the product, and one that no field holds. **An answer that holds rows and says neither whether more follow
-nor where it ended.** A page in an operation that commits.
+nor where it ended.** A page in an operation that commits. A page that does not say what its place is good for, and a `follow` that cannot be proven, with the operation that is in the way.
 
 ## What this does not do
 
@@ -86,8 +95,8 @@ nor where it ended.** A page in an operation that commits.
 ## Evidence
 
 - `tests/test_store_pages.py`: what is generated, and each refusal above, for both databases.
-- `tests/test_store_pages_postgres.py` and `tests/test_store_pages_mongodb.py`: twelve checks on a real server each. The PostgreSQL database sorts by English. That showed that a
-  condition on a text finds its index only when it compares as the index is ordered.
+- `tests/test_store_pages_postgres.py` and `tests/test_store_pages_mongodb.py`: thirteen checks on a real server each. The PostgreSQL databases sort by English, and by Swedish
+  with capitals first. That showed that a condition on a text finds its index only when it compares as the index is ordered.
 - What was tried by hand, on two products: [STORE-PAGES](../campaigns/SCE-FULL-PRODUCT-REALIZATION-01/lanes/STORE-PAGES.md).
 
 ## Consequences

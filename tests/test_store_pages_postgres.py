@@ -11,6 +11,7 @@ import os
 import subprocess
 from pathlib import Path
 
+import pytest
 import synthetic_task_store as tasks
 from test_port_realization_postgres import _binaries, server
 
@@ -38,18 +39,21 @@ def run_probe(
     )
     assert done.returncode == 0, done.stderr[-3000:]
     found = json.loads(done.stdout)
-    assert len(found) == 12
+    assert len(found) == 13
     wrong = {k: v for k, v in found.items() if v != "ok"}
     assert not wrong, "\n".join(f"{k}: {v}" for k, v in wrong.items())
 
 
-def test_a_read_answers_with_pages(server, tmp_path):
+@pytest.mark.parametrize("language", ["en-US", "sv-u-kf-upper"])
+def test_a_read_answers_with_pages(server, tmp_path, language):
+    """In two languages that order the same texts differently: a place means the same in both."""
+    name = f"tasks_{language[:2]}"
     psql = [str(_binaries() / "psql"), "-d", f"{server} user=owner", "-qc"]
     create = (
-        "CREATE DATABASE tasks TEMPLATE template0 ENCODING 'UTF8'"
-        " LOCALE_PROVIDER icu ICU_LOCALE 'en-US' LOCALE 'C'"
+        f"CREATE DATABASE {name} TEMPLATE template0 ENCODING 'UTF8'"
+        f" LOCALE_PROVIDER icu ICU_LOCALE '{language}' LOCALE 'C'"
     )
     subprocess.run([*psql, create], check=True)
-    here = server.replace("dbname=postgres", "dbname=tasks")
+    here = server.replace("dbname=postgres", f"dbname={name}")
     roles = [f"{here} user={role}" for role in ("owner", "service")]
     run_probe(tmp_path, "postgres", "postgresql", roles)

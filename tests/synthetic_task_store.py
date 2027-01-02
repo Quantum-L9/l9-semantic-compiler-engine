@@ -155,6 +155,7 @@ STORE: dict[str, Any] = {
                     "by": {"project": {"parameter": "project"}},
                     "where": {"state": {"one_of": ["new", "it's 50%"]}},
                     "order": ["task"],
+                    "position": "one_pass",
                     "after": {"task": {"parameter": "after"}},
                     "limit": {"parameter": "limit"},
                     "most": 3,
@@ -183,6 +184,7 @@ STORE: dict[str, Any] = {
                         "kind": {"one_of": {"parameter": "kinds"}},
                     },
                     "order": ["project", "task"],
+                    "position": "one_pass",
                     "after": {
                         "project": {"parameter": "after_project"},
                         "task": {"parameter": "after_task"},
@@ -205,6 +207,7 @@ STORE: dict[str, Any] = {
                 "entry": {
                     "by": {"project": {"parameter": "project"}},
                     "order": ["number"],
+                    "position": "follow",
                     "after": {"number": {"parameter": "after"}},
                     "limit": {"parameter": "limit"},
                     "most": 1000,
@@ -214,6 +217,7 @@ STORE: dict[str, Any] = {
                     "of": "entry",
                     "by": {"project": {"parameter": "project"}},
                     "order": ["number"],
+                    "position": "one_pass",
                     "after": {"number": {"const": 0}},
                     "most": 1,
                 },

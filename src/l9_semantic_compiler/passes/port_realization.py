@@ -246,6 +246,30 @@ def _reads(code: Any, *starts: tuple[Any, ...]) -> bool:
     )
 
 
+@dataclass
+class _Written:
+    """What one commit reads and writes, for the question whether a number only grows."""
+
+    rows: dict[str, tuple[str, bool]]
+    row_keys: dict[str, dict[str, Any]]
+    values: dict[str, dict[str, Any]] = field(default_factory=dict)
+    raised: set[str] = field(default_factory=set)
+    # Columns that it writes in every row with a part of the key.
+    every: set[tuple[str, str]] = field(default_factory=set)
+
+
+def _one_more(code: Any, alias: str, column: str) -> int | None:
+    """By how much *code* is more than what the row has, when it is that row's own number and a constant."""
+    if not (isinstance(code, tuple) and len(code) == 3 and code[0] == "add"):
+        return None
+    base, step = code[1:]
+    if base[0] == "else" and base[2][0] == "const":
+        base = base[1]
+    if base != ("row", alias, column) or step[0] != "const" or step[1] < 1:
+        return None
+    return int(step[1])
+
+
 def _agree(have: str | None, want: str) -> bool:
     return have is None or have == want or want == "opaque" or {have, want} <= _TEXTS
 
@@ -279,6 +303,11 @@ class _Lowering:
         # Page -> its record, for the fields of a read. And what every page of the store needs an index for.
         self.paged: dict[str, _Record] = {}
         self.page_indexes: list[_PageIndex] = []
+        # The pages whose last place a reader keeps and comes back with, and what each commit writes.
+        self.followed: list[tuple[str, str, str]] = []
+        self.row_keys: dict[str, dict[str, Any]] = {}
+        self.many_columns: set[tuple[str, str]] = set()
+        self.written_by: dict[str, _Written] = {}
 
     # -- records ---------------------------------------------------------------
 
@@ -833,6 +862,7 @@ class _Lowering:
             else (("parameter", self.scope), "string")
         )
         self.rows[alias] = (record.name, needed)
+        self.row_keys[alias] = {"": None} if shared else {c: v.code for c, v in keys}
         if alias == record.name and by and needed and not shared:
             self.located.add(alias)
         return (
@@ -854,6 +884,7 @@ class _Lowering:
         self.rows, self.queried, self.located = {}, [], set()
         self.many = set()
         self.paged, self.places = {}, {}
+        self.row_keys, self.many_columns = {}, set()
         self.receipt_rows = {}
         parameters = self._parameters()
         if self.scope not in parameters or parameters[self.scope]["optional"]:
@@ -980,8 +1011,9 @@ class _Lowering:
             spec = _keys(
                 entry,
                 where,
-                {"of", "by", "where", "order", "after", "limit", "most", "each"},
-                {"order", "after", "most"},
+                {"of", "by", "where", "order", "position", "after", "limit", "most"}
+                | {"each"},
+                {"order", "position", "after", "most"},
             )
             record = self._record(spec.get("of", alias), where)
             found.append(self._page(str(alias), record, spec, where))
@@ -1053,6 +1085,17 @@ class _Lowering:
                 raise _Problem(f"{where}.each: can be absent, and an entry is a value")
             each = entry.code
             shown = [c for c in record.stored if _reads(each, ("row", alias, c))]
+        if spec["position"] not in ("one_pass", "follow"):
+            raise _Problem(f"{where}.position: is one_pass or follow")
+        if spec["position"] == "follow":
+            if len(order) != 1 or record.sort(order[0]) != "int":
+                raise _Problem(f"{where}: only an order by one number can be followed")
+            if spec.get("where") and not record.once:
+                raise _Problem(
+                    f"{where}: a row of {record.name} can get a wanted value behind a position, "
+                    "and who follows would never see it"
+                )
+            self.followed.append((where, record.name, order[0]))
         index = _PageIndex(record.name, (*by, *order), tuple(sets))
         if index not in self.page_indexes:
             self.page_indexes.append(index)
@@ -1070,6 +1113,7 @@ class _Lowering:
             "after": [(c, v.code, record.sort(c)) for c, v in place.items()],
             "limit": limit.code if limit else ("const", spec["most"]),
             "most": spec["most"],
+            "position": spec["position"],
             "each": each,
         }
 
@@ -1363,8 +1407,12 @@ class _Lowering:
         )
         watched = [str(c).split(".", 1) for c in changed.get("columns", [])]
         writes = []
+        written_here = _Written(dict(self.rows), dict(self.row_keys))
         for record in records:
             values = self._values(record, settable.get(record.name) or {}, name)
+            written_here.values[record.name] = {
+                c: v.code for c, (v, _) in values.items()
+            }
             watch = [w[-1] for w in watched if w[0] == record.name]
             if set(watch) - set(values) or (watch and record.once):
                 raise _Problem(f"{name}: {watch} of {record.name} are not written")
@@ -1388,6 +1436,8 @@ class _Lowering:
                     raise _Problem(f"{name}: {counter} is raised by being written")
                 first = record.absent.get(record.counter, 0) + 1
                 counters.append((self._raise_counter(record, first), always))
+                if always:
+                    written_here.raised.add(record.name)
         within = [str(p) for p in raw.get("identity_within") or []]
         if any(
             p not in parameters
@@ -1406,6 +1456,8 @@ class _Lowering:
         answer = self._answer(repeated, stated, name)
         refusals = self._refusals(operation, raw, list(rows), compared, name)
         space = raw.get("identity_space", name)
+        written_here.every = set(self.many_columns)
+        self.written_by[name] = written_here
         self.counts[name] = {
             "space": space,
             "within": [self.scope, *within, *identities],
@@ -1434,6 +1486,74 @@ class _Lowering:
             **({"says": says} if says else {}),
             **({"every": every} if every else {}),
         }
+
+    # -- a position that somebody comes back with ------------------------------
+
+    def check_followed(self) -> None:
+        """Whether no row can come behind a position that is followed. Runs after every operation is lowered.
+
+        It cannot where each commit that writes the record takes the number from one counter for all rows of a
+        page, and leaves the counter at that number. A commit holds its scope until it ends, so the one with the
+        smaller number has ended before the next one is given.
+        """
+        for where, name, column in self.followed:
+            writers = {o: w for o, w in self.written_by.items() if name in w.values}
+            if not writers:
+                raise _Problem(
+                    f"{where}: no operation of this store writes {name}, so nothing says that its numbers "
+                    "come in their order"
+                )
+            counters = set()
+            for operation, written in writers.items():
+                counter = self._counted(written, name, column)
+                if counter is None:
+                    raise _Problem(
+                        f"{where}: {operation} does not take {name}.{column} from a counter of these rows "
+                        "that it raises, so a smaller number can come after a greater one"
+                    )
+                counters.add(counter)
+            if len(counters) != 1:
+                raise _Problem(
+                    f"{where}: {name}.{column} comes from more than one counter"
+                )
+            (counted, number) = counters.pop()
+            for operation, written in self.written_by.items():
+                given = written.values.get(counted, {})
+                grows = (
+                    number not in given
+                    or _one_more(given[number], counted, number) is not None
+                )
+                if not grows or (counted, number) in written.every:
+                    raise _Problem(
+                        f"{where}: {operation} sets {counted}.{number}, which has to grow"
+                    )
+
+    def _counted(
+        self, written: _Written, name: str, column: str
+    ) -> tuple[str, str] | None:
+        """The record and column of the counter from which a commit takes this number, and which it raises."""
+        value = written.values[name].get(column)
+        for alias, (counted, _) in written.rows.items():
+            counter = self.records[counted]
+            for number in counter.stored:
+                if alias != counted or _one_more(value, alias, number) is None:
+                    continue
+                own = written.values.get(counted, {})
+                kept = own.get(number) == value or (
+                    number == counter.counter
+                    and _one_more(value, alias, number) == 1
+                    and (counted in own or counted in written.raised)
+                )
+                # Every row of a page has to be numbered by the same row of the counter.
+                place = written.row_keys.get(alias, {"": None})
+                part = [
+                    written.values[name].get(c)
+                    for c in self.records[name].key
+                    if c != column
+                ]
+                if kept and all(v in part for v in place.values()):
+                    return counted, number
+        return None
 
     def _every(self, raw: Any, name: str) -> list[tuple[Any, ...]]:
         """What a commit writes in every row with a part of a key: how they are counted, and then written."""
@@ -1475,6 +1595,7 @@ class _Lowering:
                         f"{where}.by.{column}: no function of the product says which rows are written"
                     )
             values = self._values_of_every(record, spec, where)
+            self.many_columns |= {(record.name, c) for c in values}
             self.many.add(record.name)
             scope = (("parameter", self.scope), "string")
             named = [
@@ -2210,6 +2331,7 @@ def _record_store(
         plan["queries"] = {q: _Function(functions[q][1]) for q in plan["queries"]}
         plans[name] = plan
         owned[name] = sorted(set(used))
+    lowering.check_followed()
     if idle := sorted(set(functions) - {f for names in owned.values() for f in names}):
         raise _Problem(f"functions: {idle} are never used")
     schema = lowering.schema()
@@ -2397,6 +2519,7 @@ def _what_a_commit_adds(plan: Mapping[str, Any], name: str) -> dict[str, Any]:
                         "record": p["record"],
                         "order": [c for c, _, _ in p["after"]],
                         "most": p["most"],
+                        "position": p["position"],
                     }
                     for p in plan["pages"]
                 }

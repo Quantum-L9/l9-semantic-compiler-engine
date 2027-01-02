@@ -1,5 +1,7 @@
 # The three reads of l9-state that answer with a page, as a declared store (docs/adr/0051). pages.py generates it.
 # Only these reads: what they read is a copy of the records of l9-state, which keeps its own store.
+# So no position here is `follow`: that the numbers of a journal come in their order is kept by whoever writes them. l9-state
+# takes each from a counter in the transaction that writes the event, and a declared store that wrote them would do the same.
 schema: l9.record-store/v1
 port_ref: urn:l9:state:port:Records:1.0
 implementation_ref: src/l9_state_pages/page_store.py::PageStore
@@ -31,6 +33,7 @@ operations:
           schema_ref: {one_of: {parameter: schema_refs}}
           lifecycle: {parameter: lifecycle}
         order: [object_id]
+        position: one_pass
         after: {object_id: {parameter: after_object_id}}
         limit: {parameter: limit}
         most: 1000
@@ -47,6 +50,7 @@ operations:
       event:
         by: {scope_ref: {parameter: scope_ref}}
         order: [journal_seq]
+        position: one_pass
         after: {journal_seq: {parameter: after_seq}}
         limit: {parameter: limit}
         most: 1000
@@ -55,6 +59,7 @@ operations:
         of: event
         by: {scope_ref: {parameter: scope_ref}}
         order: [journal_seq]
+        position: one_pass
         after: {journal_seq: {const: 0}}
         most: 1
     found: looked_up
@@ -72,6 +77,7 @@ operations:
       change:
         by: &object {scope_ref: {parameter: scope_ref}, object_id: {parameter: object_id}}
         order: [revision]
+        position: one_pass
         after: {revision: {parameter: after_revision}}
         limit: {parameter: limit}
         most: 1000
@@ -80,6 +86,7 @@ operations:
         of: change
         by: *object
         order: [revision]
+        position: one_pass
         after: {revision: {const: -1}}
         most: 1
     found: looked_up

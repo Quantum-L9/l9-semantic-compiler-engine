@@ -133,7 +133,7 @@ REPO_TEST_SLOW += tests/test_slot_store_mongodb.py
 REPO_TEST_SLOW += tests/test_store_lowerings_postgres.py
 # External runtime: the same on a replica set of MongoDB (L9_STORE_PYTHON, and L9_MONGO_URI or docker); skips without them, 3 s when provisioned.
 REPO_TEST_SLOW += tests/test_store_lowerings_mongodb.py
-# External runtime: a read that answers with pages, on a real PostgreSQL that sorts by a language (L9_STORE_PYTHON, L9_POSTGRES_BIN); skips without them, 4 s when provisioned. The declarations themselves are in tests/test_store_pages.py.
+# External runtime: a read that answers with pages, on a real PostgreSQL that sorts by a language (L9_STORE_PYTHON, L9_POSTGRES_BIN); skips without them, 8 s when provisioned. The declarations themselves are in tests/test_store_pages.py.
 REPO_TEST_SLOW += tests/test_store_pages_postgres.py
 # External runtime: the same on a replica set of MongoDB (L9_STORE_PYTHON, and L9_MONGO_URI or docker); skips without them, 5 s when provisioned.
 REPO_TEST_SLOW += tests/test_store_pages_mongodb.py
