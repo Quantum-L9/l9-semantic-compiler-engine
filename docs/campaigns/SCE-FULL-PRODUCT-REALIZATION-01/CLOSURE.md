@@ -62,6 +62,15 @@ version into the service's dependency, and compile in that order.
   [ADR-0023](../../adr/0023-compiled-packages-as-inputs.md), [changes](CONSUMER-CHANGES.md)).
 - Existing products keep their generated files. [Evidence](../../evidence/authority-pin-v3.64.0/PIN-MOVE.md).
 
+## The four Dependabot alerts of this repository (2027-01-02)
+
+All four are CVE-2026-106435 (high): pymongo up to 4.18.2 can read outside its buffer when it decodes a malformed document. Each names the `pyproject.toml` of one specimen,
+`tests/specimens/l9-state-202a630`, `-281712e`, `-354a177` and `-711da68`. These are copies of old revisions of l9-state. `SPECIMEN.yaml` binds every file by its
+digest, so a newer version written there would break what they prove. They stay as they are, and `.github/dependabot.yml` keeps updates away from them. No test and no tool installs from
+these four files. **One test installs that version all the same:** `tests/test_born_node_phases.py` generates a node from the `repository-spec.yaml` of `-354a177`, which names the same version,
+and runs its `make setup` in a virtual environment that is thrown away. It runs only where `L9_CI_CORE_SOURCE` is set, which no workflow file here does, and it connects to no
+database, so nothing foreign is decoded. The compiler itself locks 4.20.3, and l9-state locks 4.18.3 on its `main`. The defect is repaired from 4.18.3 on.
+
 ## What is left
 
 [blockers.yaml](blockers.yaml) classifies every item. The first is the target binding for a Service (B07);

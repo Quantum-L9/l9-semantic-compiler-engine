@@ -147,15 +147,22 @@ def _action(
     values: tuple[Document, ...] = (),
     writes: tuple[tuple[str, list[Document], Document], ...],
     refuses: tuple[str, ...],
-    says: Document | None = None,
+    made: tuple[Document, ...] = (),
 ) -> Document:
     """One action: what it is given, what it asks before, what its commit compares and writes, what it refuses.
 
-    *conditions* has for each parameter what it compares, its sort and its value.
+    *conditions* has for each parameter what it compares, its sort and its value. *made* are values only the commit knows. It
+    answers with them, and answers a repeat with the same.
     """
     compared = conditions or {}
     operation = name.partition(".")[2]
-    receipt = {"record": {**_var("operation_id", "object_id"), **(says or {})}}
+    receipt = {"record": _var("operation_id", "object_id")}
+    answer = {
+        "record": {
+            **receipt["record"],
+            **{m["name"]: {"var": f"effect.{m['name']}"} for m in made},
+        }
+    }
     given = [
         _slot("tenant", "string", **{"from": "context", "path": ["tenant_ref"]}),
         _slot("principal", "string", **{"from": "context", "path": ["principal_ref"]}),
@@ -184,11 +191,11 @@ def _action(
             {"record": "receipt", "fields": [_slot("body", "opaque")]},
         ],
         "outcomes": [
-            {"outcome": "committed", "class": "committed", "fields": []},
+            {"outcome": "committed", "class": "committed", "fields": [*made]},
             {
                 "outcome": "known",
                 "class": "already_applied",
-                "fields": [_slot("body", "opaque")],
+                "fields": [*made] or [_slot("body", "opaque")],
             },
             *(
                 {"outcome": r, "class": "not_committed", "fields": []}
@@ -257,7 +264,7 @@ def _action(
                 ],
                 "outcome_map": {
                     "committed": "committed",
-                    "known": "replayed",
+                    "known": "committed" if made else "replayed",
                     **{r: r for r in (*refuses, "aborted", "undecided")},
                 },
                 "reconciled_by": "object.look",
@@ -269,14 +276,20 @@ def _action(
                 "id": "committed",
                 "class": "success",
                 "contract": "result",
-                "result": receipt,
+                "result": answer,
             },
-            {
-                "id": "replayed",
-                "class": "replay",
-                "contract": "result",
-                "result": {"var": "effect.body"},
-            },
+            *(
+                []
+                if made
+                else [
+                    {
+                        "id": "replayed",
+                        "class": "replay",
+                        "contract": "result",
+                        "result": {"var": "effect.body"},
+                    }
+                ]
+            ),
             *(_outcome(r, "refusal") for r in (*refuses, *sorted(guarded))),
             *([_outcome("store_unavailable", "unavailable")] if looks or asks else []),
             _outcome("aborted", "unavailable"),
@@ -412,15 +425,10 @@ def documents() -> dict[str, Document]:
             "object.claim",
             "Give the caller the next fence of an object nobody else holds. It is no permission to change the object.",
             inputs=(_slot("claim_id", "string"), _slot("ttl_seconds", "int")),
-            steps=(
-                LOOKED,
-                _guard(_present("held.fence"), "not_found"),
-            ),
             values=(_slot("ttl_seconds", "int"),),
             conditions={
                 "erased": ("object.lifecycle", "bool", {"const": False}),
                 "claimed": ("claim.active", "bool", {"const": False}),
-                "highest_fence": ("claim.fence", "int", {"var": "held.fence"}),
             },
             writes=(
                 (
@@ -430,9 +438,7 @@ def documents() -> dict[str, Document]:
                 ),
             ),
             refuses=("not_found", "wrong_lifecycle", "claim_refused"),
-            says={
-                "fence": {"op": "add", "args": [{"var": "held.fence"}, {"const": 1}]}
-            },
+            made=(_slot("fence", "int"),),
         ),
         *(
             _action(

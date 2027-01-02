@@ -6,13 +6,16 @@ not tried". They were tried. No file under `src/` changed.
 
 **A declared store can keep all ten on PostgreSQL 16 and on MongoDB 9.0.9.** On MongoDB this needed the repairs of F307-1 and F307-2, which came with GAP-2 on the same
 day ([below](#repeated-after-the-repair)). One of them, STATE-ERASE-001, it cannot keep in the form l9-state has: a row for each revision. Three gaps of the compiler
-were found, and two are open.
+were found. GAP-2 was closed the same day.
+
+> Since then GAP-1 and GAP-3 are closed too, by [STORE-LOWERINGS](STORE-LOWERINGS.md) (ADR-0050), and a declared store keeps STATE-ERASE-001 also with a row for
+> each revision, up to the number of rows that it declares as `most`. `state-witness/store/` shows what is true now. What is said of these two gaps below is the record of the day they were found.
 
 | | Gap | Reason | Used by Advertising-Bot | State |
 | --- | --- | --- | --- | --- |
-| GAP-1 | A commit cannot write every row that shares a part of a key | no admitted form | no | open |
+| GAP-1 | A commit cannot write every row that shares a part of a key | no admitted form | no | **closed** (ADR-0050, `every`) |
 | GAP-2 | In MongoDB a needed column without a value was stored as null, and the commit was answered `committed` | no lowering for an admitted form | no: its store is in PostgreSQL, which refuses | **closed**: the commit is refused (ADR-0049, point 8) |
-| GAP-3 | A commit cannot answer with a value that it made itself | no lowering for an admitted form | no | open |
+| GAP-3 | A commit cannot answer with a value that it made itself | no lowering for an admitted form | no | **closed** (ADR-0050, `committed`) |
 
 ## The witness
 
@@ -26,7 +29,7 @@ were found, and two are open.
 | [`folded.py`](../state-witness/store/folded.py) | two functions of the product, for one of the other forms below |
 | [`witness.py`](../state-witness/store/witness.py) | generates, starts both databases, runs everything and compares it with what is recorded |
 
-One command runs all of it, in about a minute:
+One command runs all of it, in about a minute with `L9_MONGOD`, and in about three with `L9_MONGO_URI`:
 
 ```bash
 L9_STORE_PYTHON=<python with psycopg[binary,pool] and pymongo> L9_MONGOD=<mongod of MongoDB 9.0> \

@@ -126,3 +126,11 @@ Everything above is in a released version. What follows belongs to the section o
     it. `record_store_runtime.py` still has `Database`, `Reader`, `Store` and `Transaction`.
 - `port-realize` finds a behavior contract in every group of `source_surfaces.authoritative` (`docs/adr/0036`, amendment of 2027-01-02). It read only the
   group called `domain`. A list of mappings in any group is read now, so a contract that was overlooked before is found.
+- **Generated stores: run `port-realize` again** (`docs/adr/0050`, and the repairs of #314). Every generated store module and its runtime have other bytes. A store that
+  says nothing new keeps its schema, its digest and its answers.
+  - New in an operation that commits, and each optional: `committed`, which says where the fields of the first answer come from, and `every`, which writes
+    columns of every row with a part of the key.
+  - In MongoDB `every` adds an index to the schema, and so another digest. In PostgreSQL the digest stays.
+  - A `committed` outcome with a needed field was refused. It is accepted when the declaration states it and a repeat is answered with it too.
+  - **Refused now:** an optional field of the `committed` outcome that the declaration states only under `answer`. It was missing in the first answer and there in
+    the repeat. State it under `committed` instead. No declaration in this repository, its witnesses or Advertising-Bot does this.

@@ -207,10 +207,11 @@ def _ignores(name: str, parameter: str) -> Edit:
         declared = store["operations"][name]
         conditions = declared.get("conditions", {})
         declared["conditions"] = {k: v for k, v in conditions.items() if k != parameter}
-        if parameter == "expected_revision":
-            _drop_refusal(store, documents, name, parameter, "revision_moved")
+        refused = declared["refused"]
+        (outcome,) = (r["outcome"] for r in refused if r.get("condition") == parameter)
+        if sum(r["outcome"] == outcome for r in refused) == 1:
+            _drop_refusal(store, documents, name, parameter, outcome)
         else:  # another condition still gives this answer
-            refused = declared["refused"]
             declared["refused"] = [
                 r for r in refused if r.get("condition") != parameter
             ]
@@ -270,7 +271,7 @@ BROKEN: dict[str, tuple[str, Edit, str]] = {
     ),
     "a claim is given while one holds": (
         *(FENCE, _ignores("claim", "claimed")),
-        _committed("claim"),
+        "several claims hold at once",
     ),
     **{
         f"{name} ignores the {parameter}": (
@@ -344,6 +345,11 @@ def history(store: Store, documents: Documents) -> None:
         operation = store["operations"][name] = copy.deepcopy(store["operations"][name])
         row = {"revision": after, **({"payload": payload} if payload else {})}
         operation["set"]["revision"] = row
+    # Every row there is, and the one this commit writes has none to begin with.
+    part = {name: {"parameter": name} for name in ("space", "object_id")}
+    store["operations"]["erase"]["every"] = {
+        "revision": {"by": part, "clear": ["payload"], "most": 1000}
+    }
     restore = store["operations"]["restore"]
     restore["rows"]["source"] = {
         "of": "revision",
@@ -388,31 +394,8 @@ def needed(store: Store, _: Documents) -> None:
     }
 
 
-def unread(store: Store, documents: Documents) -> None:
-    """A claim whose contract does not read the fence and does not say it. The store writes it all the same."""
-    document, operation = (
-        documents["object.claim"],
-        _operation(documents, "object.claim"),
-    )
-    name = "highest_fence"
-    operation["parameters"] = [p for p in operation["parameters"] if p["name"] != name]
-    (effect,) = document["effects"]
-    del effect["arguments"][name]
-    del effect["writes"][-1]["fields"]["body"]["record"]["fence"]
-    (committed,) = (o for o in document["outcomes"] if o["id"] == "committed")
-    committed["result"] = effect["writes"][-1]["fields"]["body"]
-    declared = store["operations"]["claim"]
-    declared["refused"] = [r for r in declared["refused"] if r.get("condition") != name]
-
-
-# What these forms cannot do today: (form, database) -> check -> a part of what it says.
-READ_FIRST = {"a claim is given after another came and went": "('claim_refused', 1)"}
-GAPS: dict[tuple[str, str], dict[str, str]] = {
-    ("objects", "postgres"): READ_FIRST,
-    ("objects", "mongo"): READ_FIRST,
-    ("history", "postgres"): {"an erasure leaves no payload": "left in ['revision']"},
-    ("history", "mongo"): {"an erasure leaves no payload": "left in ['revision']"},
-}
+# What these forms cannot do today: (form, database) -> check -> a part of what it says. Nothing, since ADR-0050.
+GAPS: dict[tuple[str, str], dict[str, str]] = {}
 
 
 # ── what the compiler refuses: what is asked, and its message ────────────────
@@ -443,10 +426,8 @@ def _erase_reads_a_part_of_the_key(store: Store, documents: Documents) -> None:
     }
 
 
-def _the_commit_says_the_fence(_: Store, documents: Documents) -> None:
-    operation = _operation(documents, "object.claim")
-    (committed,) = (o for o in operation["outcomes"] if o["outcome"] == "committed")
-    committed["fields"] = [contracts._slot("fence", "int")]
+def _nobody_states_the_fence(store: Store, _: Documents) -> None:
+    del store["operations"]["claim"]["committed"]
 
 
 def _a_record_ends_by_itself(store: Store, _: Documents) -> None:
@@ -466,9 +447,9 @@ REFUSED: dict[str, tuple[Edit, str]] = {
         _erase_reads_a_part_of_the_key,
         "['space', 'object_id'] does not name one row of revision",
     ),
-    "a commit says a value it made": (
-        _the_commit_says_the_fence,
-        "committed has a field no declaration gives",
+    "a commit says a value nobody states": (
+        _nobody_states_the_fence,
+        "claim.committed.fence: nothing says where it comes from",
     ),
     "a record that ends by itself": (
         _a_record_ends_by_itself,
@@ -569,7 +550,7 @@ def ask(
         env={
             "PATH": os.environ["PATH"],
             "PYTHONPATH": str(root / "src"),
-            "TZ": "UTC",
+            "TZ": "America/New_York",  # the one clock is the database's
         },
         capture_output=True,
         text=True,
@@ -627,7 +608,6 @@ def main() -> int:
         home.chmod(0o755)
         runs: list[tuple[str, str, list[Edit]]] = [("objects", "objects", [])]
         forms = {
-            "unread": unread,
             "history": history,
             "folded": folded,
             "needed": needed,

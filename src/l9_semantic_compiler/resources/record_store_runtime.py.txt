@@ -261,6 +261,10 @@ class Transaction:
     async def row(self, _: str, statement: str, values: Any) -> dict[str, Any] | None:
         return await self.fetch_one(statement, values)
 
+    async def count(self, _: str, statement: str, values: Any) -> int:
+        row = await self.fetch_one(statement, values)
+        return int(row["found"]) if row else 0
+
     async def write(self, _: str, statement: str, values: Any) -> int:
         return await self.execute(statement, values)
 

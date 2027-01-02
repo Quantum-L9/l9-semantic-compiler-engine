@@ -105,8 +105,10 @@ REPO_TEST_SLOW += tests/test_consumed_package_commands.py
 REPO_TEST_SLOW += tests/test_generated_behavior_conformance.py
 # Expense, 133 s: dependency package: generated public surfaces built, installed and called.
 REPO_TEST_SLOW += tests/test_generated_behavior_dependency.py
-# Expense, 104 s: node-birth: Gate Nodes with generated behavior compiled end to end; two cases also need an external runtime (L9_GATE_RUNTIME_PYTHON).
+# Expense, 25 s: node-birth: Gate Nodes with generated behavior compiled end to end; two cases also need an external runtime (L9_GATE_RUNTIME_PYTHON).
 REPO_TEST_SLOW += tests/test_generated_behavior_node.py
+# Expense, 19 s: node-birth: the names and malformed fields of such a node, each compiled from a product of its own.
+REPO_TEST_SLOW += tests/test_generated_behavior_node_names.py
 # Expense, 19 s: node-birth: conformance harness roots over generated nodes.
 REPO_TEST_SLOW += tests/test_harness_roots.py
 # Expense, 23 s: end-to-end product: Stage 14 ImplementationIR over resolved manifests.
@@ -129,6 +131,10 @@ REPO_TEST_SLOW += tests/test_port_realization_postgres.py
 REPO_TEST_SLOW += tests/test_slot_store_postgres.py
 # External runtime: the same on a replica set of MongoDB (L9_STORE_PYTHON, and L9_MONGO_URI or docker; docker alone for the three members); skips without them, 3 min when provisioned.
 REPO_TEST_SLOW += tests/test_slot_store_mongodb.py
+# External runtime: what a commit answers with and writes at once, on a real PostgreSQL (L9_STORE_PYTHON, L9_POSTGRES_BIN); skips without them, 2 s when provisioned. The declarations themselves are in tests/test_store_lowerings.py.
+REPO_TEST_SLOW += tests/test_store_lowerings_postgres.py
+# External runtime: the same on a replica set of MongoDB (L9_STORE_PYTHON, and L9_MONGO_URI or docker); skips without them, 3 s when provisioned.
+REPO_TEST_SLOW += tests/test_store_lowerings_mongodb.py
 # Expense, 2.1 s: two conformance closures of a synthetic service. The emitters themselves are in tests/test_node_deploy.py.
 REPO_TEST_SLOW += tests/test_service_deploy.py
 # Expense, 8 s: a node and a service built with a right and a wrong lock; the locks themselves are short texts.
@@ -415,6 +421,7 @@ repo-test-fast: ## Run the bounded pull-request test selection
 		tests/test_shared_yaml.py \
 		tests/test_slot_store.py \
 		tests/test_stage13_declaration_shape.py \
+		tests/test_store_lowerings.py \
 		tests/test_structural_requirements.py \
 		tests/test_suite_baseline.py \
 		tests/test_target_contract_index.py \

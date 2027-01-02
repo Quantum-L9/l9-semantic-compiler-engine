@@ -49,3 +49,4 @@
 | [0047](0047-the-package-says-which-port-is-the-sign-in.md) | The package of a service says which port is its sign-in | Proposed |
 | [0048](0048-what-a-store-can-promise-about-one-identity.md) | What a generated store can promise about one identity, one refusal and one deadline | Proposed |
 | [0049](0049-a-declared-store-in-mongodb.md) | A declared store in MongoDB | Proposed |
+| [0050](0050-what-a-commit-answers-with-and-writes-at-once.md) | What a commit answers with, and which rows it writes at once | Accepted |

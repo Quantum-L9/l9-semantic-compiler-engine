@@ -755,13 +755,30 @@ def candidate_store(
     return root / ".git", git("rev-parse", "HEAD")
 
 
+_candidates: dict[tuple[str, ...], BehaviorCandidate] = {}
+
+
 def candidate(args: dict[str, Path], store: tuple[Path, str]) -> BehaviorCandidate:
-    return candidate_behavior_authority(
-        args["authority_lock_path"],
-        gate=GATE,
-        authority_root=store[0],
-        candidate_revision=store[1],
-    )
+    """The candidate authority: read once for one content of everything it is read from.
+
+    Nearly every test asks for the same one, and reading it took more than a third of the time of
+    ``tests/test_generated_behavior_node.py``. The key is the bytes of the lock and of the vendored
+    catalogs, and the commit of the store. So a test that changes one of them has it read, and a
+    refusal is never kept. Every caller gets a copy of its own.
+    """
+    lock = args["authority_lock_path"]
+    held = hashlib.sha256()
+    for path in [lock, *sorted(lock.parent.glob("authority/**/*"))]:
+        if path.is_file():
+            content = path.read_bytes()
+            held.update(f"{path.relative_to(lock.parent)}\0{len(content)}\0".encode())
+            held.update(content)
+    key = (held.hexdigest(), str(store[0]), store[1])
+    if key not in _candidates:
+        _candidates[key] = candidate_behavior_authority(
+            lock, gate=GATE, authority_root=store[0], candidate_revision=store[1]
+        )
+    return copy.deepcopy(_candidates[key])
 
 
 def stages(

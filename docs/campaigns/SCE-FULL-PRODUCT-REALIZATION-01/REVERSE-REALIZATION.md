@@ -176,7 +176,7 @@ stated, and the witness above is the proof.
 | `state.list`, `state.events`, `state.history`; STATE-CURSOR-001 | Declaration missing for the actions. The page and the signature stay bound source | Generated in the witness: where a page starts and ends, what it says about its coverage, and when there is a next one. The contracts also compare what a cursor was given out for. The port returns the entries and the last position, and the codec signs and opens |
 | The store; STATE-ATOMIC-001, STATE-IDEMP-001, STATE-TENANT-001, STATE-OUTCOME-001, STATE-OUTCOME-003, STATE-AMBIGUITY-001, STATE-RECOVERY-001 | Bound source of the product | A generated store keeps these for `state.get` and `state.create`. Its collections are others than those of l9-state, so replacing the store means moving data |
 | STATE-REV-001, STATE-LIFECYCLE-001, STATE-RESTORE-001, STATE-FENCE-001, STATE-CLAIM-001, STATE-JOURNAL-001, STATE-EVENT-001, STATE-RETENTION-001, STATE-RETENTION-002 | Declaration missing | A declared store keeps each on PostgreSQL, and on MongoDB ([STATE-STORE-INVARIANTS](lanes/STATE-STORE-INVARIANTS.md)). Here they live in its store, and replacing that means moving data |
-| STATE-ERASE-001 | Unsupported lowering | The own store of l9-state keeps it today. A declared store keeps it when one row holds every payload. With a row for each revision, as here, no commit can clear them all (the same lane, GAP-1) |
+| STATE-ERASE-001 | Declaration missing | A declared store keeps it too, also with a row for each revision, as here: one commit clears them all ([ADR-0050](../../adr/0050-what-a-commit-answers-with-and-writes-at-once.md)). `most` is also a limit on erasing: an object with more revisions than it says is refused whole, until the declaration says more (1000 in the witness). The own store of l9-state keeps it today |
 | The catalog of payload schemas, the scope policy, the cursor codec, the startup, the client | Bound source of the product | |
 | STATE-BUDGET-001 | Bound source of the product | The Gate runtime ends the request. Its reserves are its own |
 | STATE-BUDGET-002 | Blocked, the Foundation | R42 |
@@ -185,4 +185,4 @@ stated, and the witness above is the proof.
 | A change of the database schema under stored data | Unsupported lowering | [MANUAL-IMPLEMENTATION.md](MANUAL-IMPLEMENTATION.md). Nothing in this snapshot asks for it |
 | STATE-DOMAIN-001, STATE-PROVIDER-001, STATE-BIRTH-001, STATE-EVENT-OPT-001, STATE-RETRY-002 | Excluded, the product's own | They say what l9-state does not do, or advise a caller |
 
-Of its 31 invariants: 1 is generated, 14 wait for a declaration, 9 are kept by bound source, 1 has no lowering, 1 is blocked, and 5 are excluded.
+Of its 31 invariants: 1 is generated, 15 wait for a declaration, 9 are kept by bound source, 1 is blocked, and 5 are excluded.
