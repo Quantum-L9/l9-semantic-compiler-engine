@@ -28,6 +28,8 @@ class _DocumentLowering(_Lowering):
         self, document: Mapping[str, Any], operations: Mapping[str, Mapping[str, Any]]
     ):
         super().__init__(document, operations)
+        # The parts of a key whose rows a commit looks for. The key itself is no index for them.
+        self.parts: list[tuple[str, tuple[str, ...]]] = []
         if self.shared is not None:
             raise _Problem(
                 "shared_scope: a transaction of this provider cannot keep a row it only reads from changing"
@@ -45,6 +47,15 @@ class _DocumentLowering(_Lowering):
             tuple(named),
             tuple((c, record.sort(c) == "opaque") for c in record.stored),
         )
+
+    def _count_rows(self, record: _Record, by: Sequence[str], most: int) -> Any:
+        self.parts.append((record.name, tuple(by)))
+        return ("count", record.name, tuple(by), most + 1)
+
+    def _write_rows(
+        self, record: _Record, by: Sequence[str], columns: Sequence[str]
+    ) -> Any:
+        return ("every", record.name, tuple(by), tuple(columns), record.counter)
 
     def _raise_counter(self, record: _Record, first: int) -> Any:
         return ("raise", record.name, record.counter, first)
@@ -106,6 +117,9 @@ class _DocumentLowering(_Lowering):
                 out.append(
                     f"db.getCollection({json.dumps(name)}).createIndex({keys}, {{unique: true}});"
                 )
+        for name, part in dict.fromkeys(self.parts):
+            keys = json.dumps({"scope": 1, **dict.fromkeys(part, 1)})
+            out.append(f"db.getCollection({json.dumps(name)}).createIndex({keys});")
         if self.receipts_say_more:
             # Its receipts hold more than those of a store that does not, and the two do not mix.
             out.append("// receipts hold what was said and the refusal that was kept")

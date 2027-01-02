@@ -247,10 +247,32 @@ class Transaction:
                 row[name] = json.loads(row[name])
         return row
 
+    async def count(self, schema: str, statement: Any, values: Sequence[Any]) -> int:
+        """How many documents of the scope have this part of the key. Counting ends at the limit."""
+        _, collection, part, limit = statement
+        wanted = {"scope": values[0], **dict(zip(part, values[1:], strict=True))}
+        return int(
+            await self._client[schema][collection].count_documents(
+                wanted, limit=limit, session=self._session
+            )
+        )
+
     async def write(self, schema: str, statement: Any, values: Sequence[Any]) -> int:
-        """Carry out one write. How many documents have it now: none, or one."""
+        """Carry out one write. How many documents have it now: none, or one, or every one with a part of the key."""
         kind, collection, *names = statement
         where = self._client[schema][collection]
+        if kind == "every":
+            part, changed, counter = names
+            new, (scope, *own_part) = values[: len(changed)], values[len(changed) :]
+            change: dict[str, Any] = {"$set": dict(zip(changed, new, strict=True))}
+            if counter:
+                change["$inc"] = {counter: 1}
+            many = await where.update_many(
+                {"scope": scope, **dict(zip(part, own_part, strict=True))},
+                change,
+                session=self._session,
+            )
+            return int(many.matched_count)
         scope = values[0]
         if kind == "raise":
             counter, first = names

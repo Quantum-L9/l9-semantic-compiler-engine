@@ -259,6 +259,8 @@ class _Lowering:
         self.receipt_rows: dict[str, str] = {}
         self.queried: list[str] = []
         self.located: set[str] = set()
+        # The records of which this commit writes every row with a part of the key.
+        self.many: set[str] = set()
 
     # -- records ---------------------------------------------------------------
 
@@ -477,6 +479,13 @@ class _Lowering:
             raise _Problem(f"{where}: the operation reads no row {raw['exists']}")
         return _Typed(("exists", raw["exists"]), "bool", False)
 
+    def _on_wrote(self, raw: Mapping[str, Any], where: str) -> _Typed:
+        if raw["wrote"] not in self.many:
+            raise _Problem(
+                f"{where}: the operation does not write every row of {raw['wrote']}"
+            )
+        return _Typed(("wrote", raw["wrote"]), "int", False)
+
     def _on_clock(self, raw: Mapping[str, Any], where: str) -> _Typed:
         if raw["clock"] != "now":
             raise _Problem(f"{where}: the clock says now")
@@ -609,6 +618,30 @@ class _Lowering:
         condition = "".join(f' AND "{c}" = %s' for c in named)
         return f"SELECT {columns} FROM {self._table(record.name)} WHERE scope = %s{condition}"
 
+    def _count_rows(self, record: _Record, by: Sequence[str], most: int) -> Any:
+        """Counts the rows with this part of the key, and stops at the first one that is too many."""
+        part = "".join(f' AND "{c}" = %s' for c in by)
+        return (
+            f"SELECT count(*) AS found FROM (SELECT 1 FROM {self._table(record.name)}"
+            f" WHERE scope = %s{part} LIMIT {most + 1}) AS counted"
+        )
+
+    def _write_rows(
+        self, record: _Record, by: Sequence[str], columns: Sequence[str]
+    ) -> Any:
+        """Writes *columns* of the rows with this part of the key. The new values come first, then the scope."""
+        changes = [
+            f'"{c}" = %s{"::json" if record.columns[c].sort == "opaque" else ""}'
+            for c in columns
+        ]
+        if record.counter:
+            changes.append(f'"{record.counter}" = "{record.counter}" + 1')
+        part = "".join(f' AND "{c}" = %s' for c in by)
+        return (
+            f"UPDATE {self._table(record.name)} SET {', '.join(changes)}"
+            f" WHERE scope = %s{part}"
+        )
+
     def _raise_counter(self, record: _Record, first: int) -> Any:
         """Raises the one counter of its scope, which begins at *first*."""
         return (
@@ -738,6 +771,7 @@ class _Lowering:
             "set": raw.get("set"),
         }
         self.rows, self.queried, self.located = {}, [], set()
+        self.many = set()
         self.receipt_rows = {}
         parameters = self._parameters()
         if self.scope not in parameters or parameters[self.scope]["optional"]:
@@ -750,6 +784,12 @@ class _Lowering:
 
     def read(self, operation: Mapping[str, Any], raw: Any) -> dict[str, Any]:
         name = operation["operation"]
+        if isinstance(raw, Mapping):
+            for word in ("committed", "every"):
+                if word in raw:
+                    raise _Problem(
+                        f"{name}: {word} is of a commit, and this operation only reads"
+                    )
         raw = _keys(
             raw or {},
             name,
@@ -1019,6 +1059,8 @@ class _Lowering:
             "interrupted",
             "deadline",
             "answer",
+            "committed",
+            "every",
         }
         raw = _keys(raw or {}, name, allowed)
         self.begin(operation, raw)
@@ -1034,8 +1076,6 @@ class _Lowering:
             if len(found) != 1:
                 raise _Problem(f"{name}: one outcome of class {kind} is needed")
             outcomes[kind] = found[0]
-        if any(not f["optional"] for f in outcomes["committed"]["fields"]):
-            raise _Problem(f"{name}: committed has a field no declaration gives")
         rows = {
             a: self.row(a, r, f"{name}.rows.{a}")
             for a, r in (raw.get("rows") or {}).items()
@@ -1081,6 +1121,7 @@ class _Lowering:
                     f"{where}: is compared with a value of sort {value.sort}"
                 )
             conditions.append((parameter["name"], value.code))
+        every = self._every(raw.get("every"), name)
         changed = _keys(
             raw.get("raises_when_changed") or {}, name, {"counters", "columns"}
         )
@@ -1125,7 +1166,8 @@ class _Lowering:
         if in_shared and not isinstance(self.shared, str):
             raise _Problem(f"{name}: no shared_scope is declared")
         repeated = outcomes["already_applied"]
-        answer = self._answer(repeated, raw.get("answer") or {}, name)
+        stated, says = self._committed(outcomes["committed"], repeated, raw, name)
+        answer = self._answer(repeated, stated, name)
         refusals = self._refusals(operation, raw, list(rows), compared, name)
         space = raw.get("identity_space", name)
         return {
@@ -1148,7 +1190,155 @@ class _Lowering:
             "already_applied": repeated["outcome"],
             "identity_space": space,
             **refusals,
+            **({"says": says} if says else {}),
+            **({"every": every} if every else {}),
         }
+
+    def _every(self, raw: Any, name: str) -> list[tuple[Any, ...]]:
+        """What a commit writes in every row with a part of a key: how they are counted, and then written."""
+        if raw is None:
+            return []
+        if not isinstance(raw, Mapping) or not raw:
+            raise _Problem(f"{name}.every: names no record")
+        found = []
+        for record_name, entry in raw.items():
+            where = f"{name}.every.{record_name}"
+            record = self._record(record_name, where)
+            spec = _keys(
+                entry,
+                where,
+                {"by", "set", "clear", "most", "optional"},
+                {"by", "most"},
+            )
+            if record.once:
+                raise _Problem(f"{where}: a record that is kept once is not changed")
+            by = spec["by"]
+            if not isinstance(by, Mapping) or not by:
+                raise _Problem(f"{where}.by: names no part of the key")
+            if foreign := sorted(set(by) - set(record.key)):
+                raise _Problem(f"{where}.by: {foreign} are not of the key")
+            if set(by) == set(record.key):
+                raise _Problem(
+                    f"{where}.by: is the whole key, which names one row and not every one"
+                )
+            if type(spec["most"]) is not int or spec["most"] < 1:
+                raise _Problem(f"{where}.most: is no positive number of rows")
+            if type(spec.get("optional", False)) is not bool:
+                raise _Problem(f"{where}.optional: is true or false")
+            part = {c: self.expression(by[c], f"{where}.by.{c}") for c in by}
+            for column, value in part.items():
+                if not _agree(value.sort, str(record.sort(column))):
+                    raise _Problem(f"{where}.by.{column}: another sort than the column")
+                if _reads(value.code, ("query",)):
+                    raise _Problem(
+                        f"{where}.by.{column}: no function of the product says which rows are written"
+                    )
+            values = self._values_of_every(record, spec, where)
+            self.many.add(record.name)
+            scope = (("parameter", self.scope), "string")
+            named = [
+                scope,
+                *((v.code, record.columns[c].sort) for c, v in part.items()),
+            ]
+            found.append(
+                (
+                    record.name,
+                    self._count_rows(record, list(by), spec["most"]),
+                    self._write_rows(record, list(by), list(values)),
+                    named,
+                    [
+                        (v.code, record.columns[c].sort, not record.columns[c].optional)
+                        for c, v in values.items()
+                    ],
+                    spec["most"],
+                    spec.get("optional", False),
+                )
+            )
+        return found
+
+    def _values_of_every(
+        self, record: _Record, spec: Mapping[str, Any], where: str
+    ) -> dict[str, _Typed]:
+        """Column -> its one value in all of these rows."""
+        given, cleared = spec.get("set") or {}, spec.get("clear") or []
+        if (
+            not isinstance(given, Mapping)
+            or not isinstance(cleared, list)
+            or len({*given, *map(str, cleared)}) != len(given) + len(cleared)
+        ):
+            raise _Problem(f"{where}: set and clear name each column once")
+        if not given and not cleared:
+            raise _Problem(f"{where}: no column is written")
+        unique = {
+            c
+            for group in self.document["records"][record.name].get("unique", [])
+            for c in group
+        }
+        values = {}
+        for column in [*given, *cleared]:
+            if column in record.key:
+                raise _Problem(f"{where}: {column} is of the key")
+            if column not in record.columns:
+                raise _Problem(f"{where}: {record.name} has no column {column}")
+            if column in unique:
+                raise _Problem(
+                    f"{where}: {column} is unique, and these rows would have one value"
+                )
+            kept = record.columns[column]
+            value = (
+                self.expression(given[column], f"{where}.set.{column}")
+                if column in given
+                else _Typed(("absent",), kept.sort, True)
+            )
+            if not _agree(value.sort, kept.sort):
+                raise _Problem(
+                    f"{where}: {record.name}.{column} gets a value of sort {value.sort}"
+                )
+            if value.absent and value.sort is not None and not kept.optional:
+                raise _Problem(
+                    f"{where}: {record.name}.{column} is needed and can be absent"
+                )
+            values[column] = value
+        return values
+
+    def _committed(
+        self,
+        committed: Mapping[str, Any],
+        repeated: Mapping[str, Any],
+        raw: Mapping[str, Any],
+        name: str,
+    ) -> tuple[dict[str, Any], dict[str, tuple[str, bool]]]:
+        """What is said in the answer, and which fields the first answer has too.
+
+        There is one value of each: the receipt keeps it, and a repeat gets it from there.
+        """
+        slots = {f["name"]: f for f in committed["fields"]}
+        answer = dict(raw.get("answer") or {})
+        stated = raw.get("committed") or {}
+        if not isinstance(stated, Mapping) or set(stated) - set(slots):
+            extra = sorted(set(stated) - set(slots))
+            raise _Problem(
+                f"{name}.committed: {extra} are no fields of {committed['outcome']}"
+            )
+        again = {f["name"]: f for f in repeated["fields"]}
+        says = {}
+        for slot, form in slots.items():
+            where = f"{name}.committed.{slot}"
+            if slot not in stated:
+                if form["optional"]:
+                    continue
+                raise _Problem(f"{where}: nothing says where it comes from")
+            if again.get(slot) != form:
+                raise _Problem(
+                    f"{where}: {repeated['outcome']} has no such field, "
+                    "so a repeat would be answered with less"
+                )
+            if slot in answer:
+                raise _Problem(
+                    f"{where}: is stated under answer too, and it has one value"
+                )
+            says[slot] = (form["sort"], not form["optional"])
+        return {**answer, **stated}, says
 
     def _answer(
         self, outcome: Mapping[str, Any], stated: Any, name: str
@@ -1209,22 +1399,31 @@ class _Lowering:
                 )
         refused: dict[str, tuple[Any, ...]] = {}
         conditions = {p["name"] for p in compared}
+        needed = {
+            r for r, e in (raw.get("every") or {}).items() if not e.get("optional")
+        }
         for index, entry in enumerate(raw.get("refused") or []):
             where = f"{name}.refused[{index}]"
+            causes = {
+                "row": [a for a in rows if self.rows.get(a, ("", False))[1]],
+                "condition": conditions,
+                "none": needed,
+                "most": self.many,
+            }
             spec = _keys(
-                entry,
-                where,
-                {"row", "condition", "outcome", "kept", "fields"},
-                {"outcome"},
+                entry, where, {*causes, "outcome", "kept", "fields"}, {"outcome"}
             )
-            kind = "row" if "row" in spec else "condition"
-            cause = spec.get(kind)
-            if ("row" in spec) == ("condition" in spec) or cause not in (
-                [a for a in rows if self.rows.get(a, ("", False))[1]]
-                if kind == "row"
-                else conditions
+            kinds = [k for k in causes if k in spec]
+            if {"none", "most"} & set(kinds) and (
+                len(kinds) != 1 or spec[kinds[0]] not in causes[kinds[0]]
             ):
+                raise _Problem(
+                    f"{where}: names one record of every, and none of it only where it is not optional"
+                )
+            if len(kinds) != 1 or spec[kinds[0]] not in causes[kinds[0]]:
                 raise _Problem(f"{where}: names one needed row or one condition")
+            (kind,) = kinds
+            cause = spec[kind]
             if spec["outcome"] not in possible:
                 raise _Problem(
                     f"{where}: {spec['outcome']} is no outcome of class not_committed"
@@ -1281,6 +1480,8 @@ class _Lowering:
                 raise _Problem(
                     f"{where}.{slot}: no function of the product is asked before a refusal"
                 )
+            if _reads(value.code, ("wrote",)):
+                raise _Problem(f"{where}.{slot}: a refusal wrote no row")
             fields[slot] = value.code
         return fields
 
@@ -1309,7 +1510,9 @@ class _Lowering:
                     f"{where}: is compared, so it is a value of one sort, such as a digest"
                 )
             if not _reads(value.code, ("parameter",), ("const",)) or _reads(
-                value.code, ("row",), ("exists",), ("query",), ("clock",), ("setting",)
+                value.code,
+                *(("row",), ("exists",), ("query",), ("clock",), ("setting",)),
+                ("wrote",),
             ):
                 raise _Problem(f"{where}: is not what the caller said")
             values[str(column)] = (value.code, value.sort)
@@ -1889,6 +2092,12 @@ def _what_a_commit_adds(plan: Mapping[str, Any], name: str) -> dict[str, Any]:
         ),
         **({"identity_space": space} if space != name else {}),
         **({"kept_refusals": kept} if kept else {}),
+        **({"answers_with": sorted(plan["says"])} if plan.get("says") else {}),
+        **(
+            {"writes_every_row": {e[0]: {"most": e[5]} for e in plan["every"]}}
+            if plan.get("every")
+            else {}
+        ),
         **(
             {
                 "deadline": dict(

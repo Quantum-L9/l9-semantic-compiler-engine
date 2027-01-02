@@ -11,6 +11,9 @@ rule. It keeps the commit protocol of l9.behavior-contract/v1:
 * it answers "not committed" only when the transaction was rolled back. When the connection is lost while
   it commits, the server is asked what became of that one transaction. When it cannot say so in time, the
   error leaves this module, and the caller must treat the call as unanswered. Nothing is written twice;
+* what it answers the first time is what its receipt keeps, so a repeat is answered with the same;
+* where it writes every row with a part of a key, it counts them first. None, or more than it may, is a refusal
+  like any other, and nothing is written;
 * a refusal that is kept writes its receipt and nothing else. A repeat gets it again, whatever changed;
 * a read sees one moment of the database, and the one clock is the database's.
 
@@ -112,6 +115,14 @@ def _stored(value: Any, sort: str) -> Any:
     return value
 
 
+def _needed(value: Any, sort: str, needed: bool) -> Any:
+    """*value* as the statement gets it. Raises when it is missing and has to be there."""
+    found = _stored(value, sort)
+    if found is None and needed:
+        raise _NotCommitted
+    return found
+
+
 def _is_text(value: str) -> bool:
     try:
         value.encode("utf-8")
@@ -142,6 +153,7 @@ class _Call:
         self.rows: dict[str, Mapping[str, Any] | None] = {}
         self.absent: dict[str, Mapping[str, Any]] = {}
         self.answers: dict[str, Mapping[str, Any]] = {}
+        self.wrote: dict[str, int] = {}
         self.credential: Mapping[str, Any] = {}
         self.now = 0
 
@@ -170,6 +182,9 @@ class _Call:
 
     def _exists(self, alias: str) -> bool:
         return self.rows[alias] is not None
+
+    def _wrote(self, record: str) -> int:
+        return self.wrote[record]
 
     def _clock(self) -> int:
         return self.now
@@ -454,7 +469,23 @@ class Store:
             stored, expected = call.value(of), call.parameters.get(parameter, _ABSENT)
             if _known(stored) != _known(expected) or (_known(stored) and stored != expected):
                 return await self._refuse(tx, call, plan, f"condition:{parameter}", key, said)
+        every = plan.get("every", ())
+        for name, count, _, part, _, most, optional in every:
+            # Counted before anything is written. No other commit of this scope can add one meanwhile.
+            values = [_stored(call.value(of), sort) for of, sort in part]
+            call.wrote[name] = 0 if None in values else await tx.count(self.SCHEMA, count, values)
+            if call.wrote[name] > most:
+                return await self._refuse(tx, call, plan, f"most:{name}", key, said)
+            if not call.wrote[name] and not optional:
+                return await self._refuse(tx, call, plan, f"none:{name}", key, said)
         await self._ask(tx, call, plan["queries"])
+        for name, _, statement, part, columns, _, _ in every:
+            if not call.wrote[name]:
+                continue
+            values = [_needed(call.value(of), sort, needed) for of, sort, needed in columns]
+            values += [_stored(call.value(of), sort) for of, sort in part]
+            if await tx.write(self.SCHEMA, statement, values) != call.wrote[name]:
+                raise _NotCommitted
         before = dict(call.rows)
         changed = False
         for alias, statement, columns, needs_row, watched in plan["writes"]:
@@ -473,6 +504,11 @@ class Store:
             if always or changed:
                 await tx.write(self.SCHEMA, statement, [scope])
         answer = {name: call.value(of) for name, of in plan["answer"].items()}
+        says = plan.get("says", {})
+        for name, (sort, needed) in says.items():
+            # Judged before COMMIT: a value the caller could not read must not stand for a commit that took effect.
+            if _needed(answer[name], sort, needed) is None:
+                answer[name] = _ABSENT
         answer = {name: value for name, value in answer.items() if value is not _ABSENT}
         await self._keep(tx, key, answer, said, None)
-        return plan["committed"], {}
+        return plan["committed"], {name: answer[name] for name in says if name in answer}
