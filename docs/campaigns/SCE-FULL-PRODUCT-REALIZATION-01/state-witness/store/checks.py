@@ -237,6 +237,16 @@ async def _() -> None:
     said = await racing("change", "rev", payload=3, expected_revision=1)
     assert said == ["committed"] + ["revision_moved"] * (WRITERS - 1), said
     assert await at("rev") == (2, "active")
+    # Every operation compares it, and not only a change.
+    await create("each")
+    moved = "revision_moved"
+    await refused(moved, "tombstone", "each", expected_revision=5)
+    await done("tombstone", "each", expected_revision=0)
+    await refused(moved, "restore", "each", expected_revision=0, source_revision=0)
+    await done("restore", "each", expected_revision=1, source_revision=0)
+    decisions.erasures["each"] = "p1"
+    await refused(moved, "erase", "each", expected_revision=0)
+    assert await at("each") == (2, "active")
     # An id is never used again, whatever became of its object.
     await refused("id_used", "create", "rev", payload=0, policy="p1")
     await done("tombstone", "rev", expected_revision=2)
@@ -361,6 +371,13 @@ async def _() -> None:
         expected_revision=3,
         source_revision=1,
     )
+    # A claim that still holds ends with its object, and its fence stays.
+    await create("held")
+    await done("claim", "held", claim_id="c", ttl_seconds=60)
+    decisions.erasures["held"] = "p1"
+    await done("erase", "held", expected_revision=0, claim_id="c", fence=1)
+    (row,) = await behind.rows("claim", object_id="held")
+    assert (row["active"], row["fence"]) == (False, 1), "the claim did not end"
 
 
 @check("STATE-FENCE-001")
@@ -377,6 +394,15 @@ async def _() -> None:
     assert {s.outcome for s in said} == {"committed", "claim_refused"}, said
     assert said[won].value["fence"] == 1, said[won]
     own = {"by": f"w{won}", "claim_id": f"c{won}", "fence": 1}
+    # While it holds, nobody gets another one: not somebody else, and not its holder.
+    for by in ("bob", own["by"]):
+        second = {"by": by, "claim_id": "second", "ttl_seconds": 60}
+        await refused("claim_refused", "claim", "fence", **second)
+    (row,) = await behind.rows("claim", object_id="fence")
+    assert (row["claim_id"], row["holder"], row["fence"]) == (
+        *(own["claim_id"], own["by"]),
+        1,
+    ), row
     await refused("claim_refused", "change", "fence", **change)  # without the claim
     await refused("claim_refused", "change", "fence", **change, **{**own, "fence": 2})
     await done("renew", "fence", **own, ttl_seconds=2)
@@ -402,6 +428,28 @@ async def _() -> None:
     )
     last = await done("claim", "fence", claim_id="a", ttl_seconds=60)
     assert last["fence"] == 3, "a released fence was given out again"
+
+
+@check("STATE-FENCE-001, by one holder")
+async def _() -> None:
+    """Who holds the claim now and had one before is no stranger, so only the commit can tell the two apart."""
+    await create("own", "kept")
+    await done("claim", "own", claim_id="c1", ttl_seconds=60)
+    await done("release", "own", claim_id="c1", fence=1)
+    await done("claim", "own", claim_id="c2", ttl_seconds=60)
+    now, old = {"claim_id": "c2", "fence": 2}, {"claim_id": "c1", "fence": 1}
+    decisions.erasures["own"] = "p1"
+    for action, more in (
+        ("renew", {"ttl_seconds": 60}),
+        ("change", {"payload": "kept", "expected_revision": 0}),
+        ("tombstone", {"expected_revision": 1}),
+        ("restore", {"expected_revision": 2, "source_revision": 1}),
+        ("erase", {"expected_revision": 3}),
+    ):
+        for wrong in (old, {**now, "fence": 1}, {**now, "claim_id": "c1"}):
+            await refused("claim_refused", action, "own", **more, **wrong)
+            await refused("claim_refused", "release", "own", **wrong)
+        await done(action, "own", **more, **now)
 
 
 @check("STATE-CLAIM-001")
@@ -457,7 +505,8 @@ async def _() -> None:
         assert await behind.rows("journal", space="s") == before, "a number was lost"
         await done("change", "told", payload=2, expected_revision=1)
     await done("tombstone", "told", expected_revision=2)
-    kinds = ["created", "changed", "changed", "tombstoned"]
+    await done("restore", "told", expected_revision=3, source_revision=2)
+    kinds = ["created", "changed", "changed", "tombstoned", "restored"]
     assert await journal("told") == list(enumerate(kinds)), "an event is missing"
 
 

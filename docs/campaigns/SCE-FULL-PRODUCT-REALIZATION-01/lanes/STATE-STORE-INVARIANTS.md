@@ -4,7 +4,8 @@ Brief-SHA256: ac56194745d9edc47d24af55f2ab71d744aeaf0ebf50bff79b63fa2bdc81e860
 [REVERSE-REALIZATION.md](../REVERSE-REALIZATION.md) left ten invariants of l9-state with the words "Whether a declared store can keep them was
 not tried". They were tried. No file under `src/` changed.
 
-**A declared store can keep all ten**, on PostgreSQL 16 and on a replica set of MongoDB 9.0.9. One of them, STATE-ERASE-001, it cannot keep in
+**A declared store can keep all ten on PostgreSQL 16, and on MongoDB 9.0.9 once F307-1 and F307-2 are repaired.** Until then they hold on MongoDB
+where every process runs in UTC and the replica set keeps its majority, as in the witness ([below](#to-be-repeated-after-a-repair)). One of them, STATE-ERASE-001, it cannot keep in
 the form l9-state has: a row for each revision. Three gaps of the compiler were found.
 
 | | Gap | Reason | Used by Advertising-Bot |
@@ -25,7 +26,7 @@ the form l9-state has: a row for each revision. Three gaps of the compiler were 
 | [`folded.py`](../state-witness/store/folded.py) | two functions of the product, for one of the other forms below |
 | [`witness.py`](../state-witness/store/witness.py) | generates, starts both databases, runs everything and compares it with what is recorded |
 
-One command runs all of it, in about 40 seconds:
+One command runs all of it, in about a minute:
 
 ```bash
 L9_STORE_PYTHON=<python with psycopg[binary,pool] and pymongo> L9_MONGOD=<mongod of MongoDB 9.0> \
@@ -43,24 +44,25 @@ erasure was decided are answered in memory: in l9-state that is another port too
 
 The clauses are those of `invariants.yaml` and `contracts/STATE_OPERATION_SEMANTICS.yaml` (here: OS) in l9-state at
 `d8b5c31d260876be270ced6d538fa31055c16d47`. Each was run on both databases. "Broken" is one change of the declaration or the contract, and the check
-of that rule notices it on both.
+of that rule notices it on both, for the reason that is recorded.
 
 | Rule | Clause | What states it in `objects.yaml` and the contracts | Goes through | Is refused | Broken |
 | --- | --- | --- | --- | --- | --- |
-| STATE-REV-001 | invariants 30; OS 104 to 124 | `object.counter: revision` with `absent: -1`. `create` is conditional on `known_before`. No operation takes a row away | 0, then one more for each change. A repeat, a refusal and a claim add nothing | eleven of twelve changes at one revision; an id used again after a tombstone and after an erasure | the first revision is 1 |
+| STATE-REV-001 | invariants 30; OS 104 to 124 | `object.counter: revision` with `absent: -1`. `create` is conditional on `known_before`. No operation takes a row away | 0, then one more for each change. A repeat, a refusal and a claim add nothing | eleven of twelve changes at one revision; a tombstone, a restore and an erasure at another revision; an id used again after a tombstone and after an erasure | the first revision is 1; a tombstone, a restore or an erasure ignores the expected revision |
 | STATE-LIFECYCLE-001 | invariants 53; OS 107 to 136, 157 to 164 | the condition `lifecycle` of each operation | active, tombstoned, active, erased | nine steps that the rule does not have, five of them from erased. Of a change and a tombstone at one revision, one | `change` takes any lifecycle |
 | STATE-RESTORE-001 | invariants 54; OS 126 to 136 | `object.retained`, which `tombstone` writes, and the condition `source_revision` of `restore` | a new active revision with the retained payload | another source; an object that is not tombstoned; one that somebody else claimed; eleven of twelve at once | any source will do |
-| STATE-ERASE-001 | invariants 55; OS 47 to 49, 157 to 164, 365 to 370 | `erase` writes `payload` and `retained` without a value. Only the object holds a payload | no table holds the text any more. Revision, fence and events go on, and operations from before are answered with their receipts | every operation after it | `erase` leaves the payload |
-| STATE-FENCE-001 | invariants 28; OS 137 to 149, 174 to 184, 279 to 282 | `claim.fence` is written by `claim` alone, as one more. Each commit compares `claim_id` and `fence` with the claim that holds at the clock of the database | fences 1, 2, 3 over an end by time and a release. A renewal keeps its fence | an old fence, for a change, a tombstone, a renewal and a release; a claim that has ended; a caller without the claim that holds; eleven of twelve claims | each claim gets fence 1 |
+| STATE-ERASE-001 | invariants 55; OS 47 to 49, 157 to 164, 365 to 370 | `erase` writes `payload` and `retained` without a value. Only the object holds a payload | no table holds the text any more. Revision, fence and events go on, a claim that held ends, and operations from before are answered with their receipts | every operation after it | `erase` leaves the payload; `erase` leaves the claim |
+| STATE-FENCE-001 | invariants 28; OS 137 to 149, 174 to 184, 279 to 282 | `claim.fence` is written by `claim` alone, as one more. Each commit compares `claim_id` and `fence` with the claim that holds at the clock of the database | fences 1, 2, 3 over an end by time and a release. A renewal keeps its fence | a second claim while one holds, for somebody else and for its holder, and the first one stays; an old fence, for a change, a tombstone, a renewal and a release; the same for a holder with an old fence or an old claim of their own, also for a restore and an erasure; a claim that has ended; a caller without the claim that holds; eleven of twelve claims | each claim gets fence 1; a claim is given while one holds; five operations ignore the fence, and three of them the claim |
 | STATE-CLAIM-001 | invariants 35; OS 284 | the contract asks the port that decides before it looks at a claim. The revision stays a condition | with a claim, and without one while nobody holds one | the holder who may not; the holder at another revision; the claim of somebody else | a claim stands for a permission |
-| STATE-JOURNAL-001 | invariants 33; OS 65 to 67 | the event is a write of the same commit as the object | one event for each revision, in order | a repeat, a refusal and a claim leave none. A connection that dies before COMMIT leaves no event and no gap in the numbers | the number is not raised, so an event replaces another |
+| STATE-JOURNAL-001 | invariants 33; OS 65 to 67 | the event is a write of the same commit as the object | one event for each revision, in order | a repeat, a refusal and a claim leave none. A connection that dies before COMMIT leaves no event and no gap in the numbers | the number is not raised, so an event replaces another; a restore writes no event |
 | STATE-EVENT-001 | invariants 40; OS 401 | `journal`, a counter for each space, gives `event.seq` | sixty writers in two spaces and two tenants: each space counts 1 to 40 by itself. A consumer that reads meanwhile gets them in order | a number that is not there yet is answered `none_yet` | one counter for the tenant |
 | STATE-RETENTION-001 | invariants 38; OS 281 to 282, 355 | a claim ends by comparing `expires_at` with the clock. No generated file deletes a row or asks the server to, and a store has no word for it | the row of a claim that has ended is still there, and its fence goes on | the ended claim, with nothing cleaned up. When its row is taken away behind the store's back, nobody is let in. In PostgreSQL the role of the service cannot delete | a missing claim counts as none |
 | STATE-RETENTION-002 | invariants 56; OS 157 to 162 | `erase` needs the answer of a decision port, and the policy it names has to be the one the object was bound to | the decided erasure, once of twelve at once | no decision; a decision for another policy. No other operation takes a payload away | any policy will do |
 
 What is different from l9-state, and no gap: `claim` does not ask for a revision, and `erase` asks whose claim it is, which l9-state leaves out (OS 163). One answer, `claim_refused`, for what it tells apart in five codes, and refusals that are not
 kept. Conditions can be told apart one by one, and keeping a refusal is ADR-0048. The clock of a store counts whole seconds, so a claim can end up to one
-second early. No clause of the ten asks for more.
+second early. No clause of the ten asks for more. "No table holds the text" is what a query finds: after an erasure, old row versions of PostgreSQL and the log of either database
+can still hold it for a time. On MongoDB l9-state has the same limit.
 
 ## The other form of a retained payload (AC-3)
 
@@ -142,7 +144,7 @@ one healthy member, so none of them shows in it. What touches them:
 | Defect | Results to repeat |
 | --- | --- |
 | F307-2: the MongoDB clock is off by the time zone of the process | on MongoDB: STATE-FENCE-001, STATE-CLAIM-001, STATE-RETENTION-001, and every end of a claim by time |
-| F307-1: without a majority a repeat can be answered from a receipt that is lost later | on MongoDB: the repeats in STATE-REV-001, STATE-ERASE-001 and STATE-JOURNAL-001. Without a majority none was tried |
+| F307-1: without a majority a repeat can be answered from a receipt that is lost later | on MongoDB: the repeats in STATE-REV-001, STATE-ERASE-001 and STATE-JOURNAL-001, and STATE-FENCE-001, because the fence of a repeated claim could be given out again. Without a majority none was tried |
 | F305-1: the startup digest does not cover how an identity counts | none. No store here is started on data of another declaration |
 
 One command repeats all of them.
@@ -154,12 +156,12 @@ In the words of REVERSE-REALIZATION.md, whose table now says the same:
 | Rules | Disposition |
 | --- | --- |
 | STATE-REV-001, STATE-LIFECYCLE-001, STATE-RESTORE-001, STATE-FENCE-001, STATE-CLAIM-001, STATE-JOURNAL-001, STATE-EVENT-001, STATE-RETENTION-001, STATE-RETENTION-002 | Declaration missing |
-| STATE-ERASE-001 | Unsupported lowering, for the row of each revision that l9-state keeps (GAP-1) |
+| STATE-ERASE-001 | Unsupported lowering, for the row of each revision that l9-state keeps (GAP-1). Its own store keeps the rule today |
 
 "Declaration missing" says what the compiler can do. To use it, l9-state would have to move its data, as the table says of the store itself.
 
 ## Checks (AC-6, AC-7)
 
-- `witness.py`: ends with `all as recorded`. Ten rules on two databases, twenty runs of a broken rule, four other forms, five questions to the compiler.
+- `witness.py`: ends with `all as recorded`. Ten rules on two databases, forty-eight runs of a broken rule (24 changes), four other forms, five questions to the compiler.
 - `make check` and `make validate` pass. The full suite was not run here: no file it reads changed.
 - `CONSUMER-CHANGES.md` has one more sentence on #308. Checked against `_source_surfaces` and `compile_port_realizations`: every group is read, whatever its name, when it is a list of mappings. Another shape is refused.

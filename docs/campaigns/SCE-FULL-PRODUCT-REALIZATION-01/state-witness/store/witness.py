@@ -15,6 +15,7 @@ from __future__ import annotations
 import copy
 import json
 import os
+import re
 import shutil
 import socket
 import subprocess
@@ -192,24 +193,123 @@ def _drop_refusal(
     ]
 
 
-# Rule -> the change, and a part of what its check then says: it is noticed for this reason.
-BROKEN: dict[str, tuple[Edit, str]] = {
-    "STATE-REV-001": (_starts_at_one, "the first revision is not 0"),
-    "STATE-LIFECYCLE-001": (
-        _an_ended_object_is_changed,
-        "'change', 'life'), {'payload': 1, 'expected_revision': 1}, Outcome(outcome='committed'",
+def _ignores(name: str, parameter: str) -> Edit:
+    """An operation that is given a value and does not compare it."""
+
+    def edit(store: Store, documents: Documents) -> None:
+        (given,) = (
+            p
+            for p in _operation(documents, f"object.{name}")["parameters"]
+            if p["name"] == parameter
+        )
+        given["role"] = "value"
+        del given["compares"]
+        declared = store["operations"][name]
+        conditions = declared.get("conditions", {})
+        declared["conditions"] = {k: v for k, v in conditions.items() if k != parameter}
+        if parameter == "expected_revision":
+            _drop_refusal(store, documents, name, parameter, "revision_moved")
+        else:  # another condition still gives this answer
+            refused = declared["refused"]
+            declared["refused"] = [
+                r for r in refused if r.get("condition") != parameter
+            ]
+
+    return edit
+
+
+def _a_restore_tells_nobody(store: Store, documents: Documents) -> None:
+    for of in (
+        _operation(documents, "object.restore"),
+        documents["object.restore"]["effects"][0],
+    ):
+        of["writes"] = [w for w in of["writes"] if w["record"] != "event"]
+    store["operations"]["restore"]["set"] = {"journal": {}}
+
+
+def _an_erasure_leaves_the_claim(store: Store, _: Documents) -> None:
+    del store["operations"]["erase"]["set"]["claim"]
+
+
+def _committed(action: str) -> str:
+    """What a check says when *action* went through and had to be refused."""
+    return rf"\(\('{action}', .*outcome='committed'"
+
+
+REV, FENCE = "STATE-REV-001", "STATE-FENCE-001"
+OWN = f"{FENCE}, by one holder"
+# What is changed -> the check, the change, and a pattern of what the check then says: it is noticed for this reason.
+BROKEN: dict[str, tuple[str, Edit, str]] = {
+    "the first revision is 1": (REV, _starts_at_one, "the first revision is not 0"),
+    **{
+        f"{name} ignores the revision": (
+            *(REV, _ignores(name, "expected_revision")),
+            _committed(name),
+        )
+        for name in ("tombstone", "restore", "erase")
+    },
+    "a tombstoned object is changed": (
+        *("STATE-LIFECYCLE-001", _an_ended_object_is_changed),
+        _committed("change"),
     ),
-    "STATE-RESTORE-001": (
-        _any_source_will_do,
-        "'source_revision': 0}, Outcome(outcome='committed'",
+    "any source is restored": (
+        *("STATE-RESTORE-001", _any_source_will_do),
+        _committed("restore"),
     ),
-    "STATE-ERASE-001": (_payload_stays, "a payload is left"),
-    "STATE-FENCE-001": (_fence_starts_anew, "a fence was given out twice"),
-    "STATE-CLAIM-001": (_a_claim_is_a_permission, "'by': 'stranger', 'payload': 1"),
-    "STATE-JOURNAL-001": (_the_number_is_not_raised, "an event is missing"),
-    "STATE-EVENT-001": (_one_order_for_the_tenant, "the space has no event"),
-    "STATE-RETENTION-001": (_a_missing_claim_is_none, "Outcome(outcome='committed'"),
-    "STATE-RETENTION-002": (_any_policy_will_do, "Outcome(outcome='committed'"),
+    "an erasure leaves the payload": (
+        *("STATE-ERASE-001", _payload_stays),
+        "a payload is left",
+    ),
+    "an erasure leaves the claim": (
+        *("STATE-ERASE-001", _an_erasure_leaves_the_claim),
+        "the claim did not end",
+    ),
+    "each claim gets fence 1": (
+        *(FENCE, _fence_starts_anew),
+        "a fence was given out twice",
+    ),
+    "a claim is given while one holds": (
+        *(FENCE, _ignores("claim", "claimed")),
+        _committed("claim"),
+    ),
+    **{
+        f"{name} ignores the {parameter}": (
+            *(OWN, _ignores(name, parameter)),
+            _committed(name),
+        )
+        for name, parameters in {
+            "tombstone": ("fence", "claim_id"),
+            "restore": ("fence", "claim_id"),
+            "erase": ("fence", "claim_id"),
+            "renew": ("fence",),
+            "release": ("fence",),
+        }.items()
+        for parameter in parameters
+    },
+    "a claim is a permission": (
+        *("STATE-CLAIM-001", _a_claim_is_a_permission),
+        _committed("change"),
+    ),
+    "the number is not raised": (
+        *("STATE-JOURNAL-001", _the_number_is_not_raised),
+        "an event is missing",
+    ),
+    "a restore writes no event": (
+        *("STATE-JOURNAL-001", _a_restore_tells_nobody),
+        "an event is missing",
+    ),
+    "one order for the tenant": (
+        *("STATE-EVENT-001", _one_order_for_the_tenant),
+        "the space has no event",
+    ),
+    "a missing claim counts as none": (
+        *("STATE-RETENTION-001", _a_missing_claim_is_none),
+        _committed("change"),
+    ),
+    "any policy will do": (
+        *("STATE-RETENTION-002", _any_policy_will_do),
+        _committed("erase"),
+    ),
 }
 
 
@@ -538,7 +638,8 @@ def main() -> int:
         }
         runs += [(name, name, [edit]) for name, edit in forms.items()]
         runs += [
-            (f"broken {rule}", "objects", [edit]) for rule, (edit, _) in BROKEN.items()
+            (f"broken {what}", "objects", [edit])
+            for what, (_, edit, _) in BROKEN.items()
         ]
         for database, provider in PROVIDERS.items():
             for number, (_, _, edits) in enumerate(runs):
@@ -560,7 +661,8 @@ def main() -> int:
 
         def one(database: str, number: int, address: Callable[[int], list[str]]) -> Any:
             name, form, _ = runs[number]
-            rule = name.removeprefix("broken ") if name.startswith("broken ") else ""
+            what = name.removeprefix("broken ")
+            rule = BROKEN[what][0] if what != name else ""
             return ask(
                 home / f"{database}{number}", database, address(number), form, rule
             )
@@ -585,9 +687,9 @@ def main() -> int:
         for database, found in answers.items():
             for (name, form, _), said in zip(runs, found, strict=True):
                 if name.startswith("broken "):
-                    rule = name.removeprefix("broken ")
+                    rule, _, pattern = BROKEN[name.removeprefix("broken ")]
                     print(f"{database:9} {name}: {last_line(said[rule])}")
-                    if BROKEN[rule][1] not in last_line(said[rule]):
+                    if not re.search(pattern, said[rule]):
                         wrong.append(f"{database}, {name}: {said[rule]}")
                     continue
                 expected = GAPS.get((form, database), {})
