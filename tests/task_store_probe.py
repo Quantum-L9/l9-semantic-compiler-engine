@@ -69,6 +69,12 @@ class Postgres:
         )
         await self.sql("ANALYZE example_tasks.task")
 
+    async def newest(self, project: str, number: int) -> None:
+        await self.sql(
+            "UPDATE example_tasks.project SET newest = %s WHERE project = %s",
+            [number, project],
+        )
+
     async def looked_at(self, plan: Any, values: list[Any]) -> int:
         """How many rows the server read for a page."""
         import psycopg
@@ -128,6 +134,10 @@ class Mongo:
                 | {"state": state, "kind": "k", "turns": 1}
             )
         await self.database.task.insert_many(rows)
+
+    async def newest(self, project: str, number: int) -> None:
+        changed = {"$set": {"newest": number}}
+        await self.database.project.update_one({"project": project}, changed)
 
     async def looked_at(self, plan: Any, values: list[Any]) -> int:
         _, collection, compared, sets, _, order, _ = plan["statement"]
@@ -411,6 +421,28 @@ async def who_follows_misses_no_commit_that_ends_late(store: Any) -> None:
     await asyncio.gather(first, second)
     assert await after(0) == ["first", "second"] and await after(1) == ["second"]
     await database.shutdown()
+
+
+@check
+async def a_journal_is_followed_past_what_fits_in_32_bits(store: Any) -> None:
+    """From 2 ** 31 on the driver of MongoDB gives a number a type of its own. A reader hands back what it got."""
+    await put(store, "0", project="long")
+    last = 2**31 - 3
+    await behind.newest("long", last)
+    for n in range(1, 7):
+        await put(store, str(n), project="long")
+    found: list[str] = []
+    more = True
+    while more:
+        _, page = await store.read_journal(
+            tenant="t1", project="long", after=last, limit=2
+        )
+        found += [entry["task"] for entry in page["found"]]
+        numbers = [page["last"], page["newest"], *(e["number"] for e in page["found"])]
+        assert {type(n) for n in numbers} == {int}, "the driver's type is handed out"
+        last, more = page["last"], page["more"]
+    assert found == [str(n) for n in range(1, 7)], found
+    assert last == page["newest"] == 2**31 + 3
 
 
 @check

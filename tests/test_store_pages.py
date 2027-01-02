@@ -222,6 +222,26 @@ def _the_other_way_round(g: SimpleNamespace) -> None:
     }
 
 
+def _alike_in_one_part(g: SimpleNamespace, alike: bool = False) -> None:
+    """The key of the counter has two columns. Both writers find the first alike, and the second only if *alike*."""
+    g.store["records"]["project"]["key"] = ["project", "task"]
+    entry = g.store["records"]["entry"]
+    entry["key"] = ["project", "task", "about", "number"]
+    entry["columns"]["about"] = {"sort": "string"}
+    by = {"project": {"parameter": "project"}, "task": {"const": "a"}}
+    journal = g.store["operations"]["read_journal"]
+    journal["rows"]["project"]["by"] = by
+    for page in journal["pages"].values():
+        page["by"] = {**by, "about": {"const": "b"}}
+    _entry(g)["about"] = {"const": "b"}
+    _another_writer(g)
+    if not alike:
+        g.store["operations"]["move_task"]["set"]["entry"] |= {
+            "task": {"const": "b"},
+            "about": {"parameter": "task"},
+        }
+
+
 def _by_a_name_that_moves(g: SimpleNamespace, key: str = "task") -> None:
     """The counter is found by a unique column and not by its key."""
     g.store["records"]["project"] = {
@@ -271,9 +291,13 @@ def _reads_another_row(g: SimpleNamespace) -> None:
 
 
 @pytest.mark.parametrize("provider", PROVIDERS)
-def test_writers_that_find_the_counter_alike_can_be_followed(given, provider):
-    _numbered_in_two_parts(given)
-    _another_writer(given)
+@pytest.mark.parametrize("parts", [1, 2])
+def test_writers_that_find_the_counter_alike_can_be_followed(given, provider, parts):
+    if parts == 2:
+        _alike_in_one_part(given, alike=True)
+    else:
+        _numbered_in_two_parts(given)
+        _another_writer(given)
     _, record = _build(given, provider)
     page = record["operations"]["read_journal"]["pages"]["entry"]
     assert page["position"] == "follow"
@@ -402,6 +426,10 @@ REFUSED: dict[str, tuple[Change, str]] = {
     ),
     "a followed number of two rows of one counter": (
         _the_other_way_round,
+        "comes from more than one counter",
+    ),
+    "a followed number of two rows of one counter that are alike in one column": (
+        _alike_in_one_part,
         "comes from more than one counter",
     ),
     "a followed number of a counter that is found by what can change": (

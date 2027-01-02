@@ -99,7 +99,7 @@ nor where it ended.** A page in an operation that commits. A page that does not 
 ## Evidence
 
 - `tests/test_store_pages.py`: what is generated, and each refusal above, for both databases.
-- `tests/test_store_pages_postgres.py` and `tests/test_store_pages_mongodb.py`: thirteen checks on a real server each. The PostgreSQL databases sort by English, and by Swedish
+- `tests/test_store_pages_postgres.py` and `tests/test_store_pages_mongodb.py`: fourteen checks on a real server each. The PostgreSQL databases sort by English, and by Swedish
   with capitals first. That showed that a condition on a text finds its index only when it compares as the index is ordered.
 - What was tried by hand, on two products: [STORE-PAGES](../campaigns/SCE-FULL-PRODUCT-REALIZATION-01/lanes/STORE-PAGES.md).
 
