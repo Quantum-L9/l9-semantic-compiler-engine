@@ -14,13 +14,7 @@ operation:
   request_contract_ref: urn:l9:state:StateListRequest:1.0
   result_contract_ref: urn:l9:state:StateListPage:1.0
   problem_contract_ref: urn:l9:state:StateProblem:1.0
-enums:
-- id: cursor_verdict
-  values:
-  - VALID
-  - CURSOR_INVALID
-  - CURSOR_SCOPE_MISMATCH
-  - CURSOR_CONSUMER_MISMATCH
+enums: []
 inputs:
 - name: tenant
   from: context
@@ -133,6 +127,10 @@ ports:
         nullable: false
       - name: authorization_ref
         sort: string
+        optional: false
+        nullable: false
+      - name: by_policy
+        sort: bool
         optional: false
         nullable: false
     - &id001
@@ -274,8 +272,32 @@ ports:
     - outcome: opened
       class: returned
       fields:
-      - name: verdict
-        sort: cursor_verdict
+      - name: genuine
+        sort: bool
+        optional: false
+        nullable: false
+      - name: of_scope
+        sort: string
+        optional: true
+        nullable: false
+      - name: this_scope
+        sort: string
+        optional: false
+        nullable: false
+      - name: of_consumer
+        sort: string
+        optional: true
+        nullable: false
+      - name: this_consumer
+        sort: string
+        optional: false
+        nullable: false
+      - name: of_filter
+        sort: string
+        optional: true
+        nullable: false
+      - name: this_filter
+        sort: string
         optional: false
         nullable: false
       - name: resume_seq
@@ -426,6 +448,17 @@ steps:
       var: scope.allowed
     otherwise:
       outcome: scope_forbidden
+- guard:
+    require:
+      op: or
+      args:
+      - var: scope.by_policy
+      - op: eq
+        args:
+        - var: input.consumer_ref
+        - var: input.principal
+    otherwise:
+      outcome: scope_forbidden
 - read:
     name: opened
     port_ref: urn:l9:state:port:Cursors:1.0
@@ -449,31 +482,79 @@ steps:
         outcome: storage_unavailable
 - guard:
     require:
-      op: ne
+      op: or
       args:
-      - var: opened.verdict
-      - sym: CURSOR_INVALID
-        sort: cursor_verdict
+      - op: not
+        args:
+        - &id004
+          op: is_present
+          var: input.cursor
+      - var: opened.genuine
     otherwise:
       outcome: cursor_invalid
 - guard:
     require:
-      op: ne
+      op: or
       args:
-      - var: opened.verdict
-      - sym: CURSOR_SCOPE_MISMATCH
-        sort: cursor_verdict
+      - op: not
+        args:
+        - *id004
+      - op: and
+        args:
+        - op: is_present
+          var: opened.of_scope
+        - op: eq
+          args:
+          - var: opened.of_scope
+          - var: opened.this_scope
     otherwise:
       outcome: cursor_scope_mismatch
 - guard:
     require:
-      op: ne
+      op: or
       args:
-      - var: opened.verdict
-      - sym: CURSOR_CONSUMER_MISMATCH
-        sort: cursor_verdict
+      - op: not
+        args:
+        - *id004
+      - op: and
+        args:
+        - op: is_present
+          var: opened.of_consumer
+        - op: eq
+          args:
+          - var: opened.of_consumer
+          - var: opened.this_consumer
     otherwise:
       outcome: cursor_consumer_mismatch
+- guard:
+    require:
+      op: or
+      args:
+      - op: not
+        args:
+        - *id004
+      - op: and
+        args:
+        - op: is_present
+          var: opened.of_filter
+        - op: eq
+          args:
+          - var: opened.of_filter
+          - var: opened.this_filter
+    otherwise:
+      outcome: cursor_invalid
+- guard:
+    require:
+      op: or
+      args:
+      - op: not
+        args:
+        - op: is_present
+          var: input.cursor
+      - op: is_present
+        var: opened.resume_seq
+    otherwise:
+      outcome: cursor_invalid
 - read:
     name: journal
     port_ref: urn:l9:state:port:Records:1.0

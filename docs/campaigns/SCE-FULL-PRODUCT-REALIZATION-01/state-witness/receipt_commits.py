@@ -33,13 +33,16 @@ from .ports import StoredClaim, StoredOperation, StoredRevision
 FENCE_MOVED = "the fence moved between the read and the commit"
 
 
-def _ended(receipt: StateReceipt | StateClaimReceipt, exc: StateError) -> Any:
+def _ended(
+    receipt: StateReceipt | StateClaimReceipt, at: datetime, exc: StateError
+) -> Any:
     if isinstance(receipt, StateReceipt):
         return state_terminal_receipt(receipt, exc)
     said = {"claim_id", "fencing_token", "holder_ref", "expires_at", "released_at"}
     return receipt.model_copy(
         update={
             **dict.fromkeys(said),
+            "issued_at": at,
             "status": terminal_status(exc),
             "reason_codes": (exc.code,),
         }
@@ -54,6 +57,7 @@ class Commit:
     object_id: str
     operation: StoredOperation
     budget: ExecutionBudget
+    ended_at: datetime
 
     async def run(self, kind: str, **facts: Any) -> Any:
         inner = getattr(self.store, "inner", self.store)
@@ -78,7 +82,7 @@ class Commit:
                         inner, **facts
                     )
                 except (StateConflict, ContractRefused) as exc:
-                    receipt = _ended(receipt, exc)
+                    receipt = _ended(receipt, self.ended_at, exc)
                 else:
                     write()
                 inner._operations[key] = replace(self.operation, receipt=receipt)
@@ -110,7 +114,7 @@ class Commit:
             request_digest=self.operation.request_digest,
             receipt_schema_ref=self.operation.receipt_schema_ref,
             callback=callback,
-            logical_receipt_factory=lambda exc: _ended(receipt, exc),
+            logical_receipt_factory=lambda exc: _ended(receipt, self.ended_at, exc),
             budget=self.budget,
         )
 

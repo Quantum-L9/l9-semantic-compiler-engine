@@ -5,7 +5,7 @@ Nothing is decided here that State does not decide already. Every rule of the ac
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any, Protocol
 from uuid import uuid4
 
@@ -404,6 +404,7 @@ class StateRecordsAdapter:
         request_digest: str,
         receipt: StateReceipt | StateClaimReceipt,
         budget_ms: int,
+        decided_at: str | None = None,
     ) -> Commit:
         family = (
             STATE_RECEIPT_SCHEMA_REF
@@ -412,7 +413,15 @@ class StateRecordsAdapter:
         )
         operation = StoredOperation(action, request_digest, family, receipt)
         budget = ExecutionBudget.start(budget_ms)
-        return Commit(self._store, tenant, scope_ref, object_id, operation, budget)
+        # A refusal is dated by the service, also where the receipt of a success has the time of its claim.
+        ended_at = (
+            receipt.issued_at
+            if decided_at is None
+            else datetime.fromisoformat(decided_at)
+        )
+        return Commit(
+            self._store, tenant, scope_ref, object_id, operation, budget, ended_at
+        )
 
     async def commit_claim(
         self,
@@ -422,6 +431,7 @@ class StateRecordsAdapter:
         operation_id: str,
         request_digest: str,
         object_id: str,
+        decided_at: str,
         budget_ms: int,
         expected_revision: int,
         highest_fence: int,
@@ -437,6 +447,7 @@ class StateRecordsAdapter:
             request_digest,
             receipt,
             budget_ms,
+            decided_at,
         )
         return await self._commit(
             commit.run(
@@ -457,6 +468,7 @@ class StateRecordsAdapter:
         operation_id: str,
         request_digest: str,
         object_id: str,
+        decided_at: str,
         budget_ms: int,
         claim_id: str,
         fencing_token: int,
@@ -472,6 +484,7 @@ class StateRecordsAdapter:
             request_digest,
             receipt,
             budget_ms,
+            decided_at,
         )
         return await self._commit(
             commit.run(
@@ -494,6 +507,7 @@ class StateRecordsAdapter:
         operation_id: str,
         request_digest: str,
         object_id: str,
+        decided_at: str,
         budget_ms: int,
         claim_id: str,
         fencing_token: int,
@@ -509,6 +523,7 @@ class StateRecordsAdapter:
             request_digest,
             receipt,
             budget_ms,
+            decided_at,
         )
         return await self._commit(
             commit.run(
@@ -798,9 +813,9 @@ class StateRecordsAdapter:
 
 
 class ScopeDecisionsAdapter:
-    """The base decision of l9-state: tenant membership, and a caller reads only as itself.
+    """The base decision of l9-state is tenant membership, and a configured policy may tighten or extend it.
 
-    A configured policy may delegate a consumer and otherwise only tighten it.
+    Without one a caller reads only as itself. That rule is in the contracts, so the answer says who decided.
     """
 
     def __init__(self, policy: Any = None) -> None:
@@ -820,7 +835,13 @@ class ScopeDecisionsAdapter:
         action: str,
         consumer_ref: str,
     ) -> Answer:
-        return await self._decide(tenant, principal, scope_ref, action, consumer_ref)
+        said, fields = await self._decide(
+            tenant, principal, scope_ref, action, consumer_ref
+        )
+        return said, {
+            **fields,
+            **({"by_policy": self._policy is not None} if fields else {}),
+        }
 
     async def _decide(
         self,
@@ -832,8 +853,7 @@ class ScopeDecisionsAdapter:
     ) -> Answer:
         base = f"l9.state.authorization/tenant-base@1:{tenant}:{principal}"
         if self._policy is None:
-            own = consumer_ref is None or consumer_ref == principal
-            return "decided", {"allowed": own, "authorization_ref": base}
+            return "decided", {"allowed": True, "authorization_ref": base}
         try:
             # on_behalf_of and originator are not in the admitted context of a contract (R21).
             decision = await self._policy.authorize(
@@ -892,7 +912,10 @@ class ContractAdmissionAdapter:
 
 
 class IssuanceAdapter:
-    """Identifiers and the time. For a claim the time is the store's, as in l9-state: the caller has none."""
+    """Identifiers and the time: the service's, and for a claim also the store's.
+
+    The end of a claim is counted here, because a contract cannot add seconds to an instant.
+    """
 
     def __init__(self, store: Any = None) -> None:
         self._store = store
@@ -904,25 +927,26 @@ class IssuanceAdapter:
             "instant": _wire(durable_now()),
         }
 
-    async def _now(self) -> datetime:
+    async def _claim_time(self) -> datetime:
         inner = getattr(self._store, "inner", self._store)
         if isinstance(inner, InProcessStateStore):
             return inner._now()
         said = await inner._client.admin.command("hello")
-        return to_store_precision(said["localTime"])
+        return to_store_precision(
+            said["localTime"].replace(tzinfo=UTC)
+        )  # the driver says no zone
 
-    async def issue_at_store(self) -> Answer:
-        now = await self._now()
+    async def issue_for_claim(self) -> Answer:
         return "issued", self.issue()[1] | {
             "claim_id": f"claim.{uuid4().hex}",
-            "instant": _wire(now),
+            "claim_instant": _wire(await self._claim_time()),
         }
 
     async def issue_until(self, *, ttl_seconds: int) -> Answer:
-        now = await self._now()
+        now = await self._claim_time()
         return "issued", self.issue()[1] | {
             "claim_id": f"claim.{uuid4().hex}",
-            "instant": _wire(now),
+            "claim_instant": _wire(now),
             "expires_at": _wire(now + timedelta(seconds=ttl_seconds)),
         }
 
@@ -934,33 +958,43 @@ class Cursors(Protocol):
 
 
 class CursorsAdapter:
-    """The cursor codec of l9-state. It says whom a cursor was given to and where it stands, and decides nothing else."""
+    """The cursor codec of l9-state: the signature, and the short form in which a cursor says what it was given out for.
+
+    It gives back that form and the one of this request. The contracts compare them.
+    """
 
     def __init__(self, codec: CursorCodec) -> None:
         self._codec = codec
 
     def _open(
-        self,
-        purpose: Any,
-        tenant: str,
-        scope_ref: str,
-        cursor: str | None,
-        consumer_ref: str | None = None,
-    ) -> tuple[str, CursorClaims | None]:
+        self, purpose: Any, cursor: str | None, this: dict[str, str]
+    ) -> tuple[dict[str, Any], CursorClaims | None]:
+        fields: dict[str, Any] = {"genuine": False}
+        fields |= {f"this_{name}": value for name, value in this.items()}
         if cursor is None:
-            return "VALID", None
+            return fields, None
         try:
             claims = self._codec.decode(cursor, purpose=purpose)
-        except CursorError as exc:
-            return exc.code, None
-        if claims.scope_binding != self._codec.scope_binding(tenant, scope_ref):
-            return "CURSOR_SCOPE_MISMATCH", None
-        if (
-            consumer_ref is not None
-            and claims.consumer_binding != self._codec.consumer_binding(consumer_ref)
-        ):
-            return "CURSOR_CONSUMER_MISMATCH", None
-        return "VALID", claims
+        except CursorError:
+            return fields, None
+        given = {
+            "scope": claims.scope_binding,
+            "consumer": claims.consumer_binding,
+            "object": claims.object_binding,
+            "filter": claims.filter_digest,
+        }
+        fields |= {
+            f"of_{name}": given[name] for name in this if given[name] is not None
+        }
+        return {**fields, "genuine": True}, claims
+
+    def _for_consumer(
+        self, tenant: str, scope_ref: str, consumer_ref: str
+    ) -> dict[str, str]:
+        return {
+            "scope": self._codec.scope_binding(tenant, scope_ref),
+            "consumer": self._codec.consumer_binding(consumer_ref),
+        }
 
     def open_events_cursor(
         self, *, tenant: str, scope_ref: str, cursor: str, consumer_ref: str
@@ -977,24 +1011,24 @@ class CursorsAdapter:
         cursor: str | None = None,
         consumer_ref: str,
     ) -> Answer:
-        verdict, claims = self._open("events", tenant, scope_ref, cursor, consumer_ref)
-        return "opened", {
-            "verdict": verdict,
-            **({"position": claims.position} if claims else {}),
-        }
+        fields, claims = self._open(
+            "events", cursor, self._for_consumer(tenant, scope_ref, consumer_ref)
+        )
+        return "opened", fields | (
+            {} if claims is None else {"position": claims.position}
+        )
 
     def open_history_cursor(
         self, *, tenant: str, scope_ref: str, cursor: str | None = None, object_id: str
     ) -> Answer:
-        verdict, claims = self._open("history", tenant, scope_ref, cursor)
-        if claims is not None and claims.object_binding != self._codec.object_binding(
-            object_id
-        ):
-            verdict, claims = "CURSOR_INVALID", None
-        return "opened", {
-            "verdict": verdict,
-            **({"position": claims.position} if claims else {}),
+        this = {
+            "scope": self._codec.scope_binding(tenant, scope_ref),
+            "object": self._codec.object_binding(object_id),
         }
+        fields, claims = self._open("history", cursor, this)
+        return "opened", fields | (
+            {} if claims is None else {"position": claims.position}
+        )
 
     def open_list_cursor(
         self,
@@ -1006,17 +1040,15 @@ class CursorsAdapter:
         schema_refs: list[str],
         lifecycle: str,
     ) -> Answer:
-        verdict, claims = self._open("list", tenant, scope_ref, cursor, consumer_ref)
-        wanted = filter_digest(schema_refs=tuple(schema_refs), lifecycle=lifecycle)
-        if claims is not None and (
-            claims.filter_digest != wanted or claims.resume_seq is None
-        ):
-            verdict, claims = "CURSOR_INVALID", None
-        fields: dict[str, Any] = {"verdict": verdict}
-        if claims is not None:
+        this = self._for_consumer(tenant, scope_ref, consumer_ref)
+        this["filter"] = filter_digest(
+            schema_refs=tuple(schema_refs), lifecycle=lifecycle
+        )
+        fields, claims = self._open("list", cursor, this)
+        if claims is not None and claims.resume_seq is not None:
             fields["resume_seq"] = claims.resume_seq
-            if claims.last_object_id is not None:
-                fields["after_object_id"] = claims.last_object_id
+        if claims is not None and claims.last_object_id is not None:
+            fields["after_object_id"] = claims.last_object_id
         return "opened", fields
 
     def _seal(

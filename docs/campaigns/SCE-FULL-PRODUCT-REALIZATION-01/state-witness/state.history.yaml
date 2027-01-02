@@ -14,12 +14,7 @@ operation:
   request_contract_ref: urn:l9:state:StateHistoryRequest:1.0
   result_contract_ref: urn:l9:state:StateHistoryPage:1.0
   problem_contract_ref: urn:l9:state:StateProblem:1.0
-enums:
-- id: cursor_verdict
-  values:
-  - VALID
-  - CURSOR_INVALID
-  - CURSOR_SCOPE_MISMATCH
+enums: []
 inputs:
 - name: tenant
   from: context
@@ -214,8 +209,24 @@ ports:
     - outcome: opened
       class: returned
       fields:
-      - name: verdict
-        sort: cursor_verdict
+      - name: genuine
+        sort: bool
+        optional: false
+        nullable: false
+      - name: of_scope
+        sort: string
+        optional: true
+        nullable: false
+      - name: this_scope
+        sort: string
+        optional: false
+        nullable: false
+      - name: of_object
+        sort: string
+        optional: true
+        nullable: false
+      - name: this_object
+        sort: string
         optional: false
         nullable: false
       - name: position
@@ -330,22 +341,50 @@ steps:
         outcome: storage_unavailable
 - guard:
     require:
-      op: ne
+      op: or
       args:
-      - var: opened.verdict
-      - sym: CURSOR_INVALID
-        sort: cursor_verdict
+      - op: not
+        args:
+        - &id004
+          op: is_present
+          var: input.cursor
+      - var: opened.genuine
     otherwise:
       outcome: cursor_invalid
 - guard:
     require:
-      op: ne
+      op: or
       args:
-      - var: opened.verdict
-      - sym: CURSOR_SCOPE_MISMATCH
-        sort: cursor_verdict
+      - op: not
+        args:
+        - *id004
+      - op: and
+        args:
+        - op: is_present
+          var: opened.of_scope
+        - op: eq
+          args:
+          - var: opened.of_scope
+          - var: opened.this_scope
     otherwise:
       outcome: cursor_scope_mismatch
+- guard:
+    require:
+      op: or
+      args:
+      - op: not
+        args:
+        - *id004
+      - op: and
+        args:
+        - op: is_present
+          var: opened.of_object
+        - op: eq
+          args:
+          - var: opened.of_object
+          - var: opened.this_object
+    otherwise:
+      outcome: cursor_invalid
 - derive:
     name: after_revision
     sort: int

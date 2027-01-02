@@ -1,6 +1,11 @@
 """The nine further actions: the same calls to l9-state's own service and to the generated behavior.
 
 usage: PYTHONPATH=<node>/src python alike_nine.py <l9-state checkout> [mongo] [seed]
+
+The clock of the service is five hours ahead of the store's, so a time shows which of the two it came from. In memory a
+time has to be equal. On MongoDB the two sides run on real time, and the whole hours between a time and now are compared.
+Not compared: identifiers and the authorization reference, which are each side's own, and ``causation_ref``, which a
+contract cannot state.
 """
 
 import asyncio
@@ -37,6 +42,9 @@ spec.loader.exec_module(own)
 P = "urn:l9:state:port:%s:1.0"
 
 
+AHEAD = timedelta(hours=5)
+
+
 class Clock:
     def __init__(self):
         self.at = datetime(2027, 1, 1, tzinfo=UTC)
@@ -47,6 +55,7 @@ class Clock:
 
 class Side:
     def __init__(self, generated, store):
+        self.generated = generated
         k = ConfiguredContractCatalog()
         k.admit_schema("s:a", "a" * 64, lambda p: isinstance(p.get("value"), int))
         k.admit_schema("s:b", "c" * 64, lambda p: True)
@@ -100,21 +109,42 @@ class Side:
             self.claims[request["scope_ref"], request["object_id"]] = said["claim_id"]
         return said
 
-    def plain(self, v, top=True):
-        """Identifiers and the authorization reference are each side's own. Times are compared in memory, where both have one clock."""
-        if isinstance(v, dict):
-            return {
-                k: self.names.setdefault(x, f"#{len(self.names)}")
-                if k in ("receipt_id", "event_ref", "event_id", "claim_id")
-                else "@"
-                if k.endswith("_at") and MONGO
-                else "*"
-                if k == "authorization_ref"
-                else self.plain(x, False)
-                for k, x in sorted(v.items())
-                if k != "causation_ref"
-            }
-        return [self.plain(x, False) for x in v] if isinstance(v, list) else v
+    def plain(self, value):
+        """An answer without what is each side's own."""
+        if isinstance(value, list):
+            return [self.plain(x) for x in value]
+        if not isinstance(value, dict):
+            return value
+        said = {}
+        for name, x in sorted(value.items()):
+            if name in ("receipt_id", "event_ref", "event_id", "claim_id"):
+                said[name] = self.names.setdefault(x, f"#{len(self.names)}")
+            elif name == "authorization_ref":
+                said[name] = "*"
+            elif name.endswith("_at"):
+                said[name] = self.time(value, name, datetime.fromisoformat(x))
+            elif name != "causation_ref":
+                said[name] = self.plain(x)
+        return said
+
+    def time(self, value, name, moment):
+        if MONGO:
+            return round((moment - datetime.now(UTC)) / timedelta(hours=1))
+        if not self.generated and name in ("issued_at", "committed_at"):
+            # The adapter in memory of l9-state takes the store's clock here. Its operation semantics say the service's,
+            # and its MongoDB adapter takes that.
+            ended = value.get("status") in ("refused", "conflict")
+            if (
+                value.get("action") in ("state.tombstone", "state.restore")
+                or value.get("event_kind") in ("tombstoned", "restored")
+                or (
+                    value.get("action")
+                    in ("state.claim", "state.renew", "state.release")
+                    and ended
+                )
+            ):
+                moment += AHEAD
+        return moment.isoformat()
 
 
 ODD = [
@@ -202,9 +232,14 @@ async def main():
     rng = random.Random(SEED)
     clock = Clock()
     if not MONGO:
-        service_module.durable_now = bp.durable_now = clock
+        service_module.durable_now = bp.durable_now = lambda: clock.at + AHEAD
     if MONGO:
+        from l9_state.adapters import mongodb
         from l9_state.adapters.mongodb import MongoStateStore
+        from l9_state.timestamps import durable_now
+
+        for module in (service_module, mongodb, bp):
+            module.durable_now = lambda: durable_now() + AHEAD
         from pymongo import AsyncMongoClient
 
         uri = "mongodb://127.0.0.1:27117/?directConnection=true"

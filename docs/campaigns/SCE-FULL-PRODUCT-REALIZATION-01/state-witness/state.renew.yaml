@@ -216,6 +216,11 @@ ports:
       optional: false
       nullable: false
       role: value
+    - name: decided_at
+      sort: string
+      optional: false
+      nullable: false
+      role: value
     - name: claim_id
       sort: string
       optional: false
@@ -320,11 +325,15 @@ ports:
         sort: string
         optional: false
         nullable: false
+      - name: instant
+        sort: string
+        optional: false
+        nullable: false
       - name: claim_id
         sort: string
         optional: false
         nullable: false
-      - name: instant
+      - name: claim_instant
         sort: string
         optional: false
         nullable: false
@@ -480,6 +489,8 @@ effects:
       var: request_digest
     object_id:
       var: input.object_id
+    decided_at:
+      var: new.instant
     claim_id:
       var: input.claim_id
     fencing_token:
@@ -520,7 +531,7 @@ effects:
           status:
             const: renewed
           issued_at:
-            var: new.instant
+            var: new.claim_instant
           reason_codes:
             list: []
           action:

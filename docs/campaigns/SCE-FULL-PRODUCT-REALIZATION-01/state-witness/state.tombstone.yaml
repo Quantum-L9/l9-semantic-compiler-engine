@@ -426,7 +426,7 @@ ports:
     - *id014
 - port_ref: urn:l9:state:port:Issuance:1.0
   operations:
-  - operation: issue_at_store
+  - operation: issue
     class: read
     parameters: []
     outcomes:
@@ -438,10 +438,6 @@ ports:
         optional: false
         nullable: false
       - name: event_id
-        sort: string
-        optional: false
-        nullable: false
-      - name: claim_id
         sort: string
         optional: false
         nullable: false
@@ -594,7 +590,7 @@ steps:
 - read:
     name: new
     port_ref: urn:l9:state:port:Issuance:1.0
-    operation: issue_at_store
+    operation: issue
     arguments: {}
     outcome_map:
       issued: continue

@@ -14,13 +14,7 @@ operation:
   request_contract_ref: urn:l9:state:StateAckRequest:1.0
   result_contract_ref: urn:l9:state:StateAckReceipt:1.0
   problem_contract_ref: urn:l9:state:StateProblem:1.0
-enums:
-- id: cursor_verdict
-  values:
-  - VALID
-  - CURSOR_INVALID
-  - CURSOR_SCOPE_MISMATCH
-  - CURSOR_CONSUMER_MISMATCH
+enums: []
 inputs:
 - name: tenant
   from: context
@@ -126,6 +120,10 @@ ports:
         nullable: false
       - name: authorization_ref
         sort: string
+        optional: false
+        nullable: false
+      - name: by_policy
+        sort: bool
         optional: false
         nullable: false
     - &id001
@@ -293,7 +291,7 @@ ports:
       fields: []
 - port_ref: urn:l9:state:port:Issuance:1.0
   operations:
-  - operation: issue_at_store
+  - operation: issue
     class: read
     parameters: []
     outcomes:
@@ -305,10 +303,6 @@ ports:
         optional: false
         nullable: false
       - name: event_id
-        sort: string
-        optional: false
-        nullable: false
-      - name: claim_id
         sort: string
         optional: false
         nullable: false
@@ -348,8 +342,24 @@ ports:
     - outcome: opened
       class: returned
       fields:
-      - name: verdict
-        sort: cursor_verdict
+      - name: genuine
+        sort: bool
+        optional: false
+        nullable: false
+      - name: of_scope
+        sort: string
+        optional: true
+        nullable: false
+      - name: this_scope
+        sort: string
+        optional: false
+        nullable: false
+      - name: of_consumer
+        sort: string
+        optional: true
+        nullable: false
+      - name: this_consumer
+        sort: string
         optional: false
         nullable: false
       - name: position
@@ -399,6 +409,17 @@ steps:
 - guard:
     require:
       var: scope.allowed
+    otherwise:
+      outcome: scope_forbidden
+- guard:
+    require:
+      op: or
+      args:
+      - var: scope.by_policy
+      - op: eq
+        args:
+        - var: input.consumer_ref
+        - var: input.principal
     otherwise:
       outcome: scope_forbidden
 - derive:
@@ -488,29 +509,31 @@ steps:
         outcome: not_read
 - guard:
     require:
-      op: ne
-      args:
-      - var: opened.verdict
-      - sym: CURSOR_INVALID
-        sort: cursor_verdict
+      var: opened.genuine
     otherwise:
       outcome: cursor_invalid
 - guard:
     require:
-      op: ne
+      op: and
       args:
-      - var: opened.verdict
-      - sym: CURSOR_SCOPE_MISMATCH
-        sort: cursor_verdict
+      - op: is_present
+        var: opened.of_scope
+      - op: eq
+        args:
+        - var: opened.of_scope
+        - var: opened.this_scope
     otherwise:
       outcome: cursor_scope_mismatch
 - guard:
     require:
-      op: ne
+      op: and
       args:
-      - var: opened.verdict
-      - sym: CURSOR_CONSUMER_MISMATCH
-        sort: cursor_verdict
+      - op: is_present
+        var: opened.of_consumer
+      - op: eq
+        args:
+        - var: opened.of_consumer
+        - var: opened.this_consumer
     otherwise:
       outcome: cursor_consumer_mismatch
 - read:
@@ -547,7 +570,7 @@ steps:
 - read:
     name: new
     port_ref: urn:l9:state:port:Issuance:1.0
-    operation: issue_at_store
+    operation: issue
     arguments: {}
     outcome_map:
       issued: continue

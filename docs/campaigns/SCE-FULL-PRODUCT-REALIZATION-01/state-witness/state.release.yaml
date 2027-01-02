@@ -209,6 +209,11 @@ ports:
       optional: false
       nullable: false
       role: value
+    - name: decided_at
+      sort: string
+      optional: false
+      nullable: false
+      role: value
     - name: claim_id
       sort: string
       optional: false
@@ -293,7 +298,7 @@ ports:
       fields: []
 - port_ref: urn:l9:state:port:Issuance:1.0
   operations:
-  - operation: issue_at_store
+  - operation: issue_for_claim
     class: read
     parameters: []
     outcomes:
@@ -308,11 +313,15 @@ ports:
         sort: string
         optional: false
         nullable: false
+      - name: instant
+        sort: string
+        optional: false
+        nullable: false
       - name: claim_id
         sort: string
         optional: false
         nullable: false
-      - name: instant
+      - name: claim_instant
         sort: string
         optional: false
         nullable: false
@@ -434,7 +443,7 @@ steps:
 - read:
     name: new
     port_ref: urn:l9:state:port:Issuance:1.0
-    operation: issue_at_store
+    operation: issue_for_claim
     arguments: {}
     outcome_map:
       issued: continue
@@ -460,6 +469,8 @@ effects:
       var: request_digest
     object_id:
       var: input.object_id
+    decided_at:
+      var: new.instant
     claim_id:
       var: input.claim_id
     fencing_token:
@@ -478,7 +489,7 @@ effects:
       active:
         const: false
       released_at: &id007
-        var: new.instant
+        var: new.claim_instant
   - record: receipt
     fields:
       body: &id008
@@ -500,7 +511,7 @@ effects:
           status:
             const: released
           issued_at:
-            var: new.instant
+            var: new.claim_instant
           reason_codes:
             list: []
           action:
