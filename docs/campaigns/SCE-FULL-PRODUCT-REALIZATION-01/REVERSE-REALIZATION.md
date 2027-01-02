@@ -39,8 +39,8 @@ Each was reproduced in the source and by a build before anything was changed.
 
 ## Transfer to Advertising-Bot
 
-Its source is unchanged in every run: `compile.sh` of the product, with the compiler before and after. One command repeats all of it
-([AB-TRANSFER-PROOF](lanes/AB-TRANSFER-PROOF.md)). It measured the same numbers on 2027-01-02 with `v0.27.0` and `1f5bac57`.
+Its source is unchanged in every run: `compile.sh` of the product, with the compiler before and after. One command repeats the table
+([AB-TRANSFER-PROOF](lanes/AB-TRANSFER-PROOF.md)). It measured the same numbers on 2027-01-02 with `v0.27.0` and `afc96b19`.
 
 | Run | Store of 0.27.0 | Store of ADR-0048 |
 | --- | --- | --- |
@@ -69,9 +69,14 @@ Its generated sign-in was also asked by the probe of l9-conformance (l9-conforma
 copy that compares no audience is `failed`. The product has no `uv.lock`, so one was made for the run, in scratch.
 
 What moved from a person to the compiler: after a lost answer the service said `unknown`, and somebody had to ask the same again. That is one
-obligation at 17 commits of its service. Now the answer is the true one, as long as the server can be asked within the time of the call. The primitive came from l9-state (G6), and nothing in it names a product. Three other primitives
-of ADR-0048 are there for the product to declare. They are not used in its source, so they are not counted as a transfer. #304, #306, #307 and #308 change nothing for it: it is no
-node, its provider is PostgreSQL, and its contracts stand in the group that was always read.
+obligation at 17 commits of its service. Now the answer is the true one, as long as the server can be asked within the time of the call. The
+primitive came from l9-state (G6), and nothing in it names a product. Three other primitives of ADR-0048 are there for the product to declare.
+They are not used in its source, so they are not counted as a transfer. #304, #306, #307 and #308 change nothing for it: it is no node, its
+provider is PostgreSQL, and its contracts stand in the group that was always read.
+
+#314 does concern it. Its ledger declares `identity_within` for two commits. With 0.27.0 a later change of that opens the stored data, and an
+identity that was used is no longer known. The store of today refuses to start. In the run nothing took effect twice, because the commit also
+compares a revision. A database that 0.27.0 created makes the store of today log a warning until its owner adds the lines the warning names.
 
 A ninth gap was found by compiling l9-state: `port-realize` looked for behavior contracts only in a source group called `domain`, and l9-state
 calls it `state_domain`. Repaired, #308 (ADR-0036, amendment of 2027-01-02).

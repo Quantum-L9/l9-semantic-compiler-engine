@@ -5,8 +5,9 @@ Started by ``transfer.py`` with the interpreter of the run. It loads the product
 of the two stored ports is answered by the product's port in memory and by the generated store.
 
   store_witness.py run <product> <side> <postgres bin> <fault> <judge> <result.json>
-  store_witness.py fill <product> <side> <postgres bin> <socket folder> <kept.json>
+  store_witness.py fill <product> <side> <postgres bin> <socket folder> <kept.json> <witness>
   store_witness.py reopen <product> <side> <postgres bin> <socket folder> <kept.json>
+  store_witness.py changed <product> <side> <postgres bin> <socket folder> <kept.json>
 
 fault  none | lost     every third COMMIT of a write takes effect and its connection dies
        unsent          every third dies before its COMMIT is sent
@@ -277,8 +278,10 @@ def replay(harness: Any, folder: str, kept: Any) -> list[Any]:
     return json.loads(json.dumps(asyncio.run(ask())))
 
 
-def fill(product: str, side: str, binaries: str, folder: str, out: str) -> None:
-    """One whole flow of the product into an empty database, and what this store says to a repeat."""
+def fill(
+    product: str, side: str, binaries: str, folder: str, out: str, witness: str
+) -> None:
+    """What a witness of the product writes into an empty database, and what this store says to a repeat."""
     harness = product_harness(product, side)
     server, calls = opened(harness, folder, binaries), []
     numbers: Any = multiprocessing.Queue()
@@ -288,6 +291,8 @@ def fill(product: str, side: str, binaries: str, folder: str, out: str) -> None:
     answer = harness.Side.answer
 
     def noted(self: Any, world: Any, port: str, operation: str, given: Any) -> Any:
+        if world is not self.world:
+            calls.clear()  # the tables are emptied for a new world
         told = answer(self, world, port, operation, given)
         calls.append(
             json.loads(
@@ -306,7 +311,7 @@ def fill(product: str, side: str, binaries: str, folder: str, out: str) -> None:
         return told
 
     harness.Side.answer = noted
-    _, error, _, _ = harness.run_one(FLOW)
+    _, error, _, _ = harness.run_one(witness)
     assert error is None, error
     sessions = one_side.world.sessions
     one_side.loop.run_until_complete(one_side.database.shutdown())
@@ -347,5 +352,27 @@ def reopen(product: str, side: str, binaries: str, folder: str, kept_at: str) ->
     )
 
 
+def changed(product: str, side: str, binaries: str, folder: str, kept_at: str) -> None:
+    """A store whose declaration counts two identities within less, on the data of the one before."""
+    harness = product_harness(product, side)
+    from advertising_bot_service.record_store_runtime import StoreNotReady
+
+    server = opened(harness, folder, binaries)
+    kept = json.loads(Path(kept_at).read_text(encoding="utf-8"))
+    kept["calls"] = [c for c in kept["calls"] if c["operation"] == "commit_signal"]
+    result: dict[str, Any] = {"commits sent again": len(kept["calls"])}
+    try:
+        answers = replay(harness, folder, kept)
+    except StoreNotReady:
+        result |= {"opens the data": False}
+    else:
+        result |= {"opens the data": True, "answers": sorted({a[0] for a in answers})}
+    result["took effect a second time"] = dump(server) != kept["rows"]
+    Path(kept_at).with_suffix(".result.json").write_text(
+        json.dumps(result, indent=1) + "\n", encoding="utf-8"
+    )
+
+
 if __name__ == "__main__":
-    {"run": run, "fill": fill, "reopen": reopen}[sys.argv[1]](*sys.argv[2:])
+    modes = {"run": run, "fill": fill, "reopen": reopen, "changed": changed}
+    modes[sys.argv[1]](*sys.argv[2:])

@@ -68,6 +68,22 @@ FAULTS = {
     ("unsent", "compare"): (3, 3, 3),
 }
 
+FLOW = "flow.from_settings_to_the_end_of_the_watch"
+SIGNAL = "signal.kept_once_and_delivered_once"
+CHANGED = {
+    "old": {
+        "commits sent again": 1,
+        "opens the data": True,
+        "answers": ["moved"],  # before the change it was answered as a repeat
+        "took effect a second time": False,
+    },
+    "new": {
+        "commits sent again": 1,
+        "opens the data": False,
+        "took effect a second time": False,
+    },
+}
+
 
 class Wrong(Exception):
     pass
@@ -315,36 +331,84 @@ class Run:
         )
         self.say(f"{fault}, {judge}", found)
 
+    def on_one_database(
+        self, name: str, steps: list[tuple[str, Path]], witness: str
+    ) -> tuple[dict[str, Any], str]:
+        """Let one store after another work on a database. What the last one found, and what it logged."""
+        kept = self.out / f"kept-{name}.json"
+        with cluster(self.given.postgres, self.out / f"run-{name}") as home:
+            for mode, side in steps:
+                log = self.out / f"{mode}-{name}.log"
+                more = [witness] if mode == "fill" else []
+                ran(
+                    self.python,
+                    "-B",
+                    HERE / "store_witness.py",
+                    mode,
+                    self.product,
+                    side,
+                    self.given.postgres,
+                    home,
+                    kept,
+                    *more,
+                    log=log,
+                )
+        found = json.loads(kept.with_suffix(".result.json").read_text())
+        return found, log.read_text(encoding="utf-8")
+
     def carried_over(self) -> None:
         """The database one store filled, opened by the other."""
-        for first, second in (("old", "new"), ("old", "old")):
-            with cluster(
-                self.given.postgres, self.out / f"run-{first}-{second}"
-            ) as home:
-                kept = self.out / f"kept-{first}-{second}.json"
-                for mode, side in (("fill", first), ("reopen", second)):
-                    ran(
-                        self.python,
-                        "-B",
-                        HERE / "store_witness.py",
-                        mode,
-                        self.product,
-                        self.out / f"side-{side}",
-                        self.given.postgres,
-                        home,
-                        kept,
-                        log=self.out / f"{mode}-{first}-{second}.log",
-                    )
-                found = json.loads(kept.with_suffix(".result.json").read_text())
+        for first, second in (("old", "new"), ("old", "old"), ("new", "new")):
+            steps = [
+                ("fill", self.out / f"side-{first}"),
+                ("reopen", self.out / f"side-{second}"),
+            ]
+            found, log = self.on_one_database(f"{first}-{second}", steps, FLOW)
             need(
                 not found["differing_from_the_old_store"]
                 and not found["rows_changed"]
-                and found["took_effect_then_and_answered_as_a_repeat_now"] > 0,
+                and found["took_effect_then_and_answered_as_a_repeat_now"]
+                == found["commits"]
+                > 0,
                 f"a database of {first} opened by {second}: {found}",
             )
+            warned = "does not say what the identity of" in log
+            need(
+                warned == (first != second),
+                f"{first}, {second}: warned is {warned}",
+            )
+            found["the store warns that the database says too little"] = warned
             self.say(
                 f"a database of the {first} store, opened by the {second} one", found
             )
+
+    def changed_declaration(self) -> None:
+        """What happens when the product later changes what an identity counts within, under its data."""
+        answers = {}
+        for side in SIDES:
+            source = self.out / f"changed-{side}.src"
+            shutil.copytree(self.out / f"build-{side}/service.src", source)
+            path = source / "stores/ledger.yaml"
+            text = path.read_text(encoding="utf-8")
+            # Two commits name two parameters there. The first of them is taken out.
+            less, places = re.subn(r"(identity_within: \[)\w+, (\w+\])", r"\1\2", text)
+            need(places == 2, "the declaration says it otherwise")
+            path.write_text(less, encoding="utf-8")
+            ran(
+                self.out / f"venv-{side}/bin/python",
+                "-m",
+                "l9_semantic_compiler",
+                "port-realize",
+                "--source-root",
+                source,
+            )
+            folder = self.out / f"changed-{side}"
+            shutil.copytree(self.out / f"side-{side}", folder)
+            shutil.copytree(source / "src", folder, dirs_exist_ok=True)
+            steps = [("fill", self.out / f"side-{side}"), ("changed", folder)]
+            answers[side], _ = self.on_one_database(f"changed-{side}", steps, SIGNAL)
+        need(answers == CHANGED, f"a changed declaration: {answers}")
+        self.say("what an identity counts within is changed under the data", answers)
 
     def edited_adapter(self) -> None:
         """An adapter that is not what its declaration gives is refused (#304 brought this to nodes)."""
@@ -395,6 +459,7 @@ class Run:
         for fault, judge in FAULTS:
             self.fault(fault, judge)
         self.carried_over()
+        self.changed_declaration()
         self.edited_adapter()
         self.unchanged()
         self.say("minutes", round((time.time() - begun) / 60, 1))
