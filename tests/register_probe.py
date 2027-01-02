@@ -600,8 +600,12 @@ async def what_cannot_be_returned_is_not_written(c: Client) -> None:
 
 
 @check
-async def a_lost_answer_is_unknown_and_the_repeat_decides(c: Client) -> None:
-    """The connection dies while COMMIT is on its way: once before and once after it took effect."""
+async def a_lost_answer_is_asked_for_and_the_repeat_agrees(c: Client) -> None:
+    """The connection dies while COMMIT is on its way: once before and once after it took effect.
+
+    The server says what became of it. This store names no answer for a commit that was broken off, so the one
+    that had no effect stays undecided, and the repeat decides.
+    """
     store = _store(c)
     commit = store._commit
 
@@ -629,7 +633,7 @@ async def a_lost_answer_is_unknown_and_the_repeat_decides(c: Client) -> None:
         finally:
             psycopg.AsyncTransaction.__aexit__ = real  # type: ignore[method-assign]
             WRITING.clear()
-        assert said == "undecided", (when, said)
+        assert said == {"before": "undecided", "after": "kept"}[when], (when, said)
         assert await c.keep(f"lost-{when}", "2", request_id=f"lost-{when}") == "kept"
         assert (await c.look(f"lost-{when}"))["text"] == {"before": "2", "after": "1"}[
             when
