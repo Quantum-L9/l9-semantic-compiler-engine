@@ -179,7 +179,7 @@ PROVIDERS = {
         "record_store_runtime",
         ["psycopg[binary,pool]>=3.2", "psycopg-pool>=3.2"],
     ),
-    "mongodb": ("document_store_runtime", ["pymongo>=4.13"]),
+    "mongodb": ("document_store_runtime", ["pymongo>=4.18.3"]),
 }
 
 

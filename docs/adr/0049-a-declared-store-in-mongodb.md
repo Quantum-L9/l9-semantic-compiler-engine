@@ -20,6 +20,7 @@ provider it goes back to the Foundation, as ADR-0036 said it would: request
 2. **The commit protocol is one module**, `record_store_core.py`, with the same bytes for both. Beside it stands the module of the database:
    `record_store_runtime.py` for PostgreSQL, `document_store_runtime.py` for MongoDB. The generated store holds statements its module
    understands, and nothing else of a database.
+   Its driver is `pymongo>=4.18.3` (2027-01-02, before `>=4.13`), the first version without a known defect of high severity. Older lines have no repair.
 3. **It uses only what the binding states.**
 
    | What the store needs | `l9.binding/provider/mongodb@1` |

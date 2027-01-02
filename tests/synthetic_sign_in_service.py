@@ -102,7 +102,7 @@ def _repository(r: dict[str, Any]) -> None:
     }
     r["packaging"]["runtime_dependencies"] += [
         "psycopg[binary,pool]>=3.2",
-        "PyJWT>=2.12",
+        "PyJWT>=2.14",
         "cryptography>=50.0",
     ]
     (_, pricing, _) = r["node_runtime"]["objects"]

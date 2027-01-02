@@ -64,7 +64,8 @@ version into the service's dependency, and compile in that order.
 
 ## The four Dependabot alerts of this repository (2027-01-02)
 
-All four are CVE-2026-106435 (high): pymongo up to 4.18.2 can read outside its buffer when it decodes a malformed document. Each names the `pyproject.toml` of one specimen,
+All four are CVE-2026-106435 (high): pymongo up to 4.18.2 can read outside its buffer when a program hands it a malformed
+document in a memory map or an array. What the driver reads from its own connection is not concerned. Each names the `pyproject.toml` of one specimen,
 `tests/specimens/l9-state-202a630`, `-281712e`, `-354a177` and `-711da68`. These are copies of old revisions of l9-state. `SPECIMEN.yaml` binds every file by its
 digest, so a newer version written there would break what they prove. They stay as they are, and `.github/dependabot.yml` keeps updates away from them. No test and no tool installs from
 these four files. **One test installs that version all the same:** `tests/test_born_node_phases.py` generates a node from the `repository-spec.yaml` of `-354a177`, which names the same version,

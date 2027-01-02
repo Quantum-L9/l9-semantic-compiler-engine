@@ -75,5 +75,4 @@ The 184 tests of that file are the same ones with the same assertions, 116 in it
 
 ## Parked
 
-- A generated MongoDB store asks for `pymongo>=4.13` (`passes/document_store.py`). That admits versions with CVE-2026-106435, which is repaired in 4.18.3. Found while the alerts were
-  looked at ([CLOSURE.md](../CLOSURE.md)), and not changed here: it changes what a consumer has to install.
+Nothing. That a generated MongoDB store admitted a driver with a known defect was found here, and is repaired in a pull request of its own.
