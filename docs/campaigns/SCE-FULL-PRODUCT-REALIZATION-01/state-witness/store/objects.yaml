@@ -1,0 +1,178 @@
+# The smallest declared store that keeps the ten rules together. What its operations are asked is in contracts.py.
+# One row holds an object and the one payload that is retained for it. Its claim and the journal have rows of their own.
+schema: l9.record-store/v1
+port_ref: example.port/object-store
+implementation_ref: src/example_objects/object_store.py::ObjectStore
+provider_binding_ref: l9.binding/provider/postgresql@1
+database_schema: example_objects
+scope: tenant
+records:
+  object:
+    key: [space, object_id]
+    counter: revision
+    absent: {revision: -1} # so the first revision is 0
+    columns:
+      retained: {sort: int, optional: true} # the revision whose payload a tombstone keeps
+  claim:
+    key: [space, object_id]
+    columns:
+      claim_id: {sort: string, optional: true}
+      holder: {sort: string, optional: true}
+      fence: {sort: int} # the highest one that was ever given out
+      active: {sort: bool}
+      expires_at: {sort: int, optional: true}
+  journal:
+    key: [space]
+    counter: seq
+    absent: {seq: 0}
+  event:
+    key: [space, seq]
+    unique: [[space, object_id, revision]]
+    columns:
+      seq: {sort: int}
+      object_id: {sort: string}
+      revision: {sort: int}
+operations:
+  look:
+    rows:
+      object: {optional: true}
+      claim: {optional: true}
+    found: looked_up
+    fields:
+      revision: {record: [object, revision], when: {exists: object}}
+      lifecycle: {record: [object, lifecycle]}
+      payload: {record: [object, payload]}
+      holder: {record: [claim, holder]}
+      fence: {record: [claim, fence]}
+  read_event:
+    rows:
+      event: {optional: true}
+    found: looked_up
+    fields:
+      object_id: {record: [event, object_id]}
+      revision: {record: [event, revision]}
+      kind: {record: [event, kind]}
+  create:
+    rows:
+      object: {optional: true}
+      journal: {optional: true}
+    conditions:
+      known_before: {exists: object}
+    set:
+      claim: {fence: {const: 0}, active: {const: false}}
+      journal: {}
+      event: &event
+        seq: {op: add, args: [{record: [journal, seq]}, {const: 1}]}
+        object_id: {parameter: object_id}
+        revision: {op: add, args: [{record: [object, revision]}, {const: 1}]}
+    not_committed: aborted
+    interrupted: aborted
+    refused:
+    - {condition: known_before, outcome: id_used}
+  change:
+    rows: &rows
+      object: {}
+      claim: {}
+      journal: {optional: true}
+    conditions: &claimed # a claim that has ended is none, and then the caller must name none
+      claim_id:
+        record: [claim, claim_id]
+        when: &live
+          op: and
+          args:
+          - {record: [claim, active]}
+          - {op: lt, args: [{clock: now}, {record: [claim, expires_at]}]}
+      fence: {record: [claim, fence], when: *live}
+    set: {journal: {}, event: *event}
+    not_committed: aborted
+    interrupted: aborted
+    refused: &refused
+    - {row: object, outcome: not_found}
+    - {row: claim, outcome: not_found}
+    - {condition: lifecycle, outcome: wrong_lifecycle}
+    - {condition: expected_revision, outcome: revision_moved}
+    - {condition: claim_id, outcome: claim_refused}
+    - {condition: fence, outcome: claim_refused}
+  tombstone:
+    rows: *rows
+    conditions: *claimed
+    set:
+      object: {retained: {record: [object, revision]}}
+      journal: {}
+      event: *event
+    not_committed: aborted
+    interrupted: aborted
+    refused: *refused
+  restore:
+    rows: *rows
+    conditions: *claimed
+    set: {journal: {}, event: *event}
+    not_committed: aborted
+    interrupted: aborted
+    refused:
+    - {row: object, outcome: not_found}
+    - {row: claim, outcome: not_found}
+    - {condition: lifecycle, outcome: wrong_lifecycle}
+    - {condition: expected_revision, outcome: revision_moved}
+    - {condition: claim_id, outcome: claim_refused}
+    - {condition: fence, outcome: claim_refused}
+    - {condition: source_revision, outcome: source_unavailable}
+  erase:
+    rows: *rows
+    conditions:
+      <<: *claimed
+      erased: &erased {op: in, args: [{record: [object, lifecycle]}], values: [erased]}
+    set:
+      claim: {active: {const: false}}
+      journal: {}
+      event: *event
+    not_committed: aborted
+    interrupted: aborted
+    refused:
+    - {row: object, outcome: not_found}
+    - {row: claim, outcome: not_found}
+    - {condition: erased, outcome: wrong_lifecycle}
+    - {condition: expected_revision, outcome: revision_moved}
+    - {condition: claim_id, outcome: claim_refused}
+    - {condition: fence, outcome: claim_refused}
+    - {condition: policy, outcome: policy_differs}
+  claim:
+    rows: &claim_rows
+      object: {}
+      claim: {}
+    conditions:
+      erased: *erased
+      claimed: *live
+    set:
+      claim:
+        fence: {op: add, args: [{record: [claim, fence]}, {const: 1}]}
+        active: {const: true}
+        expires_at: &until {op: add, args: [{clock: now}, {parameter: ttl_seconds}]}
+    not_committed: aborted
+    interrupted: aborted
+    refused:
+    - {row: object, outcome: not_found}
+    - {row: claim, outcome: not_found}
+    - {condition: erased, outcome: wrong_lifecycle}
+    - {condition: claimed, outcome: claim_refused}
+    - {condition: highest_fence, outcome: claim_refused}
+  renew:
+    rows: *claim_rows
+    conditions: *claimed
+    set:
+      claim: {expires_at: *until}
+    not_committed: aborted
+    interrupted: aborted
+    refused: &no_claim
+    - {row: object, outcome: not_found}
+    - {row: claim, outcome: not_found}
+    - {condition: claim_id, outcome: claim_refused}
+    - {condition: fence, outcome: claim_refused}
+  release:
+    rows: *claim_rows
+    conditions: *claimed
+    set:
+      claim: {active: {const: false}}
+    not_committed: aborted
+    interrupted: aborted
+    refused: *no_claim
