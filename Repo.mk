@@ -364,7 +364,6 @@ repo-test-fast: ## Run the bounded pull-request test selection
 		tests/test_phase_f2_declaration_claims.py \
 		tests/test_port_obligation_ir_conformance.py \
 		tests/test_port_realization.py \
-		tests/test_slot_store.py \
 		tests/test_port_substitution.py \
 		tests/test_post_build_conformance_gates.py \
 		tests/test_product_authored_source.py \
@@ -412,6 +411,7 @@ repo-test-fast: ## Run the bounded pull-request test selection
 		tests/test_service_requirement_entries.py \
 		tests/test_service_requirements.py \
 		tests/test_shared_yaml.py \
+		tests/test_slot_store.py \
 		tests/test_stage13_declaration_shape.py \
 		tests/test_structural_requirements.py \
 		tests/test_suite_baseline.py \
