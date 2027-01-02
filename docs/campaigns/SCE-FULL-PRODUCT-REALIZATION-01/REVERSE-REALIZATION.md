@@ -191,7 +191,7 @@ stated, and the witness above is the proof.
 | STATE-BUDGET-002 | Blocked, the Foundation | R42 |
 | Who acted for whom, and the packet as the cause | Blocked, the Foundation | R21 (G7) |
 | `ScopeAuthorization` without an adapter | Declaration missing | Its owner, point 5 above |
-| A change of the database schema under stored data | Unsupported lowering | [MANUAL-IMPLEMENTATION.md](MANUAL-IMPLEMENTATION.md). Nothing in this snapshot asks for it |
+| A change of the database schema under stored data | Generated where it only adds: `store-upgrade` ([ADR-0052](../../adr/0052-a-store-that-holds-data-gets-what-its-declaration-adds.md)). The rest is refused by name | [lanes/STORE-UPGRADE.md](lanes/STORE-UPGRADE.md). Nothing in this snapshot asks for it |
 | STATE-DOMAIN-001, STATE-PROVIDER-001, STATE-BIRTH-001, STATE-EVENT-OPT-001, STATE-RETRY-002 | Excluded, the product's own | They say what l9-state does not do, or advise a caller |
 
 Of its 31 invariants: 1 is generated, 15 wait for a declaration, 9 are kept by bound source, 1 is blocked, and 5 are excluded.

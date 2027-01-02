@@ -24,7 +24,14 @@ import copy
 import hashlib
 import json
 import re
-from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
+from collections.abc import (
+    Callable,
+    Collection,
+    Iterable,
+    Iterator,
+    Mapping,
+    Sequence,
+)
 from dataclasses import dataclass, field
 from importlib import resources
 from pathlib import Path, PurePosixPath
@@ -260,6 +267,16 @@ class _Written:
     every: set[tuple[str, str]] = field(default_factory=set)
 
 
+@dataclass(frozen=True)
+class _Counter:
+    """The number that the rows of another record are numbered by."""
+
+    record: str
+    column: str
+    # Each column of its key, and the column of those rows that says the same.
+    place: tuple[tuple[str, str], ...]
+
+
 def _one_more(code: Any, alias: str, column: str) -> int | None:
     """By how much *code* is more than what the row has, when it is that row's own number and a constant."""
     if not (isinstance(code, tuple) and len(code) == 3 and code[0] == "add"):
@@ -313,6 +330,8 @@ class _Lowering:
         self.page_indexes: list[_PageIndex] = []
         # The pages whose last place a reader keeps and comes back with, and what each commit writes.
         self.followed: list[tuple[str, str, str]] = []
+        # Record and number that is followed -> the counter it comes from.
+        self.counted: dict[tuple[str, str], _Counter] = {}
         self.row_keys: dict[str, dict[str, Any]] = {}
         self.many_columns: set[tuple[str, str]] = set()
         self.written_by: dict[str, _Written] = {}
@@ -756,6 +775,10 @@ class _Lowering:
             )
 
         return read(wanted), read([*wanted, behind])
+
+    def kind(self, record: _Record, column: str) -> str:
+        """The type of a column in the database."""
+        return _TYPES.get(str(record.sort(column)), "text")
 
     def _raise_counter(self, record: _Record, first: int) -> Any:
         """Raises the one counter of its scope, which begins at *first*."""
@@ -1531,6 +1554,15 @@ class _Lowering:
                     f"{where}: {name}.{column} comes from more than one counter"
                 )
             ((counted, number),) = counters
+            (places,) = counters.values()
+            self.counted[name, column] = _Counter(
+                counted,
+                number,
+                tuple(
+                    (key, min(set.intersection(*(place[key] for place in places))))
+                    for key in places[0]
+                ),
+            )
             for operation, written in self.written_by.items():
                 given = written.values.get(counted, {})
                 grows = (
@@ -2047,7 +2079,20 @@ class _Lowering:
     # -- the schema ------------------------------------------------------------
 
     def schema(self) -> str:
-        """The tables, each under row security, as one PostgreSQL script."""
+        """What the database is made with, as one script. Its digest is what a store asks for before it starts."""
+        return "\n".join(self.statements()) + "\n"
+
+    def read_by_all(self) -> set[Any]:
+        """The records of which every scope may read the rows of the shared one."""
+        return {
+            spec.get("of", alias)
+            for op in (self.document.get("operations") or {}).values()
+            for alias, spec in ((op or {}).get("rows") or {}).items()
+            if spec and spec.get("shared")
+        }
+
+    def statements(self) -> list[str]:
+        """The tables, each under row security."""
         space = self.document["database_schema"]
         out = [f'CREATE SCHEMA "{space}";']
         if self.receipts_say_more:
@@ -2066,18 +2111,14 @@ class _Lowering:
                 False,
             ),
         }
-        read_by_all = {
-            spec.get("of", alias)
-            for op in (self.document.get("operations") or {}).values()
-            for alias, spec in ((op or {}).get("rows") or {}).items()
-            if spec and spec.get("shared")
-        }
+        read_by_all = self.read_by_all()
         for record in self.records.values():
             lines = ["scope text NOT NULL"]
             for column in record.stored:
-                kind = _TYPES.get(str(record.sort(column)), "text")
                 free = column in record.columns and record.columns[column].optional
-                lines.append(f'"{column}" {kind}{"" if free else " NOT NULL"}')
+                lines.append(
+                    f'"{column}" {self.kind(record, column)}{"" if free else " NOT NULL"}'
+                )
             key = [
                 *([] if record.exclusive else ["scope"]),
                 *(f'"{k}"' for k in record.key),
@@ -2113,7 +2154,7 @@ class _Lowering:
                 f"{f' WHERE {only}' if only else ''};"
             )
         out.append(f'CREATE TABLE "{space}".l9_store (digest text PRIMARY KEY);')
-        return "\n".join(out) + "\n"
+        return out
 
 
 # ── the generated module ─────────────────────────────────────────────────────
@@ -2303,11 +2344,26 @@ def _providers() -> dict[str, Provider]:
     }
 
 
-def _record_store(
-    document: Mapping[str, Any],
-    operations: Mapping[str, Mapping[str, Any]],
-    header: str,
-) -> tuple[dict[str, bytes], dict[str, Any]]:
+@dataclass(frozen=True)
+class LoweredStore:
+    """A record-store document with everything that is decided before a line of the module is written."""
+
+    document: Mapping[str, Any]
+    provider: Provider
+    lowering: _Lowering
+    plans: Mapping[str, dict[str, Any]]
+    # Operation -> the functions of the product it asks.
+    owned: Mapping[str, list[str]]
+    functions: Mapping[str, tuple[PurePosixPath, str]]
+    path: PurePosixPath
+    symbol: str
+    schema: str
+    digest: str
+
+
+def lower_store(
+    document: Mapping[str, Any], operations: Mapping[str, Mapping[str, Any]]
+) -> LoweredStore:
     _keys(
         document,
         "document",
@@ -2392,7 +2448,34 @@ def _record_store(
         raise _Problem(f"functions: {idle} are never used")
     schema = lowering.schema()
     digest = "sha256:" + hashlib.sha256(schema.encode()).hexdigest()
-    schema += lowering.ready(digest)
+    return LoweredStore(
+        document=document,
+        provider=provider,
+        lowering=lowering,
+        plans=plans,
+        owned=owned,
+        functions=functions,
+        path=path,
+        symbol=symbol,
+        schema=schema + lowering.ready(digest),
+        digest=digest,
+    )
+
+
+def _record_store(
+    document: Mapping[str, Any],
+    operations: Mapping[str, Mapping[str, Any]],
+    header: str,
+) -> tuple[dict[str, bytes], dict[str, Any]]:
+    store = lower_store(document, operations)
+    provider, lowering, plans = store.provider, store.lowering, store.plans
+    owned, functions, path, symbol = (
+        store.owned,
+        store.functions,
+        store.path,
+        store.symbol,
+    )
+    schema, digest, shared = store.schema, store.digest, document.get("shared_scope")
     optional = any(p["optional"] for o in operations.values() for p in o["parameters"])
     runtime = [n for n in ("_ABSENT", "Answer", "Store") if optional or n != "_ABSENT"]
     tree = ast.Module(
@@ -2499,7 +2582,7 @@ def _record_store(
         str(path.parent / f"{provider.runtime}.py"): _runtime(provider.runtime),
     }
     requires = list(provider.requires)
-    if any((mapped[n] or {}).get("credential") for n in operations):
+    if any(p.get("credential") for p in plans.values()):
         requires += _TOKEN_REQUIRES
         files[str(path.parent / f"{TOKEN_RUNTIME}.py")] = _runtime(TOKEN_RUNTIME)
     return files, {
@@ -2752,13 +2835,27 @@ def _misshapen(path: Sequence[str], shape: str) -> InvalidSpec:
     )
 
 
-def compile_port_realizations(
+@dataclass(frozen=True)
+class DeclaredDocument:
+    """One document of the RepositorySpec's ``port_realizations``, and how the behaviors call its port."""
+
+    name: str
+    digest: str
+    document: Mapping[str, Any]
+    operations: dict[str, dict[str, Any]]
+
+    @property
+    def port_ref(self) -> str:
+        return str(self.document["port_ref"])
+
+
+def declared_documents(
     topology: Mapping[str, Any], repository: Mapping[str, Any], repo_root: Path
-) -> list[Realization]:
-    """Every adapter the RepositorySpec's ``port_realizations`` declares, generated in memory."""
+) -> Iterator[DeclaredDocument]:
+    """Each declared document, read and bound to the port that the topology gives its implementation."""
     declared = repository.get(REALIZATIONS)
     if declared is None:
-        return []
+        return
     if (
         not isinstance(declared, Mapping)
         or set(declared) != {"schema", "documents"}
@@ -2786,7 +2883,7 @@ def compile_port_realizations(
         p.get("port_ref"): p
         for p in (topology.get("ports") or {}).get("outbound") or []
     }
-    built: list[Realization] = []
+    realized: set[Any] = set()
     for name in declared["documents"]:
         raw = _inside(repo_root, name).read_bytes()
         try:
@@ -2807,7 +2904,7 @@ def compile_port_realizations(
             if form is None:
                 raise _Problem(f"schema: expected one of {sorted(_FORMS)}")
             port_ref = document.get("port_ref")
-            if port_ref not in ports or port_ref in {b.port_ref for b in built}:
+            if port_ref not in ports or port_ref in realized:
                 raise _Problem(
                     f"port_ref: {port_ref} is no outbound port, or is realized twice"
                 )
@@ -2824,17 +2921,31 @@ def compile_port_realizations(
                     f"implementation_ref: the topology binds {sorted(map(str, bound))} to the port"
                 )
             operations = copy.deepcopy(_port_operations(behaviors, port_ref))
-            files, more = form(
-                document, operations, _HEADER.format(path=name, digest=digest)
+        except _Problem as exc:
+            raise _refuse(str(name), [str(exc)]) from exc
+        realized.add(port_ref)
+        yield DeclaredDocument(str(name), digest, document, operations)
+
+
+def compile_port_realizations(
+    topology: Mapping[str, Any], repository: Mapping[str, Any], repo_root: Path
+) -> list[Realization]:
+    """Every adapter the RepositorySpec's ``port_realizations`` declares, generated in memory."""
+    built: list[Realization] = []
+    for found in declared_documents(topology, repository, repo_root):
+        name, digest, document = found.name, found.digest, found.document
+        try:
+            files, more = _FORMS[str(document["schema"])](
+                document, found.operations, _HEADER.format(path=name, digest=digest)
             )
         except _Problem as exc:
             raise _refuse(str(name), [str(exc)]) from exc
         built.append(
             Realization(
-                port_ref,
+                found.port_ref,
                 files,
                 {
-                    "port_ref": port_ref,
+                    "port_ref": found.port_ref,
                     "document": {
                         "path": str(name),
                         "digest": digest,
