@@ -127,6 +127,8 @@ REPO_TEST_SLOW += tests/test_local_call_module_closure.py
 REPO_TEST_SLOW += tests/test_port_realization_postgres.py
 # External runtime: two contracts of the Foundation on a generated store, on a real PostgreSQL (L9_STORE_PYTHON, L9_POSTGRES_BIN); skips without them, 15 s when provisioned. The declarations themselves are in tests/test_slot_store.py.
 REPO_TEST_SLOW += tests/test_slot_store_postgres.py
+# External runtime: the same on a replica set of MongoDB (L9_STORE_PYTHON, and L9_MONGO_URI or docker); skips without them, 60 s when provisioned.
+REPO_TEST_SLOW += tests/test_slot_store_mongodb.py
 # Expense, 2.1 s: two conformance closures of a synthetic service. The emitters themselves are in tests/test_node_deploy.py.
 REPO_TEST_SLOW += tests/test_service_deploy.py
 # Expense, 8 s: a node and a service built with a right and a wrong lock; the locks themselves are short texts.

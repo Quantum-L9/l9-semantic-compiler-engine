@@ -14,6 +14,7 @@ from typing import Any
 import pytest
 import synthetic_behavior_node as sbn
 import synthetic_slot_store as sss
+from test_http_service_package import _assert_strict
 
 from l9_semantic_compiler.engine.errors import InvalidSpec
 from l9_semantic_compiler.passes import port_realization as pr
@@ -278,6 +279,89 @@ def test_a_refusal_for_a_missing_row_uses_only_what_was_read_before_it(slots):
     entry["fields"] = {"state": {"record": ["slot", "state"]}}
     with pytest.raises(InvalidSpec, match="reads no row slot"):
         _build(slots)
+
+
+def _in(given: SimpleNamespace, provider: str) -> tuple[dict[str, bytes], Any]:
+    given.store["provider_binding_ref"] = f"l9.binding/provider/{provider}@1"
+    return _build(given)
+
+
+def test_only_the_name_of_the_provider_decides_the_database(slots):
+    """The same declaration for both, with one commit protocol and a runtime module of its own for each."""
+    found = {p: _in(slots, p) for p in ("postgresql", "mongodb")}
+    runtimes = {
+        "postgresql": "record_store_runtime.py",
+        "mongodb": "document_store_runtime.py",
+    }
+    core = f"{sss.SOURCE}/record_store_core.py"
+    for provider, (files, _) in found.items():
+        assert set(files) == {
+            sss.STORE_FILE,
+            core,
+            f"{sss.SOURCE}/{runtimes[provider]}",
+        }
+    assert found["postgresql"][0][core] == found["mongodb"][0][core]
+    (_, sql), (_, documents) = found.values()
+    assert sql["operations"] == documents["operations"]
+    assert sql["commit_identity"] == documents["commit_identity"]
+    assert documents["requires"] == ["pymongo>=4.13"]
+    # PostgreSQL keeps tenants apart itself. This one does not, and the manifest says so.
+    assert "tenants" not in sql and "not by the server" in documents["tenants"]
+
+
+def test_a_store_in_documents_keeps_its_keys_unique_by_the_server(slots):
+    slots.store["records"]["slot"]["columns"]["label"] = {"sort": "string"}
+    slots.store["records"]["slot"]["unique"] = [["label"]]
+    slots.store["records"]["taken"] = {
+        "key": ["slot_id"],
+        "once": True,
+        "exclusive": True,
+    }
+    _commit(slots)["set"] = {"taken": {}}
+    text = _in(slots, "mongodb")[0][sss.STORE_FILE].decode()
+    assert '{"scope": 1, "label": 1}, {unique: true});' in text
+    # The key of an exclusive record is one for every scope, and no write of it can go unnoticed.
+    assert '("once", "taken", ("slot_id",), True, ("slot_id",))' in text
+
+
+def test_a_row_every_scope_shares_needs_a_provider_that_can_hold_it(slots):
+    slots.store["shared_scope"] = "everyone"
+    _in(slots, "postgresql")
+    with pytest.raises(InvalidSpec, match="cannot keep a row it only reads"):
+        _in(slots, "mongodb")
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        lambda store: store["records"]["slot"]["columns"].update(
+            more={"sort": "int", "optional": True}
+        ),
+        lambda store: store["records"]["slot"]["columns"]["state"].update(
+            optional=True
+        ),
+    ],
+    ids=["a new column", "a column that can be missing now"],
+)
+def test_the_digest_of_a_store_in_documents_covers_its_columns(slots, change):
+    """No collection states its fields, so nothing else would tell a store from one with others."""
+    before = _in(slots, "mongodb")[1]["database_schema_digest"]
+    change(slots.store)
+    assert _in(slots, "mongodb")[1]["database_schema_digest"] != before
+
+
+@pytest.mark.parametrize("provider", ["postgresql", "mongodb"])
+def test_what_is_written_for_either_database_passes_a_strict_type_check(
+    slots, tmp_path, provider
+):
+    """The two runtime modules. The store itself is a class of one of them, which this check does not follow."""
+    files = _in(slots, provider)[0]
+    del files[sss.STORE_FILE]
+    for path, raw in files.items():
+        written = tmp_path / path
+        written.parent.mkdir(parents=True, exist_ok=True)
+        written.write_bytes(raw)
+        _assert_strict(written)
 
 
 def test_a_store_that_declares_none_of_it_keeps_its_schema(slots):

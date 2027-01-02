@@ -1,0 +1,339 @@
+"""MongoDB under a generated store: its connections, its transactions and what its errors mean.
+
+* a commit writes the document of its scope first, so of two commits of one scope the server lets one go on. The
+  other is rolled back and run again;
+* a transaction reads one snapshot and is committed by the majority, also one that only reads: then what it read
+  cannot be rolled back later;
+* after a COMMIT without an answer the same COMMIT is asked for again. The server carries a transaction out once, and
+  says so, or says that it has none.
+
+The server does not keep tenants apart: every statement here names the scope of its call. The commit protocol is in
+record_store_core. Needs pymongo and a replica set or a sharded cluster. Do not
+edit: regenerate.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+from collections.abc import AsyncIterator, Mapping, Sequence
+from contextlib import asynccontextmanager
+from typing import Any
+from weakref import WeakValueDictionary
+
+from pymongo import AsyncMongoClient, ReadPreference, ReturnDocument
+from pymongo.errors import (
+    ConfigurationError,
+    DocumentTooLarge,
+    DuplicateKeyError,
+    InvalidURI,
+    PyMongoError,
+)
+from pymongo.read_concern import ReadConcern
+from pymongo.write_concern import WriteConcern
+
+from .record_store_core import _ABSENT, Again, Answer, Store, StoreNotReady
+
+__all__ = ["_ABSENT", "Answer", "Database", "Reader", "Store", "StoreNotReady", "Transaction"]
+
+# The server l9.binding/provider/mongodb@1 states facts about.
+_SERVER = (9, 0)
+_ROLLED_BACK_FOR_GOOD = "TransientTransactionError"
+_NO_ANSWER = "UnknownTransactionCommitResult"
+
+
+class Database:
+    """The connections of one process, and what the stores that use them expect to find."""
+
+    # Raised before COMMIT was sent, and for a reason of the request: a value or a document the server cannot keep.
+    ROLLED_BACK = (DocumentTooLarge, DuplicateKeyError, OverflowError)
+    INTERRUPTED = ()
+    BROKEN = (PyMongoError,)
+
+    def __init__(self, dsn: str, *, connections: int = 10, timeout_seconds: int = 10) -> None:
+        limit = timeout_seconds * 1000
+        try:
+            client: Any = AsyncMongoClient(
+                dsn,
+                maxPoolSize=connections,
+                serverSelectionTimeoutMS=limit,
+                connectTimeoutMS=limit,
+                waitQueueTimeoutMS=limit,
+                connect=False,
+            )
+        except (InvalidURI, ConfigurationError, ValueError):
+            client = None  # its text can repeat a part of the password
+        if client is None:
+            raise ValueError("the address of the database cannot be read")
+        self._client = client
+        self._timeout = self.timeout_seconds = timeout_seconds
+        self._expected: dict[str, str] = {}
+        self._turns: WeakValueDictionary[tuple[str, str], asyncio.Lock] = WeakValueDictionary()
+
+    def expect(self, schema: str, digest: str) -> None:
+        self._expected[schema] = digest
+
+    async def startup(self) -> None:
+        try:
+            await self._verify()
+        except BaseException:
+            await self._client.close()
+            raise
+
+    async def _verify(self) -> None:
+        hello = await self._client.admin.command("hello")
+        if "setName" not in hello and hello.get("msg") != "isdbgrid":
+            raise StoreNotReady("a server of its own has no transactions: a replica set is needed")
+        version = (await self._client.server_info())["versionArray"]
+        if tuple(version[:2]) != _SERVER:
+            raise StoreNotReady("the server's version is not the one this store is stated for")
+        for schema, digest in self._expected.items():
+            if await self._client[schema].l9_store.find_one({"_id": digest}) is None:
+                raise StoreNotReady(
+                    f"database {schema} is not the one this store was generated with"
+                )
+
+    async def shutdown(self) -> None:
+        await self._client.close()
+
+    @asynccontextmanager
+    async def turn(self, schema: str, scope: str) -> AsyncIterator[None]:
+        """The commits of one scope wait for each other here, so only those of other processes meet."""
+        turn = self._turns.setdefault((schema, scope), asyncio.Lock())
+        async with asyncio.timeout(self._timeout):
+            await turn.acquire()
+        try:
+            yield
+        finally:
+            turn.release()
+
+    @asynccontextmanager
+    async def transaction(self, scope: str, *, writes: bool) -> AsyncIterator[Transaction]:
+        session = self._client.start_session()
+        ended = True
+        try:
+            await session.start_transaction(
+                read_concern=ReadConcern("snapshot"),
+                write_concern=WriteConcern("majority"),
+                read_preference=ReadPreference.PRIMARY,
+            )
+            try:
+                yield Transaction(self._client, session, scope)
+            except BaseException as exc:
+                await self._abort(session)
+                if isinstance(exc, PyMongoError) and exc.has_error_label(_ROLLED_BACK_FOR_GOOD):
+                    raise Again from exc
+                raise
+            # When a commit gets no answer, outcome() still needs the session.
+            ended = not writes
+            await session.commit_transaction()
+            ended = True
+        finally:
+            if ended:
+                await session.end_session()
+
+    async def _abort(self, session: Any) -> None:
+        """Cleaning up. The server drops a transaction nobody goes on with, so it does not have to succeed."""
+        try:
+            async with asyncio.timeout(1):
+                await session.abort_transaction()
+        except (TimeoutError, PyMongoError):
+            return
+
+    async def outcome(self, session: Any, until: float) -> str | None:
+        """What became of a transaction whose COMMIT got no answer: committed, aborted, or None.
+
+        The same COMMIT again, which the server carries out at most once. None says that there was no answer in time.
+        """
+        try:
+            async with asyncio.timeout_at(until):
+                while True:
+                    try:
+                        await session.commit_transaction()
+                    except PyMongoError as exc:
+                        if exc.has_error_label(_ROLLED_BACK_FOR_GOOD):
+                            return "aborted"
+                        if not exc.has_error_label(_NO_ANSWER):
+                            return None
+                        await asyncio.sleep(0.025)
+                    else:
+                        return "committed"
+        except TimeoutError:
+            return None
+        finally:
+            await session.end_session()
+
+
+class Transaction:
+    """One transaction. What it reads and writes is of its scope."""
+
+    def __init__(self, client: Any, session: Any, scope: str) -> None:
+        self._client = client
+        self._session = session
+        self._scope = scope
+        self.now = 0
+
+    async def read_clock(self) -> None:
+        if self.now:
+            return  # taken with the scope
+        cursor = await self._client.admin.aggregate(
+            [{"$documents": [{}]}, {"$set": {"now": "$$NOW"}}]
+        )
+        async for row in cursor:
+            self.now = int(row["now"].timestamp())
+
+    def only_reading(self) -> _Reading:
+        return _Reading(self)
+
+    async def hold(self, schema: str, scope: str, shared: Any) -> Any:
+        """Write the document of *scope*, which no other transaction can do until this one ends."""
+        try:
+            held = await self._client[schema].l9_scope.find_one_and_update(
+                {"_id": scope},
+                [{"$set": {"turns": {"$add": [{"$ifNull": ["$turns", 0]}, 1]}, "at": "$$NOW"}}],
+                upsert=True,
+                return_document=ReturnDocument.AFTER,
+                session=self._session,
+            )
+        except DuplicateKeyError as exc:
+            raise Again from exc  # both of them were the first of this scope
+        self.now = int(held["at"].timestamp())
+        return self._session
+
+    async def kept(self, schema: str, key: Sequence[str], more: bool) -> dict[str, Any] | None:
+        """The receipt of an identity."""
+        found = await self._client[schema].l9_receipt.find_one(
+            {"_id": _receipt(key)}, session=self._session
+        )
+        if found is None:
+            return None
+        kept = {"answer": json.loads(found["answer"])}
+        return {**kept, "said": found["said"], "refused": found["refused"]} if more else kept
+
+    async def keep(self, schema: str, receipt: Sequence[Any]) -> None:
+        *key, answer = receipt[:4]
+        held = {"_id": _receipt(key), "answer": answer}
+        if receipt[4:]:
+            held["said"], held["refused"] = receipt[4:]
+        await self._client[schema].l9_receipt.insert_one(held, session=self._session)
+
+    async def row(
+        self, schema: str, statement: Any, values: Sequence[Any]
+    ) -> dict[str, Any] | None:
+        kind, *names = statement
+        if kind == "receipt":
+            said, answered = names
+            kept = await self.kept(schema, values, True)
+            if kept is None:
+                return None
+            spoken = json.loads(kept["said"] or "{}")
+            return {
+                **{name: spoken.get(name) for name in said},
+                **{name: kept["answer"].get(name) for name in answered},
+            }
+        collection, by_key, exclusive, named, columns = names
+        by = dict(zip(named, values[1:], strict=True))
+        found = await self._client[schema][collection].find_one(
+            {"_id": _id(values[0], by, exclusive), "scope": values[0]}
+            if by_key
+            else {"scope": values[0], **by},
+            session=self._session,
+        )
+        if found is None:
+            return None
+        row = {name: found.get(name) for name, _ in columns}
+        for name, packed in columns:
+            if packed and row[name] is not None:
+                row[name] = json.loads(row[name])
+        return row
+
+    async def write(self, schema: str, statement: Any, values: Sequence[Any]) -> int:
+        """Carry out one write. How many documents have it now: none, or one."""
+        kind, collection, *names = statement
+        where = self._client[schema][collection]
+        scope = values[0]
+        if kind == "raise":
+            counter, first = names
+            own = {"_id": _id(scope, {}, False)}
+            done = await where.update_one(own, {"$inc": {counter: 1}}, session=self._session)
+            if not done.matched_count:
+                await where.insert_one(
+                    {**own, "scope": scope, counter: first}, session=self._session
+                )
+            return 1
+        key, exclusive, columns = names
+        given = dict(zip(columns, values[1:], strict=True))
+        own = {"_id": _id(scope, {name: given[name] for name in key}, exclusive)}
+        if kind == "once":
+            held = await where.find_one(own, {"scope": 1}, session=self._session)
+            if held is not None:
+                return int(held["scope"] == scope)
+            try:
+                await where.insert_one({**own, "scope": scope, **given}, session=self._session)
+            except DuplicateKeyError as exc:
+                raise Again from exc  # another scope took it meanwhile, and the next attempt sees that
+            return 1
+        done = await where.update_one(
+            own, {"$set": {"scope": scope, **given}}, upsert=kind == "put", session=self._session
+        )
+        return int(done.matched_count or done.upserted_id is not None)
+
+    async def find(
+        self, schema: str, collection: str, wanted: Mapping[str, Any], sort: Any, limit: int
+    ) -> list[dict[str, Any]]:
+        cursor = self._client[schema][collection].find(
+            {"$and": [{"scope": self._scope}, dict(wanted)]},
+            {"_id": 0, "scope": 0},
+            sort=sort,
+            limit=limit,
+            session=self._session,
+        )
+        return [dict(row) async for row in cursor]
+
+
+class _Reading:
+    """Gives a function of the product its reader, and takes it away again."""
+
+    def __init__(self, transaction: Transaction) -> None:
+        self._reader = Reader(transaction)
+
+    async def __aenter__(self) -> Reader:
+        return self._reader
+
+    async def __aexit__(self, *_: Any) -> None:
+        self._reader.close()
+
+
+class Reader:
+    """What a function of the product gets of the transaction: documents of its scope, until its operation goes on."""
+
+    def __init__(self, transaction: Transaction) -> None:
+        self._transaction: Transaction | None = transaction
+        self.now = transaction.now
+
+    def close(self) -> None:
+        self._transaction = None
+
+    async def find(
+        self,
+        database: str,
+        collection: str,
+        wanted: Mapping[str, Any],
+        *,
+        sort: Sequence[tuple[str, int]] | None = None,
+        limit: int = 0,
+    ) -> list[dict[str, Any]]:
+        if self._transaction is None:
+            raise RuntimeError("the operation this function was asked for has gone on")
+        return await self._transaction.find(database, collection, wanted, sort, limit)
+
+
+def _id(scope: Any, key: Mapping[str, Any], exclusive: bool) -> dict[str, Any]:
+    """What the server keeps unique. The key of an exclusive record is the same for every scope."""
+    parts = {name: key[name] for name in sorted(key)}
+    return parts if exclusive else {"scope": scope, **parts}
+
+
+def _receipt(key: Sequence[str]) -> dict[str, Any]:
+    scope, space, identity = key
+    return {"scope": scope, "space": space, "identity": identity}

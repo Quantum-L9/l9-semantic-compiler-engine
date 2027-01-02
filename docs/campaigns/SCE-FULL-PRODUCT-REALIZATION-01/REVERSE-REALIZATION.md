@@ -30,12 +30,12 @@ Each was reproduced in the source and by a build before anything was changed.
 | --- | --- | --- |
 | G1 adapter verification | Fact. And worse: a document for an adapter of a node was never accepted, because only `adapters.outbound` was read | Repaired, #304 ([ADR-0036](../../adr/0036-declared-port-realizations.md)) |
 | G2 stage handoff | Fact | Repaired, #304 ([ADR-0043](../../adr/0043-a-stage-given-to-the-next-command.md)). l9-state found one more: recording refused its dates without quotes |
-| G4 identity and collision | A lowering gap, not a gap of the grammar: the specimen `slot.revise` states it with admitted forms | Repaired ([ADR-0048](../../adr/0048-what-a-store-can-promise-about-one-identity.md)) |
-| G5 durable refusals | The same | Repaired (ADR-0048) |
-| G6 budget and ambiguity | A lowering gap for one call. What is left of a budget between two calls cannot be said | Repaired for one call (ADR-0048); the rest is a question for the Foundation |
+| G4 identity and collision | A lowering gap, not a gap of the grammar: the specimen `slot.revise` states it with admitted forms | Repaired, #305 ([ADR-0048](../../adr/0048-what-a-store-can-promise-about-one-identity.md)) |
+| G5 durable refusals | The same | Repaired, #305 (ADR-0048) |
+| G6 budget and ambiguity | A lowering gap for one call. What is left of a budget between two calls cannot be said | Repaired for one call, #305 (ADR-0048); the rest is a question for the Foundation |
 | G7 delegated context | A gap of the admitted context: its fields are a closed list | Open, the Foundation's |
-| G8 typed refusal at the entrance | Fact. The behavior contract names the answer, and the handler did not give it | Repaired ([ADR-0039](../../adr/0039-generated-request-contracts.md), amendment). That an operation id equals its transport key needs nothing new: a guard compares the two |
-| G3 provider | Fact. `l9.binding/provider/mongodb@1` is admitted, and no lowering uses it | Open |
+| G8 typed refusal at the entrance | Fact. The behavior contract names the answer, and the handler did not give it | Repaired, #306 ([ADR-0039](../../adr/0039-generated-request-contracts.md), amendment). That an operation id equals its transport key needs nothing new: a guard compares the two |
+| G3 provider | Fact. `l9.binding/provider/mongodb@1` is admitted, and no lowering used it | Repaired for a declared store ([ADR-0049](../../adr/0049-a-declared-store-in-mongodb.md)). The adapter of l9-state does more than such a store, and stays bound source |
 
 ## Transfer to Advertising-Bot
 

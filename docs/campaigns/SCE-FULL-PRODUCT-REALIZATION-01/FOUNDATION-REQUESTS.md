@@ -59,11 +59,14 @@ schema, then what is only reported. The order is a judgment about work, and no c
 | [R38](#r38-a-service-with-a-port-that-is-not-proved-in-full) | A service with a port that is not proved in full | the birth of such a service | yes or no, twice | no |
 | [R39](#r39-what-an-authentication-contract-says) | What an authentication contract says | a proof of a handwritten sign-in, and one entry in the strict closure of every service | a form, or whose it is | no |
 | [R40](#r40-whether-a-product-may-leave-final-conformance-out) | Whether a product may leave final conformance out | how the field is to be read | yes or no | no |
+| [R41](#r41-the-form-of-a-declared-store) | The form of a declared store | nothing is blocked; two providers read one form that only this compiler knows | a form, or whose it is | no |
+| [R42](#r42-what-is-left-of-a-budget) | What is left of a budget | a behavior with several calls that has to end in time | one source for a parameter | no |
 
 R17 to R35 were added after the audit (F290-1, F290-2). They come from older records of this repository and stand in the order in which they
 were found, not by what waits. The largest of them are R17 with R18, and R24. R36 came on 2027-01-01 from the audit F296,
 and R37 on the same day from the requirement list of #294. R38 to R40 came that day from the specification of what l9-conformance has to
-check before a service can be born.
+check before a service can be born. R41 and R42, and the additions to R10, R19 and R21, came that day from the reverse realization of l9-state
+([record](REVERSE-REALIZATION.md)).
 
 R1 and R2 help R6: a composition names its product. R3 needs R10 when several processes run one schedule.
 
@@ -312,6 +315,9 @@ R1 and R2 help R6: a composition names its product. R3 needs R10 when several pr
   inside the operation. It is neither optional nor nullable."
 - **Why the compiler cannot decide it.** Read strictly, one value counts once for all tenants, and then the answer of one tenant could be
   given to another. And nothing says who notices a repeated identity with other content.
+- **Seen again:** l9-state binds an identity to its action and the digest of its request, within tenant and scope
+  (`contracts/STATE_OPERATION_SEMANTICS.yaml`, guards: `IDEMPOTENCY_COLLISION`). The specimen `slot.revise` has an outcome for it. A store declares both since
+  2027-01-01 (ADR-0048), so what is open is only what holds where nobody declares it.
 - **Smallest answer.** An identity parameter may name the parameters it counts within. And one sentence on whose duty it is that one
   identity always has one content.
 - **Example.**
@@ -478,6 +484,8 @@ R1 and R2 help R6: a composition names its product. R3 needs R10 when several pr
   - `architecture_patterns.yaml`, `l9.pattern/atomic-state-receipt-journal-outbox@1` guarantees: "no_receipt_without_committed_state".
 - **Why the compiler cannot decide it.** A kept refusal commits a record and no state. By the letter, a product that selects the pattern
   may not keep one.
+- **Seen again:** l9-state selects the pattern and keeps refusals: "A conflict or refused receipt commits the receipt and nothing else" (`atomic_units.terminal_refusal`).
+  So a product of the organization reads the pattern the lenient way.
 - **Smallest answer.** One sentence at the pattern: whether the record of a refusal is a receipt in its sense.
 - **Example.** If it is not: the pattern is selected and `order.refused` commits only its record, valid. The same commit that also claims a
   state revision is not.
@@ -510,6 +518,10 @@ R1 and R2 help R6: a composition names its product. R3 needs R10 when several pr
     carries none."
 - **Why the compiler cannot decide it.** The id of the packet is no context field, so no contract can record what caused an effect. An
   authorization is one, and no packet has it.
+- **Seen again:** l9-state records on every receipt who acted for whom, and hands it to its authorization: `tenant.on_behalf_of`, `tenant.originator`, the delegation
+  chain and the packet id (`src/l9_state/bindings/gate.py`, `_caller`). None of them is a field of the context. Its authorization is not in the packet either: it is
+  derived from those fields, or answered by a port. So for it the whole answer is four more fields, each read from the verified packet, and no source of an
+  authorization. **Changes who may do what:** no. They say who asked, and the port still decides.
 - **Smallest answer.** One more context field for the packet id and its map in the binding. For the authorization: a source in the packet, or
   a rule that a contract that requires it is refused for this binding.
 - **Example.** Valid: an input `{from: context, name: packet_id}` that a commit writes as the cause. Not valid: the same input for a service,
@@ -830,6 +842,33 @@ R1 and R2 help R6: a composition names its product. R3 needs R10 when several pr
   the same name that may be `false`. No rule says which of them prevails.
 - **Smallest answer.** Yes or no. If no, whether that holds for every kind whose archetype requires classes.
 - **Waits for it.** How the field is to be read.
+
+
+## R41. The form of a declared store
+
+- **From:** ADR-0036, status: "It goes back to the Foundation with a second reader, a second provider, or a second real product." ADR-0049 is the second
+  provider.
+- **Admitted today.** `binding_catalog.yaml` has the facts of both providers. `behavior_contract.schema.yaml` has the commit. Nothing says how a product
+  states the key of a record, where a field of a read comes from, or what an identity is compared with.
+- **Why the compiler cannot decide it.** It can, and did: the form is `compiler_owned`. What it cannot do is make the form binding for another
+  reader, such as a runner that wants to judge a store against its declaration.
+- **Smallest answer.** That the form stays with this compiler, in one sentence. Or a schema for `l9.record-store/v1`, for which ADR-0036, ADR-0048 and
+  ADR-0049 are the text.
+- **Until then.** Every manifest says `compiler_owned`.
+- **Waits for it.** Nothing.
+
+## R42. What is left of a budget
+
+- **From:** ADR-0048, "What this does not do"; l9-state, `contracts/STATE_OPERATION_SEMANTICS.yaml`, `execution_budget`.
+- **Admitted today.** `behavior_contract.schema.yaml`: `budget_ms` is a field of the context, and "A clock value, an expiry verdict or a new identifier is a
+  field a declared port operation returns." `python-gate-node@2` reads it from `header.timeout_ms`, "the limit the runtime enforces".
+- **Why the compiler cannot decide it.** The limit counts from the moment the request came in. A behavior passes the same number to its first and to
+  its third call, so only the first can hold to it. No expression says what is left, and the compiler may not add one.
+- **Smallest answer.** A source for a parameter that says: what is left of `budget_ms` at the moment of the call. The binding measures it, as it does the limit.
+- **Example.** Valid: `arguments: {budget_ms: {remaining: input.budget_ms}}`. Not valid: the same in a guard, where the time would decide an outcome nobody can
+  repeat.
+- **Until then.** Each call of a generated store ends within the number it is given. The Gate runtime ends the whole request.
+- **Waits for it.** A consequential action that reads before it commits, and has to answer in time what became of the commit. Every mutation of l9-state is one.
 
 ## What the compiler already assumes without saying so
 

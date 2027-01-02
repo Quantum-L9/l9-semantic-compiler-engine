@@ -150,15 +150,23 @@ def _bind(topology: dict[str, Any]) -> None:
             adapter["implementation_ref"] = STORE["implementation_ref"]
 
 
-def _declare(repository: dict[str, Any]) -> None:
+# Provider binding -> the runtime module of its stores, and the distributions a node with one declares.
+PROVIDERS = {
+    "postgresql": (
+        "record_store_runtime",
+        ["psycopg[binary,pool]>=3.2", "psycopg-pool>=3.2"],
+    ),
+    "mongodb": ("document_store_runtime", ["pymongo>=4.13"]),
+}
+
+
+def _declare(repository: dict[str, Any], provider: str) -> None:
+    runtime_module, distributions = PROVIDERS[provider]
     repository["port_realizations"] = {
         "schema": "l9.port-realizations/v1",
         "documents": ["stores/slots.yaml"],
     }
-    repository["packaging"]["runtime_dependencies"] += [
-        "psycopg[binary,pool]>=3.2",
-        "psycopg-pool>=3.2",
-    ]
+    repository["packaging"]["runtime_dependencies"] += distributions
     runtime = repository["node_runtime"]
     for item in runtime["objects"]:
         if item["adapter_ref"] == sbn.adapter_ref(PORT):
@@ -167,21 +175,26 @@ def _declare(repository: dict[str, Any]) -> None:
         0,
         {
             "id": "database",
-            "call": f"{SOURCE}/record_store_runtime.py::Database",
+            "call": f"{SOURCE}/{runtime_module}.py::Database",
             "args": [{"env": "DATABASE_URL", "secret": True}],
         },
     )
     runtime["lifecycle"] = {"ref": "database"}
 
 
-def write_slots(root: Path, *, kept: bool = False) -> dict[str, Path]:
-    """The product at *root*, its store generated."""
-    store = KEPT if kept else STORE
+def write_slots(
+    root: Path, *, kept: bool = False, provider: str = "postgresql"
+) -> dict[str, Path]:
+    """The product at *root*, its store generated. Only the name of the provider differs between two of them."""
+    store = {
+        **(KEPT if kept else STORE),
+        "provider_binding_ref": f"l9.binding/provider/{provider}@1",
+    }
     args = sbn.write_product(
         root,
         "slots",
         topology=_bind,
-        repository=_declare,
+        repository=lambda repository: _declare(repository, provider),
         contracts={"slot.revise": _with_budget} if kept else None,
     )
     (root / "stores").mkdir()
