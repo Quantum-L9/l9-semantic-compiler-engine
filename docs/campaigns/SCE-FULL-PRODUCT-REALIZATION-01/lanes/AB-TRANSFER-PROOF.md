@@ -14,7 +14,7 @@ python docs/campaigns/SCE-FULL-PRODUCT-REALIZATION-01/transfer-witness/transfer.
   --wip <git dir of l9-wip> --authority <git dir of Quantum-L9/.github> --conformance <git dir of l9-conformance> <new folder>
 ```
 
-It needs git, uv, Python 3.12 and PostgreSQL 16, and took 11.7 minutes on four cores. It prints every number below. It ends with exit status 1
+It needs git, uv, Python 3.12 and PostgreSQL 16, and took 13 minutes on four cores. It prints every number below. It ends with exit status 1
 when one of them differs, when a file of the product is not the one of its commit, or when a step fails. Each of these was tried: a changed
 witness, one file too many, a source edited by hand, another count, and the same compiler on both sides. All five were noticed.
 
@@ -23,7 +23,7 @@ witness, one file too many, a source edited by hand, another count, and the same
 | Compiler | `v0.27.0`, `5ef1bbb3` | main, `afc96b19` |
 | Product | `l9-wip@14b5e3e1`, `Advertising-Bot/`, 224 files, equal to their commit before and after the run | the same files |
 | Foundation and conformance | `d0078430` and `d3d06f32`, the ones the product names | the same |
-| `compile.sh` of the product | 21 s, nothing unresolved, no obligation left for a hand | 21 s, the same |
+| `compile.sh` of the product | 20 to 22 s, nothing unresolved, no obligation left for a hand | the same |
 
 ## Inventory
 
@@ -72,8 +72,9 @@ database. It started, because both stores have the same database digest. All 35 
 answered as a repeat, with the fields the old store gives, and no row changed.
 
 **The operator of such a database has something to do.** It does not say what its identities count within, because 0.27.0 did not write that down.
-So the store of today logs a warning at each start, for all 12 commits of the ledger, with the statements that add it. A database that the
-store of today created has the lines, and there is no warning.
+So the store of today logs a warning at each start, for all 12 commits of the ledger, with the statements that add it. After those statements
+were run as the owner of the database, it started in silence, and the 35 repeats were answered as before. A database that the store of today
+created has the lines, and there is no warning.
 
 A last run changes the product's declaration in a copy: two commits of its ledger say `identity_within`, and one of the two parts is taken out, under
 the stored data. One commit was sent again with its old identity.

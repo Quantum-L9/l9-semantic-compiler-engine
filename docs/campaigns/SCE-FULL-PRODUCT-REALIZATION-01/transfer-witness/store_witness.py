@@ -7,6 +7,7 @@ of the two stored ports is answered by the product's port in memory and by the g
   store_witness.py run <product> <side> <postgres bin> <fault> <judge> <result.json>
   store_witness.py fill <product> <side> <postgres bin> <socket folder> <kept.json> <witness>
   store_witness.py reopen <product> <side> <postgres bin> <socket folder> <kept.json>
+  store_witness.py write_down <product> <side> <postgres bin> <socket folder> <kept.json> <log>
   store_witness.py changed <product> <side> <postgres bin> <socket folder> <kept.json>
 
 fault  none | lost     every third COMMIT of a write takes effect and its connection dies
@@ -346,10 +347,31 @@ def reopen(product: str, side: str, binaries: str, folder: str, kept_at: str) ->
             if told != kept["repeated"][i]
         ],
         "rows_changed": dump(server) != kept["rows"],
+        "lines_written_down": kept.get("lines", 0),
     }
     Path(kept_at).with_suffix(".result.json").write_text(
         json.dumps(result, indent=1) + "\n", encoding="utf-8"
     )
+
+
+def write_down(
+    product: str, side: str, binaries: str, folder: str, kept_at: str, log: str
+) -> None:
+    """Run the statements a store named in its warning, as the owner of the database."""
+    import re
+
+    import psycopg
+
+    server = opened(product_harness(product, side), folder, binaries)
+    kept = json.loads(Path(kept_at).read_text(encoding="utf-8"))
+    named = re.findall(
+        r"INSERT INTO \S+ VALUES \('[^']*'\);", Path(log).read_text(encoding="utf-8")
+    )
+    with psycopg.connect(f"host={folder} dbname=w0 user=owner") as owner:
+        for statement in named:
+            owner.execute(statement.encode())
+    kept |= {"lines": len(named), "rows": dump(server)}
+    Path(kept_at).write_text(json.dumps(kept), encoding="utf-8")
 
 
 def changed(product: str, side: str, binaries: str, folder: str, kept_at: str) -> None:
@@ -374,5 +396,11 @@ def changed(product: str, side: str, binaries: str, folder: str, kept_at: str) -
 
 
 if __name__ == "__main__":
-    modes = {"run": run, "fill": fill, "reopen": reopen, "changed": changed}
+    modes = {
+        "run": run,
+        "fill": fill,
+        "reopen": reopen,
+        "write_down": write_down,
+        "changed": changed,
+    }
     modes[sys.argv[1]](*sys.argv[2:])

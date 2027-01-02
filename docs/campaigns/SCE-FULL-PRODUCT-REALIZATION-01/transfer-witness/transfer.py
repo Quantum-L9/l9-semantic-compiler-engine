@@ -70,6 +70,7 @@ FAULTS = {
 
 FLOW = "flow.from_settings_to_the_end_of_the_watch"
 SIGNAL = "signal.kept_once_and_delivered_once"
+IDENTITY_LINES = 12  # one for each commit of the ledger
 CHANGED = {
     "old": {
         "commits sent again": 1,
@@ -337,9 +338,11 @@ class Run:
         """Let one store after another work on a database. What the last one found, and what it logged."""
         kept = self.out / f"kept-{name}.json"
         with cluster(self.given.postgres, self.out / f"run-{name}") as home:
-            for mode, side in steps:
-                log = self.out / f"{mode}-{name}.log"
-                more = [witness] if mode == "fill" else []
+            log = Path()
+            for number, (mode, side) in enumerate(steps, 1):
+                # What the store before it logged is what the owner of the database reads.
+                more = {"fill": [witness], "write_down": [log]}.get(mode, [])
+                log = self.out / f"{name}-{number}-{mode}.log"
                 ran(
                     self.python,
                     "-B",
@@ -358,12 +361,19 @@ class Run:
 
     def carried_over(self) -> None:
         """The database one store filled, opened by the other."""
-        for first, second in (("old", "new"), ("old", "old"), ("new", "new")):
-            steps = [
-                ("fill", self.out / f"side-{first}"),
-                ("reopen", self.out / f"side-{second}"),
-            ]
-            found, log = self.on_one_database(f"{first}-{second}", steps, FLOW)
+        for first, second, lines in (
+            ("old", "new", 0),
+            ("old", "new", IDENTITY_LINES),
+            ("old", "old", 0),
+            ("new", "new", 0),
+        ):
+            reopen = ("reopen", self.out / f"side-{second}")
+            steps = [("fill", self.out / f"side-{first}"), reopen]
+            name, then = f"{first}-{second}", ""
+            if lines:
+                steps += [("write_down", self.out / f"side-{second}"), reopen]
+                name, then = f"{name}-said", ", after the statements it named were run"
+            found, log = self.on_one_database(name, steps, FLOW)
             need(
                 not found["differing_from_the_old_store"]
                 and not found["rows_changed"]
@@ -374,12 +384,14 @@ class Run:
             )
             warned = "does not say what the identity of" in log
             need(
-                warned == (first != second),
-                f"{first}, {second}: warned is {warned}",
+                warned == (first != second and not lines)
+                and found["lines_written_down"] == lines,
+                f"{name}: warned is {warned}, {found}",
             )
             found["the store warns that the database says too little"] = warned
             self.say(
-                f"a database of the {first} store, opened by the {second} one", found
+                f"a database of the {first} store, opened by the {second} one{then}",
+                found,
             )
 
     def changed_declaration(self) -> None:
