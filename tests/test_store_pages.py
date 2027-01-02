@@ -82,6 +82,25 @@ def test_each_form_of_a_page_has_one_index(given, provider):
     assert sum("it's 50%" in i or "it''s 50%" in i for i in indexes) == 1
 
 
+def test_the_name_of_an_index_says_which_one_it_is(given):
+    """A database keeps the indexes of the declaration before. None of them may have the name of another one."""
+
+    def named() -> dict[str, str]:
+        found = {}
+        for line in _schema(_build(given, "mongodb")[0]):
+            if '"name": "' in line:
+                name = line.split('"name": "')[1].split('"')[0]
+                found[name] = line
+        return found
+
+    before = named()
+    _page(given)["where"]["state"]["one_of"].append("held")
+    after = named()
+    assert len(before) == len(after) == 3
+    assert all(after[name] == before[name] for name in set(before) & set(after))
+    assert len(set(before) & set(after)) == 2
+
+
 @pytest.mark.parametrize("provider", PROVIDERS)
 def test_a_store_without_the_word_keeps_its_schema_and_its_plans(given, provider):
     with_pages, _ = _build(given, provider)

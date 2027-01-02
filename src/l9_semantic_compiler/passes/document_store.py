@@ -11,6 +11,7 @@ A record is one document. Its ``_id`` holds the scope and the key, so the server
 
 from __future__ import annotations
 
+import hashlib
 import json
 from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
@@ -149,10 +150,14 @@ class _DocumentLowering(_Lowering):
         for name, part in dict.fromkeys(self.parts):
             keys = json.dumps({"scope": 1, **dict.fromkeys(part, 1)})
             out.append(f"db.getCollection({json.dumps(name)}).createIndex({keys});")
-        for number, index in enumerate(self.page_indexes, 1):
+        for index in self.page_indexes:
             keys = json.dumps({"scope": 1, **dict.fromkeys(index.columns, 1)})
-            # Named, because two of the same columns differ only in the rows they hold.
-            more: dict[str, Any] = {"name": f"page_{number}"}
+            # Two of the same columns differ only in the rows they hold, so the server cannot name them. The name
+            # is of what the index is, so that it means the same after the declaration has changed.
+            what = json.dumps([index.columns, index.sets]).encode()
+            more: dict[str, Any] = {
+                "name": f"page_{hashlib.sha256(what).hexdigest()[:12]}"
+            }
             if index.sets:
                 only = {c: {"$in": list(v)} for c, v in index.sets}
                 more["partialFilterExpression"] = only
