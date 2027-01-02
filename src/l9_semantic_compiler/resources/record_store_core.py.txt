@@ -11,6 +11,8 @@ rule. It keeps the commit protocol of l9.behavior-contract/v1:
 * it answers "not committed" only when the transaction was rolled back. When the connection is lost while
   it commits, the server is asked what became of that one transaction. When it cannot say so in time, the
   error leaves this module, and the caller must treat the call as unanswered. Nothing is written twice;
+* what an answer rests on is certain before it is given. Where a transaction can read what may still be rolled
+  back, a repeat and a refusal are answered only when the COMMIT of their own transaction was;
 * a refusal that is kept writes its receipt and nothing else. A repeat gets it again, whatever changed;
 * a read sees one moment of the database, and the one clock is the database's.
 
@@ -34,6 +36,17 @@ _INT = range(-(2**63), 2**63)
 
 class StoreNotReady(RuntimeError):
     """The database is not the one this store was generated for."""
+
+
+def is_kept_by(kept: Sequence[str], digest: str, identities: Mapping[str, str]) -> bool:
+    """Whether a database that wrote down *kept* is the one of a store with *digest* and *identities*.
+
+    A database from before identities were written down says nothing of them, and neither does one of an
+    operation that came later. Where it says something, it has to be the same: with another meaning an
+    identity that was used would count as new.
+    """
+    said = {text.split(" ", 2)[1]: text for text in kept if text.startswith("identity ")}
+    return digest in kept and all(said.get(name, text) == text for name, text in identities.items())
 
 
 class _NotCommitted(Exception):
@@ -88,6 +101,7 @@ class _Attempt:
         self.number: Any = None
         self.answer: Answer | None = None  # set when the next thing sent is COMMIT
         self.repeated = False  # the answer was kept before this call, which wrote nothing
+        self.wrote = False  # a write was begun, so only a rollback leaves nothing
 
 
 def _stored(value: Any, sort: str) -> Any:
@@ -255,6 +269,8 @@ class Store:
     SHARED_SCOPE: str | None = None
     # Whether a receipt also holds what its call said, and the refusal it kept.
     RECEIPTS_SAY_MORE = False
+    # Operation -> what its identity counts within, as the schema of this store wrote it down.
+    IDENTITIES: Mapping[str, str] = {}
 
     def __init__(
         self,
@@ -272,7 +288,7 @@ class Store:
         ]:
             raise ValueError(f"settings missing or of another form: {', '.join(wrong)}")
         self._credentials = credentials
-        database.expect(self.SCHEMA, self.DIGEST)
+        database.expect(self.SCHEMA, self.DIGEST, self.IDENTITIES)
 
     async def _load(self, tx: Any, call: _Call, rows: Sequence[Any]) -> str | None:
         """Read the rows an operation names, in order. The first one it needs and that is not there, or None."""
@@ -329,11 +345,11 @@ class Store:
     ) -> Answer:
         call = _Call(self, parameters)
         call.written = dict(writes)
-        attempt = _Attempt()
         limits = _Limits(self._database.timeout_seconds, plan["deadline"], parameters)
         attempts = 0
         try:
             while True:
+                attempt = _Attempt()
                 try:
                     return await self._transact(call, plan, attempt, limits)
                 except Again:
@@ -346,7 +362,7 @@ class Store:
             # Without an answer COMMIT was never sent, so the server rolled back, or will.
             outcome: str | None = "aborted"
             if attempt.answer is not None:
-                if attempt.repeated:
+                if attempt.repeated and self._database.READS_ARE_CERTAIN:
                     return attempt.answer
                 outcome = await self._database.outcome(attempt.number, limits.asking())
                 if outcome == "committed":
@@ -370,6 +386,11 @@ class Store:
         ):
             try:
                 answer = await self._apply(tx, call, plan, scope, identity, attempt)
+            except _NotCommitted as refused:
+                if self._database.READS_ARE_CERTAIN or attempt.wrote:
+                    raise
+                # It rests on what was read, and only the COMMIT says that this stays.
+                answer = refused.outcome or plan["not_committed"], refused.fields
             except self._database.ROLLED_BACK as exc:
                 later = plan["interrupted"] if isinstance(exc, self._database.INTERRUPTED) else None
                 raise _NotCommitted(later) from exc
@@ -457,9 +478,17 @@ class Store:
         await self._ask(tx, call, plan["queries"])
         before = dict(call.rows)
         changed = False
+        writes = []
         for alias, statement, columns, needs_row, watched in plan["writes"]:
             values = [call.value(of) for of, _ in columns]
             stored = [_stored(v, sort) for v, (_, sort) in zip(values, columns, strict=True)]
+            if not self._database.READS_ARE_CERTAIN and not await tx.fits(
+                self.SCHEMA, statement, stored
+            ):
+                raise _NotCommitted
+            writes.append((alias, statement, values, stored, needs_row, watched))
+        attempt.wrote = True
+        for alias, statement, values, stored, needs_row, watched in writes:
             count = await tx.write(self.SCHEMA, statement, stored)
             if needs_row and count != 1:
                 raise _NotCommitted

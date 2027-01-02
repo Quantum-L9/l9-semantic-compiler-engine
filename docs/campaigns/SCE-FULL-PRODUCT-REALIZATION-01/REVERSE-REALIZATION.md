@@ -50,6 +50,16 @@ Its source is unchanged in every run: `compile.sh` of the product, with the comp
 
 After #304 to #309 the first two rows were run once more with `922afdd4`: 124 cases, 56 witnesses and 135,708 calls, all as before.
 
+**The audit of 2027-01-02 found three defects in two of these repairs**, each of which could answer or do something wrong. They were on `main` from the merge on and in
+no release, and are repaired (ADR-0048, point 9; ADR-0049, points 3, 8 and 9):
+
+- F305-1: a store that held data started with another identity space, and a repeat was committed a second time.
+- F307-1: a MongoDB primary without its majority answered a repeat, or refused one, by what was gone after the failover.
+- F307-2: the clock of a MongoDB store was off by the time zone of the process.
+
+Two more were found beside them: without a declared limit a commit waited for the majority without end, and a needed value that was missing was kept as a null. None
+of the five concerned Advertising-Bot: its store is on PostgreSQL, declares no space, and keeps its digest.
+
 Its generated sign-in was also asked by the probe of l9-conformance (l9-conformance#64), with an issuer and a PostgreSQL of the run: **`qualified`**. A
 copy that compares no audience is `failed`. The product has no `uv.lock`, so one was made for the run, in scratch.
 

@@ -18,6 +18,7 @@ import asyncio
 import json
 from collections.abc import AsyncIterator, Mapping, Sequence
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime
 from typing import Any
 from weakref import WeakValueDictionary
 
@@ -32,7 +33,7 @@ from pymongo.errors import (
 from pymongo.read_concern import ReadConcern
 from pymongo.write_concern import WriteConcern
 
-from .record_store_core import _ABSENT, Again, Answer, Store, StoreNotReady
+from .record_store_core import _ABSENT, Again, Answer, Store, StoreNotReady, is_kept_by
 
 __all__ = ["_ABSENT", "Answer", "Database", "Reader", "Store", "StoreNotReady", "Transaction"]
 
@@ -49,6 +50,9 @@ class Database:
     ROLLED_BACK = (DocumentTooLarge, DuplicateKeyError, OverflowError)
     INTERRUPTED = ()
     BROKEN = (PyMongoError,)
+    # A transaction reads what its server has, and a server without a majority can lose it again. Only the
+    # COMMIT of that transaction, by the majority, says that what it read stays.
+    READS_ARE_CERTAIN = False
 
     def __init__(self, dsn: str, *, connections: int = 10, timeout_seconds: int = 10) -> None:
         limit = timeout_seconds * 1000
@@ -67,11 +71,11 @@ class Database:
             raise ValueError("the address of the database cannot be read")
         self._client = client
         self._timeout = self.timeout_seconds = timeout_seconds
-        self._expected: dict[str, str] = {}
+        self._expected: dict[str, tuple[str, dict[str, str]]] = {}
         self._turns: WeakValueDictionary[tuple[str, str], asyncio.Lock] = WeakValueDictionary()
 
-    def expect(self, schema: str, digest: str) -> None:
-        self._expected[schema] = digest
+    def expect(self, schema: str, digest: str, identities: Mapping[str, str] | None = None) -> None:
+        self._expected[schema] = digest, dict(identities or {})
 
     async def startup(self) -> None:
         try:
@@ -87,8 +91,9 @@ class Database:
         version = (await self._client.server_info())["versionArray"]
         if tuple(version[:2]) != _SERVER:
             raise StoreNotReady("the server's version is not the one this store is stated for")
-        for schema, digest in self._expected.items():
-            if await self._client[schema].l9_store.find_one({"_id": digest}) is None:
+        for schema, (digest, identities) in self._expected.items():
+            kept = [row["_id"] async for row in self._client[schema].l9_store.find()]
+            if not is_kept_by(kept, digest, identities):
                 raise StoreNotReady(
                     f"database {schema} is not the one this store was generated with"
                 )
@@ -116,6 +121,8 @@ class Database:
                 read_concern=ReadConcern("snapshot"),
                 write_concern=WriteConcern("majority"),
                 read_preference=ReadPreference.PRIMARY,
+                # Without a majority the server would wait for one as long as it is asked.
+                max_commit_time_ms=self._timeout * 1000,
             )
             try:
                 yield Transaction(self._client, session, scope)
@@ -180,7 +187,7 @@ class Transaction:
             [{"$documents": [{}]}, {"$set": {"now": "$$NOW"}}]
         )
         async for row in cursor:
-            self.now = int(row["now"].timestamp())
+            self.now = _seconds(row["now"])
 
     def only_reading(self) -> _Reading:
         return _Reading(self)
@@ -197,7 +204,7 @@ class Transaction:
             )
         except DuplicateKeyError as exc:
             raise Again from exc  # both of them were the first of this scope
-        self.now = int(held["at"].timestamp())
+        self.now = _seconds(held["at"])
         return self._session
 
     async def kept(self, schema: str, key: Sequence[str], more: bool) -> dict[str, Any] | None:
@@ -247,6 +254,32 @@ class Transaction:
                 row[name] = json.loads(row[name])
         return row
 
+    async def fits(self, schema: str, statement: Any, values: Sequence[Any]) -> bool:
+        """Whether a write can be carried out, asked before any is: after one only a rollback leaves nothing.
+
+        Other scopes cannot change what it finds: one that takes the same key meanwhile rolls this one back.
+        """
+        kind, collection, key, exclusive, columns, needed, unique = statement
+        where = self._client[schema][collection]
+        scope = values[0]
+        given = dict(zip(columns, values[1:], strict=True))
+        if any(given[name] is None for name in needed):
+            return False  # no server refuses it here
+        own = {"_id": _id(scope, {name: given[name] for name in key}, exclusive)}
+        if kind == "change" or exclusive or unique:
+            held = await where.find_one(own, session=self._session)
+            if (held is None and kind == "change") or (held is not None and held["scope"] != scope):
+                return False
+            if held is not None and kind == "once":
+                return True  # it stays as it is
+            row = {**(held or {}), **given}
+            for names in unique:
+                other = {"scope": scope, **{name: row.get(name) for name in names}}
+                other["_id"] = {"$ne": own["_id"]}
+                if await where.find_one(other, {"_id": 1}, session=self._session) is not None:
+                    return False
+        return True
+
     async def write(self, schema: str, statement: Any, values: Sequence[Any]) -> int:
         """Carry out one write. How many documents have it now: none, or one."""
         kind, collection, *names = statement
@@ -261,7 +294,7 @@ class Transaction:
                     {**own, "scope": scope, counter: first}, session=self._session
                 )
             return 1
-        key, exclusive, columns = names
+        key, exclusive, columns, *_ = names
         given = dict(zip(columns, values[1:], strict=True))
         own = {"_id": _id(scope, {name: given[name] for name in key}, exclusive)}
         if kind == "once":
@@ -326,6 +359,11 @@ class Reader:
         if self._transaction is None:
             raise RuntimeError("the operation this function was asked for has gone on")
         return await self._transaction.find(database, collection, wanted, sort, limit)
+
+
+def _seconds(moment: datetime) -> int:
+    """A time of the server. It is in UTC, and the driver gives it without saying so."""
+    return int((moment if moment.tzinfo else moment.replace(tzinfo=UTC)).timestamp())
 
 
 def _id(scope: Any, key: Mapping[str, Any], exclusive: bool) -> dict[str, Any]:

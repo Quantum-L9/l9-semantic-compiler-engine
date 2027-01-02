@@ -22,6 +22,7 @@ from __future__ import annotations
 import ast
 import copy
 import hashlib
+import json
 import re
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -257,6 +258,7 @@ class _Lowering:
         # Identity space -> the sort of each column of its receipts, for the operations that read one.
         self.receipts: dict[str, dict[str, str]] = {}
         self.receipt_rows: dict[str, str] = {}
+        self.counts: dict[str, dict[str, Any]] = {}
         self.queried: list[str] = []
         self.located: set[str] = set()
 
@@ -620,7 +622,10 @@ class _Lowering:
     def ready(self, digest: str) -> str:
         """The last line of the schema: what a store asks for before it starts."""
         space = self.document["database_schema"]
-        return f"INSERT INTO \"{space}\".l9_store VALUES ('{digest}');\n"
+        return "".join(
+            f"INSERT INTO \"{space}\".l9_store VALUES ('{text}');\n"
+            for text in (digest, *self.identities.values())
+        )
 
     # -- rows ------------------------------------------------------------------
 
@@ -1128,6 +1133,11 @@ class _Lowering:
         answer = self._answer(repeated, raw.get("answer") or {}, name)
         refusals = self._refusals(operation, raw, list(rows), compared, name)
         space = raw.get("identity_space", name)
+        self.counts[name] = {
+            "space": space,
+            "within": [self.scope, *within, *identities],
+            "says": refusals["content"],
+        }
         return {
             "scope": self.scope,
             "in_shared_scope": in_shared,
@@ -1232,13 +1242,15 @@ class _Lowering:
             if f"{kind}:{cause}" in refused:
                 raise _Problem(f"{where}: {cause} has an outcome already")
             # A row that is not there ends the loading, so only the rows before it have been read.
-            read = self.rows
+            read, receipts = self.rows, self.receipt_rows
             if kind == "row":
-                self.rows = {a: read[a] for a in rows[: rows.index(cause)] if a in read}
+                before = rows[: rows.index(cause)]
+                self.rows = {a: read[a] for a in before if a in read}
+                self.receipt_rows = {a: receipts[a] for a in before if a in receipts}
             try:
                 stated = self._answer_of(possible[spec["outcome"]], spec, where)
             finally:
-                self.rows = read
+                self.rows, self.receipt_rows = read, receipts
             refused[f"{kind}:{cause}"] = (
                 spec["outcome"],
                 spec.get("kept", False) is True,
@@ -1396,12 +1408,39 @@ class _Lowering:
         """Whether a receipt holds more than the answer. Only then does the schema of the store have a place."""
         return bool(self.receipts) or any(self.kept_in.values())
 
+    # -- what a stored identity means ------------------------------------------
+
+    def what_receipts_mean(self) -> str:
+        """What every stored receipt rests on, for the digest of a store whose receipts say more than the answer.
+
+        With another space, other parts or other values a used identity would count as new, or a true repeat as
+        another request.
+        """
+        held = {s: [*map(list, c)] for s, c in self.receipt_columns.items()}
+        kept = {s: sorted(outcomes) for s, outcomes in self.kept_in.items()}
+        return json.dumps([self.counts, held, kept], sort_keys=True)
+
+    @property
+    def identities(self) -> dict[str, str]:
+        """Operation -> what its identity counts within, beside the digest of a store that says no more.
+
+        The digest of such a store is older than this and stays what it is, so that the ones that hold data open.
+        """
+        if self.receipts_say_more:
+            return {}
+        return {
+            name: f"identity {name} {json.dumps(counts['within'])}"
+            for name, counts in self.counts.items()
+        }
+
     # -- the schema ------------------------------------------------------------
 
     def schema(self) -> str:
         """The tables, each under row security, as one PostgreSQL script."""
         space = self.document["database_schema"]
         out = [f'CREATE SCHEMA "{space}";']
+        if self.receipts_say_more:
+            out.append(f"-- {self.what_receipts_mean()}")
         tables = {
             "l9_scope": (["scope text PRIMARY KEY"], False),
             "l9_receipt": (
@@ -1790,6 +1829,18 @@ def _record_store(
                     ),
                     _assign("SCHEMA", document["database_schema"]),
                     _assign("DIGEST", digest),
+                    *(
+                        [
+                            ast.AnnAssign(
+                                target=ast.Name(id="IDENTITIES", ctx=ast.Store()),
+                                annotation=_any("dict[str, str]"),
+                                value=_tree(lowering.identities),
+                                simple=1,
+                            )
+                        ]
+                        if lowering.identities
+                        else []
+                    ),
                     *(
                         [
                             ast.AnnAssign(

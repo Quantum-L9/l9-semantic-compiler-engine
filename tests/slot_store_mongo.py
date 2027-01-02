@@ -17,6 +17,8 @@ from pymongo.errors import AutoReconnect
 class Behind:
     # COMMIT never arrived, and the transaction is still open. Asked for again, it takes effect, once.
     BEFORE = frozenset({"committed"})
+    # A refusal rests on what was read, and only a COMMIT says that this stays.
+    COMMITS_A_REFUSAL = True
 
     def __init__(self, owner: str, service: str) -> None:
         self.service = service
@@ -44,7 +46,7 @@ class Behind:
                 await self.slots.l9_store.insert_one({"_id": json.loads(found[1])})
             else:
                 assert line.startswith(("//", "db = db.getSiblingDB(")), line
-        assert (created, indexed) == (4, 0)
+        assert (created, indexed) in ((4, 0), (5, 1)), (created, indexed)
 
     async def slot(self, tenant: str, slot_id: str, state: str = "open") -> None:
         await self.slots.slot.insert_one(
@@ -63,6 +65,12 @@ class Behind:
             {"scope": tenant, "slot_id": slot_id}
         ).to_list()
         return row["revision"], row["state"]
+
+    async def write_down(self, text: str) -> None:
+        await self.slots.l9_store.insert_one({"_id": text})
+
+    async def forget(self, text: str) -> None:
+        await self.slots.l9_store.delete_one({"_id": text})
 
     async def move(self, slot_id: str, revision: int) -> None:
         await self.slots.slot.update_one(

@@ -82,10 +82,19 @@ class _DocumentLowering(_Lowering):
             first = ("const", record.absent.get(record.counter, 0) + 1)
             columns.append(record.counter)
             given.append((("else", one_more, first), "int"))
+        unique = self.document["records"][record.name].get("unique", [])
         kind = "once" if record.once else "put" if whole else "change"
         return (
             record.name,
-            (kind, record.name, tuple(record.key), record.exclusive, tuple(columns)),
+            (
+                kind,
+                record.name,
+                tuple(record.key),
+                record.exclusive,
+                tuple(columns),
+                tuple(c for c in columns if c in needed),
+                tuple(map(tuple, unique)),
+            ),
             given,
             kind == "change" or record.exclusive,
             [(c, 1 + columns.index(c)) for c in watched],
@@ -109,6 +118,7 @@ class _DocumentLowering(_Lowering):
         if self.receipts_say_more:
             # Its receipts hold more than those of a store that does not, and the two do not mix.
             out.append("// receipts hold what was said and the refusal that was kept")
+            out.append(f"// {self.what_receipts_mean()}")
         columns = {
             r.name: [
                 [c, r.sort(c), c in r.columns and r.columns[c].optional]
@@ -121,8 +131,9 @@ class _DocumentLowering(_Lowering):
         return "\n".join(out) + "\n"
 
     def ready(self, digest: str) -> str:
-        return (
-            f'db.getCollection("l9_store").insertOne({{_id: {json.dumps(digest)}}});\n'
+        return "".join(
+            f'db.getCollection("l9_store").insertOne({{_id: {json.dumps(text)}}});\n'
+            for text in (digest, *self.identities.values())
         )
 
 

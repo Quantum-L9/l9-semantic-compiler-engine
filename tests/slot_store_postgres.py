@@ -14,6 +14,7 @@ from example_slots.record_store_runtime import Database
 class Behind:
     # COMMIT never arrived, so the server rolled back when the connection closed.
     BEFORE = frozenset({"aborted"})
+    COMMITS_A_REFUSAL = False
 
     def __init__(self, owner: str, service: str) -> None:
         self.owner, self.service = owner, service
@@ -51,6 +52,12 @@ class Behind:
             slot_id,
         )
         return row
+
+    async def write_down(self, text: str) -> None:
+        await self.sql("INSERT INTO example_slots.l9_store VALUES (%s)", text)
+
+    async def forget(self, text: str) -> None:
+        await self.sql("DELETE FROM example_slots.l9_store WHERE digest = %s", text)
 
     async def move(self, slot_id: str, revision: int) -> None:
         await self.sql(

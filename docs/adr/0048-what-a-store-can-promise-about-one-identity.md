@@ -22,7 +22,7 @@ lowering could not realize it. Every product with such a contract wrote its stor
 
 ## Decision
 
-**All of it is declared, and a store that declares none of it behaves as before**, but for point 4. Its database schema keeps its
+**All of it is declared, and a store that declares none of it behaves as before**, but for points 4 and 9. Its database schema keeps its
 digest, so a store that holds data still starts.
 
 1. **`identity_says: {values, otherwise}`** names what a repeat has to say again, such as a digest of the request, and the outcome
@@ -47,8 +47,21 @@ digest, so a store that holds data still starts.
 7. **Two behaviors may name different fields of one read.** The contract says that a field an outcome does not declare is not read, so one
    answer with the fields of both serves each. Any other difference is still refused.
 8. **`null_is_absent: true`** on a column says that a null is read back as absent. Without it a field that can be both is refused, as before.
+9. **What an identity means does not change under stored data** (added 2027-01-02, after the audit of #305, F305-1). A receipt is found again only under
+   the same space, by the same parts, and it is compared with the same values. So these belong to what a database is asked for at startup:
+   - In a store whose receipts hold more than the answer, they are in the digest: the spaces, the parts of each identity, the values a repeat says
+     again, the fields of the receipt and the refusals it can hold. Before, a store that held data started under a renamed space, and a repeat
+     was committed a second time.
+   - A store that declares none of it keeps the digest it has. Its schema writes one more line for each commit into `l9_store`, which the digest does
+     not cover: what the identity of that operation counts within. At startup the line has to be the same. A database that has no such
+     line opens.
 
 ## What this does not do
+
+- **Protect a database that was created before point 9** from a later change of `identity_within`. It has no line that says what it was. Its owner
+  can add it: the statements stand at the end of the schema. The same holds for an operation that was added after the database was created.
+- **Notice an operation that got another name** in a store that declares no space. Its name is the space of its identities, and it is the name in the
+  behavior contract.
 
 - **A budget for a whole behavior.** Each call gets what the contract passes it. A behavior reads no clock, so it cannot pass what is left.
   A node is held to its limit by the Gate runtime, which cancels; a cancelled commit is unknown to its caller, as before.
@@ -61,6 +74,8 @@ digest, so a store that holds data still starts.
   store. 400 random calls answer as the adapter in memory that the fixture wrote by hand. Twelve racing calls with one identity, from three
   processes, leave one effect. A connection lost before and after COMMIT, one lost earlier, a server that cannot say, a kept refusal after
   the world changed, and a budget that ends while another holds the lock.
+- Point 9: `test_a_store_that_holds_data_does_not_open_with_another_identity_space` on PostgreSQL, and the same for each part of it as a digest. The register
+  service keeps the digest it had before.
 - `tests/test_slot_store.py`: 25 declarations that are refused, each with its reason.
 - `tests/register_probe.py`: of the two lost answers, the one that took effect is answered now. Before, both were undecided.
 - Advertising-Bot (`l9-wip@14b5e3e1`), compiled with this and otherwise unchanged: see
