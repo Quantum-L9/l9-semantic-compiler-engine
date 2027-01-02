@@ -48,6 +48,8 @@ Its source is unchanged in every run: `compile.sh` of the product, with the comp
 | The same, and the connection dies after every third COMMIT took effect | **53 of 56 witnesses fail**: the ledger has no answer where the port in memory has one | **none fails**, 135,708 calls answered alike |
 | Digest of the database schema of the ledger | `DIGEST` of `ledger_store.py` | the same, so a ledger that holds data still starts |
 
+After #304 to #309 the first two rows were run once more with `922afdd4`: 124 cases, 56 witnesses and 135,708 calls, all as before.
+
 What moved from a person to the compiler: after a lost answer the service said `unknown`, and somebody had to call its reconciling
 operation. Now the answer is the true one. The primitive came from l9-state (G6), and nothing in it names a product. Three other primitives
 of ADR-0048 are there for the product to declare. They are not used in its source, so they are not counted as a transfer.
