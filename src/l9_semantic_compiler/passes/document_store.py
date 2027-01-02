@@ -155,7 +155,8 @@ MONGODB_PROVIDER = Provider(
     "MongoDB",
     _DocumentLowering,
     DOCUMENT_RUNTIME,
-    ("pymongo>=4.13",),
+    # Below 4.18.3 the driver has CVE-2026-106435 and two more of high severity.
+    ("pymongo>=4.18.3",),
     tenants="kept apart by the scope in every statement of the generated store, not by the server",
 )
 

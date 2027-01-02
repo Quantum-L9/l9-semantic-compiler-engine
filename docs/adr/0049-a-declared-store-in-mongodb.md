@@ -50,6 +50,8 @@ provider it goes back to the Foundation, as ADR-0036 said it would: request
    the commit took effect with a null.
 9. **Waiting for the majority has a limit** also where a call declares none: the timeout of the connection, for the COMMIT and once more for asking about it.
 
+The driver is `pymongo>=4.18.3` (2027-01-02, before `>=4.13`), the first version without a known defect of high severity; older lines have no repair.
+
 ## What this does not do
 
 - **Take over the database of l9-state.** Its documents have another form, and its adapter has operations a store does not have: journals with a

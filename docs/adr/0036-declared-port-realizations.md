@@ -152,7 +152,8 @@ operations nobody calls. It reads every group now. A product with a group `domai
 
 ## Consequences
 
-- The generated store needs `psycopg[binary,pool]`, and sign-in `PyJWT>=2.12` and `cryptography`. The product
+- The generated store needs `psycopg[binary,pool]`, and sign-in `PyJWT>=2.14` and `cryptography>=50.0` (raised on 2027-01-02: the first versions
+  without a known defect of high severity). The product
   declares them, and the manifest lists them as `requires`. An older PyJWT accepts a token with an unknown `crit` header.
 - A product keeps its RepositorySpec valid without this field, and its generated files keep their bytes, but for the logging
   of a failed startup and a type on an empty adapter table.

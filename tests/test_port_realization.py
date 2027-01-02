@@ -8,8 +8,10 @@ from __future__ import annotations
 
 import ast
 import copy
+import re
 import subprocess
 import sys
+import tomllib
 from pathlib import Path
 from typing import Any
 
@@ -20,10 +22,53 @@ import yaml
 from l9_semantic_compiler.cli import main
 from l9_semantic_compiler.engine.errors import InvalidSpec, SemanticCompilerError
 from l9_semantic_compiler.passes.port_realization import (
+    _TOKEN_REQUIRES,
+    _providers,
     compile_port_realizations,
     stale_files,
     verified_port_realizations,
 )
+
+ROOT = Path(__file__).resolve().parents[1]
+# The first version of each distribution without a known defect of high or critical severity (OSV, 2027-01-02).
+# Raise a number when a later defect makes it wrong. Lowering one lets a consumer install the defect.
+SOUND_SINCE = {
+    "pymongo": (4, 18, 3),  # CVE-2026-106435, CVE-2026-96749, CVE-2026-96748
+    "PyJWT": (2, 14),  # CVE-2026-102268 and four more
+    "cryptography": (50, 0),  # CVE-2026-69247
+    "psycopg": (3, 2),  # none known
+}
+
+
+def _unsound(requirements: list[str]) -> list[str]:
+    """Each of *requirements* that admits a version from before its defects were repaired."""
+    wrong = []
+    for requirement in requirements:
+        said = re.fullmatch(
+            r"([A-Za-z0-9-]+)(?:\[[a-z,]+\])?(?:>=([0-9]+(?:\.[0-9]+)*))?", requirement
+        )
+        assert said, requirement
+        floor = tuple(int(part) for part in (said[2] or "0").split("."))
+        if floor < SOUND_SINCE[said[1]]:
+            wrong.append(requirement)
+    return wrong
+
+
+def test_no_generated_requirement_admits_a_version_with_a_known_high_defect():
+    required = [r for p in _providers().values() for r in p.requires]
+    required += _TOKEN_REQUIRES
+    assert {re.split(r"[\[>]", r)[0] for r in required} == set(SOUND_SINCE)
+    assert _unsound(required) == []
+    # What this repository runs the generated modules with.
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text())
+    assert _unsound(project["dependency-groups"]["store-acceptance"]) == []
+
+
+@pytest.mark.parametrize(
+    "lower", ["pymongo>=4.18.2", "pymongo>=4.13", "PyJWT>=2.13", "cryptography"]
+)
+def test_a_lower_floor_is_noticed(lower):
+    assert _unsound([lower]) == [lower]
 
 
 class Product:
@@ -112,7 +157,8 @@ def test_the_record_says_what_the_product_still_owns(product):
         "read_entry": {"class": "read", "product_functions": ["totals"]},
     }
     assert access["product_functions"] == {}
-    assert "PyJWT>=2.12" in access["requires"] and "commit_identity" not in access
+    assert "commit_identity" not in access
+    assert access["requires"][-2:] == ["PyJWT>=2.14", "cryptography>=50.0"]
     assert register["requires"] == ["psycopg[binary,pool]>=3.2"]
     assert "binds it to the content" in register["commit_identity"]
     assert audience["reason"] == "nobody counts people yet"

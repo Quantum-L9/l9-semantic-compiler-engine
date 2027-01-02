@@ -60,8 +60,8 @@ _RECEIPT = "receipt"
 # A setting that is limited, and the sort of its value.
 _LIMITED = {"one_of": "string", "least": "int"}
 _STORE_REQUIRES = ["psycopg[binary,pool]>=3.2"]
-# PyJWT judges the "crit" header since 2.12.0 (GHSA-752w-5fwx-jx9f).
-_TOKEN_REQUIRES = ["PyJWT>=2.12", "cryptography"]
+# Each floor is the first version without a known defect of high severity; tests/test_port_realization.py holds them.
+_TOKEN_REQUIRES = ["PyJWT>=2.14", "cryptography>=50.0"]
 # l9.behavior-contract/v1 does not say what a repeat with other content is.
 _IDENTITY_RULE = (
     "an identity counts within the fields an operation names, not for all callers. "

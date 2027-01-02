@@ -358,7 +358,7 @@ def test_only_the_name_of_the_provider_decides_the_database(slots):
     (_, sql), (_, documents) = found.values()
     assert sql["operations"] == documents["operations"]
     assert sql["commit_identity"] == documents["commit_identity"]
-    assert documents["requires"] == ["pymongo>=4.13"]
+    assert documents["requires"] == ["pymongo>=4.18.3"]
     # PostgreSQL keeps tenants apart itself. This one does not, and the manifest says so.
     assert "tenants" not in sql and "not by the server" in documents["tenants"]
 
