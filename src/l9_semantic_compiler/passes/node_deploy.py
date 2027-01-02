@@ -39,6 +39,8 @@ from typing import Any
 
 from ..engine.errors import RenderFailed, UnresolvedReference
 from .declared_shapes import says_nothing
+from .locked_ranges import normalized as _normalized
+from .locked_ranges import range_problems
 from .node_birth import SDK_PORT_DEFAULT
 
 DEPLOYMENT_FILE = ".l9/deployment.yaml"
@@ -258,10 +260,6 @@ _REQUIREMENT_SAFE = re.compile(r"^[A-Za-z0-9 ._+/\-:=@><!~*\[\](),]+$")
 
 def _unknown(field: str, reason: str, blocks: str) -> dict[str, str]:
     return {"field": field, "reason": reason, "blocks": blocks}
-
-
-def _normalized(name: str) -> str:
-    return re.sub(r"[-_.]+", "-", name).lower()
 
 
 def python_satisfies(
@@ -632,6 +630,18 @@ def image_build(
             "the lock is stale: its project's direct dependencies are not the declared ones",
             declared=sorted(names),
             locked=sorted(locked["direct"]),
+        )
+    problems = range_problems(
+        lock,
+        distribution_name=distribution_name,
+        extras=extras,
+        requirements=closure,
+        python=BASE_PYTHON,
+    )
+    if problems:
+        raise _lock_refusal(
+            f"the lock does not fit the declared dependencies: {problems[0].text()}",
+            problems=[p.text() for p in problems],
         )
     return {
         "binding": served_by.binding,

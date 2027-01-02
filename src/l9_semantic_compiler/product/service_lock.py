@@ -22,7 +22,8 @@ from ..engine.canonical import digest, digest_bytes
 from ..engine.errors import InvalidSpec
 from ..engine.models import ArtifactSpec
 from ..passes.fixture_lowering import Refusal
-from ..passes.node_deploy import DEPENDENCY_LOCK
+from ..passes.locked_ranges import range_problems
+from ..passes.node_deploy import BASE_PYTHON, DEPENDENCY_LOCK
 from ..passes.source_revision import CommittedSource, revision_differences
 from .distribution_version import same_version
 
@@ -104,11 +105,13 @@ def lock_refusals(
     committed: CommittedSource,
     commit: str,
     consumed: Iterable[Mapping[str, Any]],
+    packaging: Mapping[str, Any] | None = None,
 ) -> list[Refusal]:
     """Why the closure cannot bind *raw*, the lock in the package, or None for a package without one.
 
     The lock is source of the product, so it has to be the named commit's. And it has to hold each package of
-    *consumed*, the records the product was compiled against, at exactly that version.
+    *consumed*, the records the product was compiled against, at exactly that version, and every dependency that
+    *packaging* declares inside its range. The image asks the same, and a service without one has this alone.
     """
     if raw is None:
         if committed.blob(DEPENDENCY_LOCK) is None:
@@ -154,7 +157,22 @@ def lock_refusals(
                     f"{', '.join(sorted(held)) or 'none'}; lock again and commit the lock",
                 )
             )
-    return refusals
+    if refusals or packaging is None:
+        return refusals
+    return [
+        Refusal(
+            "dependency_lock_outside_the_declared_range",
+            DEPENDENCY_LOCK,
+            f"{problem.text()}; lock again and commit the lock",
+        )
+        for problem in range_problems(
+            raw,
+            distribution_name=str(packaging.get("distribution_name")),
+            extras=(),
+            requirements=packaging.get("runtime_dependencies") or [],
+            python=BASE_PYTHON,
+        )
+    ]
 
 
 __all__ = [

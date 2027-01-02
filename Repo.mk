@@ -127,6 +127,10 @@ REPO_TEST_SLOW += tests/test_local_call_module_closure.py
 REPO_TEST_SLOW += tests/test_port_realization_postgres.py
 # Expense, 2.1 s: two conformance closures of a synthetic service. The emitters themselves are in tests/test_node_deploy.py.
 REPO_TEST_SLOW += tests/test_service_deploy.py
+# Expense, 8 s: a node and a service built with a right and a wrong lock; the locks themselves are short texts.
+REPO_TEST_SLOW += tests/test_locked_ranges.py
+# Expense, 7 s: some 205,000 pairs of range and version against the library packaging.
+REPO_TEST_SLOW += tests/test_version_ranges.py
 # Expense, 3.5 s: the same service with an adapter generated from a composition, against a second synthetic package.
 REPO_TEST_SLOW += tests/test_composed_service.py
 # Expense, 2.7 s: the closure of that service through the CLI; two cases also need l9-conformance (L9_CONFORMANCE_PYTHON).
@@ -337,6 +341,7 @@ repo-test-fast: ## Run the bounded pull-request test selection
 		tests/test_law_ir_document.py \
 		tests/test_law_ir_solver_oracle.py \
 		tests/test_local_call_module.py \
+		tests/test_locked_ranges_machines.py \
 		tests/test_mi_activation_i1_local_sat.py \
 		tests/test_mi_activation_lane_a.py \
 		tests/test_mic_d_enf_stage_enforcement.py \
