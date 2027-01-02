@@ -418,7 +418,7 @@ def _seconds(moment: datetime) -> int:
 
 def _unpacked(found: Mapping[str, Any], columns: Any) -> dict[str, Any]:
     """A document as a row: every column, and those that no operator reads as the value they were given as."""
-    row = {name: found.get(name) for name, _ in columns}
+    row: dict[str, Any] = {name: found.get(name) for name, _ in columns}
     for name, packed in columns:
         if packed and row[name] is not None:
             row[name] = json.loads(row[name])
