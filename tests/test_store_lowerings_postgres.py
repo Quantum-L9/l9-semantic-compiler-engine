@@ -37,7 +37,7 @@ def run_probe(
     )
     assert done.returncode == 0, done.stderr[-3000:]
     found = json.loads(done.stdout)
-    assert len(found) == 12
+    assert len(found) == 13
     wrong = {k: v for k, v in found.items() if v != "ok"}
     assert not wrong, "\n".join(f"{k}: {v}" for k, v in wrong.items())
 

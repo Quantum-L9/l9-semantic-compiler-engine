@@ -4,8 +4,13 @@ Brief-SHA256: ac56194745d9edc47d24af55f2ab71d744aeaf0ebf50bff79b63fa2bdc81e860
 [REVERSE-REALIZATION.md](../REVERSE-REALIZATION.md) left ten invariants of l9-state with the words "Whether a declared store can keep them was
 not tried". They were tried. No file under `src/` changed.
 
-**A declared store can keep all ten on PostgreSQL 16, and on MongoDB 9.0.9 once F307-1 and F307-2 are repaired.** Until then they hold on MongoDB
-where every process runs in UTC and the replica set keeps its majority, as in the witness ([below](#to-be-repeated-after-a-repair)). One of them, STATE-ERASE-001, it cannot keep in
+**A declared store can keep all ten**, on PostgreSQL 16 and on a replica set of MongoDB 9.0.9.
+
+> Since this was written the defects F307-1 and F307-2 are repaired (#314), and the three gaps are closed: GAP-2 by #314, GAP-1 and GAP-3 by
+> [STORE-LOWERINGS](STORE-LOWERINGS.md). All of it was run again on both repairs, with the processes in another time zone than the
+> database, and `state-witness/store/` shows what is true now. What follows is the record of the day it was found.
+
+One of them, STATE-ERASE-001, it cannot keep in
 the form l9-state has: a row for each revision. Three gaps of the compiler were found.
 
 | | Gap | Reason | Used by Advertising-Bot |
@@ -26,7 +31,7 @@ the form l9-state has: a row for each revision. Three gaps of the compiler were 
 | [`folded.py`](../state-witness/store/folded.py) | two functions of the product, for one of the other forms below |
 | [`witness.py`](../state-witness/store/witness.py) | generates, starts both databases, runs everything and compares it with what is recorded |
 
-One command runs all of it, in about a minute:
+One command runs all of it, in about a minute with `L9_MONGOD`, and in about three with `L9_MONGO_URI`:
 
 ```bash
 L9_STORE_PYTHON=<python with psycopg[binary,pool] and pymongo> L9_MONGOD=<mongod of MongoDB 9.0> \

@@ -108,6 +108,29 @@ KEPT["operations"]["read_slot"]["deadline"] = {
 }
 
 
+# The same store with a key that belongs to one tenant, and a value that is there once for each of them.
+CLAIMED: dict[str, Any] = copy.deepcopy(STORE)
+CLAIMED["records"]["taken"] = {"key": ["slot_id"], "once": True, "exclusive": True}
+CLAIMED["records"]["event"] |= {
+    "columns": {"about": {"sort": "string"}},
+    "unique": [["about"]],
+}
+CLAIMED["operations"]["commit_revision"]["set"] = {
+    "taken": {},
+    # For a third revision nothing says what it is about, and an event always does.
+    "event": {
+        "about": {
+            "parameter": "slot_id",
+            "when": {
+                "op": "lt",
+                "args": [{"parameter": "expected_revision"}, {"const": 3}],
+            },
+        }
+    },
+}
+VARIANTS = {"plain": STORE, "kept": KEPT, "claimed": CLAIMED}
+
+
 def _optional(name: str, sort: str) -> dict[str, Any]:
     return {"name": name, "sort": sort, "optional": True, "nullable": False}
 
@@ -183,11 +206,11 @@ def _declare(repository: dict[str, Any], provider: str) -> None:
 
 
 def write_slots(
-    root: Path, *, kept: bool = False, provider: str = "postgresql"
+    root: Path, *, variant: str = "plain", provider: str = "postgresql"
 ) -> dict[str, Path]:
     """The product at *root*, its store generated. Only the name of the provider differs between two of them."""
     store = {
-        **(KEPT if kept else STORE),
+        **VARIANTS[variant],
         "provider_binding_ref": f"l9.binding/provider/{provider}@1",
     }
     args = sbn.write_product(
@@ -195,7 +218,7 @@ def write_slots(
         "slots",
         topology=_bind,
         repository=lambda repository: _declare(repository, provider),
-        contracts={"slot.revise": _with_budget} if kept else None,
+        contracts={"slot.revise": _with_budget} if variant == "kept" else None,
     )
     (root / "stores").mkdir()
     (root / "stores/slots.yaml").write_text(yaml.safe_dump(store, sort_keys=False))

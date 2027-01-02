@@ -67,7 +67,7 @@ that only reads.
 ## Evidence
 
 - `tests/test_store_lowerings.py`: what is generated, and every refusal above, for both databases.
-- `tests/test_store_lowerings_postgres.py` and `tests/test_store_lowerings_mongodb.py`: twelve checks on a real server each. Ninety racing calls with thirty
+- `tests/test_store_lowerings_postgres.py` and `tests/test_store_lowerings_mongodb.py`: thirteen checks on a real server each. Ninety racing calls with thirty
   identities, a COMMIT lost before and after it took effect, another tenant and another part untouched, a limit that is met and one that is passed by
   one row, a connection that dies after every row was written, writers of one part at once, and 2,000 rows in one commit.
 - [`state-witness/store/`](../campaigns/SCE-FULL-PRODUCT-REALIZATION-01/state-witness/store/): an erasure of a row for each revision, and a claim that answers with its

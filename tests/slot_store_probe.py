@@ -1,7 +1,7 @@
 """Runs the generated behavior of the synthetic slots on their generated store, on a real database. A script.
 
 Run by ``tests/test_slot_store_postgres.py`` and ``tests/test_slot_store_mongodb.py``:
-``python slot_store_probe.py <postgres|mongo> <owner address> <service address> <plain|kept>`` with the sources of the
+``python slot_store_probe.py <postgres|mongo> <owner address> <service address> <plain|kept|claimed>`` with the sources of the
 product and of its compiled node on the path. The witness for what the store answers is the adapter in memory that the
 fixture wrote by hand, and every check is the same for both databases. What a check has to do to a database behind the
 store's back is in ``slot_store_<database>.py``. Prints one JSON object: check name -> "ok" or what went wrong.
@@ -21,6 +21,7 @@ from typing import Any
 
 from example_slots import slot_store
 from example_slots.adapters import FixedClock, MemorySlotStore
+from example_slots.record_store_core import StoreNotReady
 from example_slots_node.behavior_slot_reconcile import behavior_slot_reconcile
 from example_slots_node.behavior_slot_revise import behavior_slot_revise
 
@@ -370,6 +371,104 @@ async def a_lost_answer_is_asked_for_within_the_budget(store: Any) -> None:
             store._database.outcome = real
         took = time.monotonic() - begun
     assert said.outcome == "undecided" and 0.9 < took < 1.2, (said, took)
+
+
+# ── a refusal that is not kept ───────────────────────────────────────────────
+
+
+@check("plain", "claimed")
+async def a_refusal_is_given_when_what_it_rests_on_is_certain(store: Any) -> None:
+    """Another tenant's key, a value that is there or is missing, a moved revision, and another request."""
+    for name in ("mine", "moved-on", "untold"):
+        await behind.slot("t1", name)
+    await behind.move("untold", 3)
+    await behind.slot("t2", "mine")
+    assert (await revise(store, "first", "mine")).outcome == "committed"
+    body = [("receipt", {"request_digest": "c" * 64, "body": {"said": 2}})]
+    writes = [("slot", {"revision": 2, "content": 1}), ("event", {"body": 1}), *body]
+
+    def commit(operation: str, slot_id: str, expected: int, tenant: str = "t1") -> Any:
+        return store.commit_revision(
+            tenant=tenant,
+            operation_id=operation,
+            request_digest="c" * 64,
+            slot_id=slot_id,
+            expected_revision=expected,
+            writes=writes,
+        )
+
+    calls = {
+        "identity_conflict": ("first", "mine", 2),
+        "revision_moved": ("second", "moved-on", 9),
+    }
+    asked = [(o, c) for o, c in calls.items()]
+    if VARIANT == "claimed":
+        asked += [
+            ("aborted", ("third", "mine", 1, "t2")),
+            ("aborted", ("4", "mine", 2)),
+            ("aborted", ("5", "untold", 3)),
+        ]
+    for outcome, call in asked:
+        assert await commit(*call) == (outcome, {}), call
+        assert await behind.held("t1", "mine") == (2, "open")
+        if not behind.COMMITS_A_REFUSAL:
+            continue
+        # Its COMMIT gets no answer, and the server says in time what became of it, or does not.
+        restore = behind.losing("after")
+        try:
+            assert await commit(*call) == (outcome, {}), call
+        finally:
+            restore()
+        real = store._database.outcome
+
+        async def nothing(handle: Any, until: float, real: Any = real) -> None:
+            await handle.end_session()
+
+        store._database.outcome = nothing
+        restore = behind.losing("after")
+        try:
+            said = await commit(*call)
+        except Exception as exc:
+            assert type(exc).__name__ == "AutoReconnect", exc
+        else:
+            raise AssertionError(f"{call}: nobody can say it, and it was said: {said}")
+        finally:
+            restore()
+            store._database.outcome = real
+    assert await behind.effects("first") == (1, 1)
+    for operation in ("second", "third", "4", "5"):
+        assert await behind.effects(operation) == (0, 0)
+
+
+# ── what the database wrote down of its identities ───────────────────────────
+
+
+@check("plain")
+async def an_identity_that_counts_within_something_else_now_is_refused(
+    store: Any,
+) -> None:
+    """Of a store whose digest does not say it. A database from before it was written down opens."""
+    meant = {"commit_x": 'identity commit_x ["tenant", "operation_id"]'}
+
+    async def starts() -> bool:
+        database = behind.database()
+        database.expect("example_slots", type(store).DIGEST, meant)
+        try:
+            await database.startup()
+        except StoreNotReady:
+            return False
+        await database.shutdown()
+        return True
+
+    assert await starts(), "nothing was written down"
+    await behind.write_down('identity commit_y ["tenant"]')
+    assert await starts(), "of another operation"
+    await behind.write_down(meant["commit_x"])
+    assert await starts(), "the same"
+    await behind.forget(meant["commit_x"])
+    await behind.write_down('identity commit_x ["tenant", "slot_id", "operation_id"]')
+    assert not await starts(), "another meaning"
+    await behind.forget('identity commit_x ["tenant", "slot_id", "operation_id"]')
 
 
 # ── the run ──────────────────────────────────────────────────────────────────

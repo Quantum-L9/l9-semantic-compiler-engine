@@ -140,6 +140,7 @@ counted = iter(range(10**9))
 
 
 async def commit(store: Any, name: str, shelf: str, **more: Any) -> Any:
+    note = more.pop("note", name)
     given = {
         "tenant": "t1",
         "operation_id": f"op-{next(counted)}",
@@ -150,7 +151,7 @@ async def commit(store: Any, name: str, shelf: str, **more: Any) -> Any:
         **more,
     }
     body = {"said": given["operation_id"]}
-    writes = [("shelf", {"note": name}), ("receipt", {"body": body})]
+    writes = [("shelf", {"note": note}), ("receipt", {"body": body})]
     return await getattr(store, name)(**given, writes=writes)
 
 
@@ -353,6 +354,16 @@ async def a_needed_column_without_a_value_refuses(stores: list[Any]) -> None:
     assert said == ("aborted", {}), said
     found = await books(shelf="named")
     assert [(b["title"], b["turns"]) for b in found] == [("a", 1)] * 2, found
+
+
+@check
+async def what_refuses_later_leaves_no_row_written(stores: list[Any]) -> None:
+    """The one row that is written beside the many has a needed column too, and the call does not give it."""
+    await filled(stores[0], "later", 2)
+    said = await commit(stores[0], "clear_shelf", "later", note=None)
+    assert said == ("aborted", {}), said
+    found = await books(shelf="later")
+    assert [b["turns"] for b in found] == [1, 1], found
 
 
 @check

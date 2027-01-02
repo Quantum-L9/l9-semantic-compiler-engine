@@ -127,7 +127,7 @@ REPO_TEST_SLOW += tests/test_local_call_module_closure.py
 REPO_TEST_SLOW += tests/test_port_realization_postgres.py
 # External runtime: two contracts of the Foundation on a generated store, on a real PostgreSQL (L9_STORE_PYTHON, L9_POSTGRES_BIN); skips without them, 15 s when provisioned. The declarations themselves are in tests/test_slot_store.py.
 REPO_TEST_SLOW += tests/test_slot_store_postgres.py
-# External runtime: the same on a replica set of MongoDB (L9_STORE_PYTHON, and L9_MONGO_URI or docker); skips without them, 60 s when provisioned.
+# External runtime: the same on a replica set of MongoDB (L9_STORE_PYTHON, and L9_MONGO_URI or docker; docker alone for the three members); skips without them, 3 min when provisioned.
 REPO_TEST_SLOW += tests/test_slot_store_mongodb.py
 # External runtime: what a commit answers with and writes at once, on a real PostgreSQL (L9_STORE_PYTHON, L9_POSTGRES_BIN); skips without them, 2 s when provisioned. The declarations themselves are in tests/test_store_lowerings.py.
 REPO_TEST_SLOW += tests/test_store_lowerings_postgres.py

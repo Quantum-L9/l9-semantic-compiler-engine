@@ -394,13 +394,8 @@ def needed(store: Store, _: Documents) -> None:
     }
 
 
-# What these forms cannot do today: (form, database) -> check -> a part of what it says.
-GAPS: dict[tuple[str, str], dict[str, str]] = {
-    ("folded", "mongo"): {"a source that is not retained is refused": "'committed'"},
-    ("needed", "mongo"): {
-        "a needed column without a value refuses the commit": "'label': None"
-    },
-}
+# What these forms cannot do today: (form, database) -> check -> a part of what it says. Nothing, since ADR-0050.
+GAPS: dict[tuple[str, str], dict[str, str]] = {}
 
 
 # ── what the compiler refuses: what is asked, and its message ────────────────
@@ -555,7 +550,7 @@ def ask(
         env={
             "PATH": os.environ["PATH"],
             "PYTHONPATH": str(root / "src"),
-            "TZ": "UTC",
+            "TZ": "America/New_York",  # the one clock is the database's
         },
         capture_output=True,
         text=True,

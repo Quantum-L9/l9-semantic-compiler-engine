@@ -211,6 +211,27 @@ def test_a_store_run_as_a_script_writes_its_schema_and_nothing_else(product, tmp
     assert schema[-1].startswith('INSERT INTO "example_register".l9_store VALUES')
 
 
+def _schema_digest(product: Product) -> str:
+    return str(product.compile()[1].record["database_schema_digest"])
+
+
+def test_a_store_that_holds_data_opens_and_its_database_says_what_an_identity_counts_within(
+    product,
+):
+    """The digest is the one of before this was written down, so what is stored still opens."""
+    kept = "sha256:9a57e49fa581fb51aafdf363b38c0f8dcda12aa39fa8dfa2f1eced9027eea373"
+    path = f"{srs.SOURCE}/register_store.py"
+    assert _schema_digest(product) == kept
+    said = 'identity commit_entry ["tenant_ref", "request_id"]'
+    text = product.compile()[1].files[path].decode()
+    assert f"VALUES (\\'{said}\\');" in text and f"\"commit_entry\": '{said}'" in text
+    _commit(product)["identity_within"] = ["name"]
+    other = product.compile()[1].files[path].decode()
+    assert _schema_digest(product) == kept
+    assert said not in other
+    assert 'identity commit_entry ["tenant_ref", "name", "request_id"]' in other
+
+
 def _register(product: Product) -> dict[str, Any]:
     return product.documents["Register"]
 
