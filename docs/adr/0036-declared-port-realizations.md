@@ -142,6 +142,14 @@ Evidence: `tests/test_generated_behavior_node.py`.
 [ADR-0048](0048-what-a-store-can-promise-about-one-identity.md) changes point 5: a connection lost while it commits no longer always
 raises, and a repeat can be held to what its call said.
 
+## Amendment 2027-01-02: every group of sources is read
+
+Source: l9-state, compiled in a scratch copy with a store that is declared ([record](../campaigns/SCE-FULL-PRODUCT-REALIZATION-01/REVERSE-REALIZATION.md)).
+
+A RepositorySpec names the groups of its authoritative sources itself. Every stage finds a behavior contract by its role, in any group.
+`port-realize` looked only into a group called `domain`, so a product that calls it `state_domain` was told that its store declares
+operations nobody calls. It reads every group now. A product with a group `domain` keeps its files.
+
 ## Consequences
 
 - The generated store needs `psycopg[binary,pool]`, and sign-in `PyJWT>=2.12` and `cryptography`. The product

@@ -2031,22 +2031,28 @@ def _inside(root: Path, name: Any) -> Path:
     return target
 
 
-def _domain_surfaces(repository: Mapping[str, Any]) -> list[Mapping[str, Any]]:
-    """The declared domain sources. This runs before Stage 13 judges the RepositorySpec."""
+def _source_surfaces(repository: Mapping[str, Any]) -> list[Mapping[str, Any]]:
+    """The declared sources of every group: a product names its groups itself, and a role says what a source is.
+
+    This runs before Stage 13 judges the RepositorySpec.
+    """
     found: Any = repository
     path = []
-    for key in ("source_surfaces", "authoritative", "domain"):
+    for key in ("source_surfaces", "authoritative"):
         path.append(key)
         found = found.get(key) or {}
-        if not isinstance(found, Mapping) and key != "domain":
-            break
-    else:
-        if not found:
-            return []
-        if isinstance(found, list) and all(isinstance(s, Mapping) for s in found):
-            return found
-    shape = "a list of mappings" if path[-1] == "domain" else "a mapping"
-    raise InvalidSpec(
+        if not isinstance(found, Mapping):
+            raise _misshapen(path, "a mapping")
+    for name, group in found.items():
+        if group and not (
+            isinstance(group, list) and all(isinstance(s, Mapping) for s in group)
+        ):
+            raise _misshapen([*path, str(name)], "a list of mappings")
+    return [surface for group in found.values() for surface in group or []]
+
+
+def _misshapen(path: Sequence[str], shape: str) -> InvalidSpec:
+    return InvalidSpec(
         "a declaration does not have the shape its readers need",
         diagnostics={"problems": [f"repository-spec: {'.'.join(path)} is not {shape}"]},
     )
@@ -2070,7 +2076,7 @@ def compile_port_realizations(
             f"{REALIZATIONS} declares schema {REALIZATIONS_SCHEMA} and documents",
             diagnostics={"field": REALIZATIONS},
         )
-    surfaces = _domain_surfaces(repository)
+    surfaces = _source_surfaces(repository)
     behaviors = [
         load_behavior_document(
             _inside(repo_root, s["path"]).read_bytes(), source=s["path"]

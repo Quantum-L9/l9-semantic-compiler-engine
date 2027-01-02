@@ -81,6 +81,22 @@ def test_the_same_declaration_gives_the_same_bytes(product, tmp_path):
     assert [b.files for b in first] == [b.files for b in second]
 
 
+def test_a_product_names_the_groups_of_its_sources_itself(product):
+    """What a source is for, its role says. The name of the group it is declared in says nothing."""
+    first = product.compile()
+    groups = product.repository["source_surfaces"]["authoritative"]
+    surfaces = groups.pop("domain")
+    groups["ledger_domain"] = surfaces[:1]
+    groups["register_domain"] = surfaces[1:]
+    groups["product"] = [
+        {"path": "product-topology.yaml", "semantic_role": "product_contract"}
+    ]
+    again = compile_port_realizations(
+        product.topology, product.repository, product.root
+    )
+    assert [b.files for b in again] == [b.files for b in first]
+
+
 def test_the_record_says_what_the_product_still_owns(product):
     access, register, audience = [b.record for b in product.compile()]
     assert register["shared_scope"] == {
