@@ -470,7 +470,11 @@ def ask(
             form,
             rule,
         ],
-        env={"PATH": os.environ["PATH"], "PYTHONPATH": str(root / "src")},
+        env={
+            "PATH": os.environ["PATH"],
+            "PYTHONPATH": str(root / "src"),
+            "TZ": "UTC",
+        },
         capture_output=True,
         text=True,
         timeout=240,

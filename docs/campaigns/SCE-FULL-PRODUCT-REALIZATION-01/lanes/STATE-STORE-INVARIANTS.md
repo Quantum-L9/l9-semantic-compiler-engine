@@ -134,6 +134,19 @@ Advertising-Bot is `Quantum-L9/l9-wip@14b5e3e1`, folder `Advertising-Bot`. Its l
 
 **No need of the Foundation beyond R43.** GAP-1 can be stated in the compiler's own form (R41), and the other two have an admitted form.
 
+## To be repeated after a repair
+
+The audits of #305 and #307 confirmed three defects of the generated stores, which another lane repairs. The witness runs with `TZ=UTC` and a replica set of
+one healthy member, so none of them shows in it. What touches them:
+
+| Defect | Results to repeat |
+| --- | --- |
+| F307-2: the MongoDB clock is off by the time zone of the process | on MongoDB: STATE-FENCE-001, STATE-CLAIM-001, STATE-RETENTION-001, and every end of a claim by time |
+| F307-1: without a majority a repeat can be answered from a receipt that is lost later | on MongoDB: the repeats in STATE-REV-001, STATE-ERASE-001 and STATE-JOURNAL-001. Without a majority none was tried |
+| F305-1: the startup digest does not cover how an identity counts | none. No store here is started on data of another declaration |
+
+One command repeats all of them.
+
 ## Dispositions (AC-4)
 
 In the words of REVERSE-REALIZATION.md, whose table now says the same:
